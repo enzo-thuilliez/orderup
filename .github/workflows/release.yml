@@ -40,7 +40,7 @@ jobs:
           persist-credentials: false
       # v6.1+ no longer writes the always-auth setting npm 11 warns about; v7 also drops the
       # dummy NODE_AUTH_TOKEN it exported, which trusted publishing (OIDC) does not need.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
