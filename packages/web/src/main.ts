@@ -1,15 +1,27 @@
 import type { ServerMessage } from 'orderup-shared';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { Chimes } from './audio/chimes';
 import { CameraRig } from './controls/cameraRig';
 import { DemoFeed, demoCount, isDemo } from './demo/script';
+import {
+  badgeIcon,
+  initialAlerts,
+  stepAlerts,
+  tabTitle,
+  waitingCount,
+  type Alerts,
+} from './logic/alerts';
 import { displayName, nearest } from './logic/cook';
+import { loadSettings, saveSettings } from './logic/settings';
 import { Connection, readCommandToken, socketUrl } from './net/connection';
 import { applyMessage, initialState, withStatus, type ConnectionStatus } from './net/store';
 import { css, palette } from './palette';
 import { Cooks } from './scene/cooks';
 import { buildKitchen } from './scene/kitchen';
+import { AlertSettingsPanel } from './ui/alertSettings';
 import { Hud, hudText } from './ui/hud';
+import { Notifier } from './ui/notifier';
 import { Panel } from './ui/panel';
 
 /** How close (m) a cook must be to the spot in front of the walker to be waved at or opened. */
@@ -66,15 +78,62 @@ motionQuery.addEventListener('change', (e) => {
   cooks.setReducedMotion(reducedMotion);
 });
 
+// --- Alerts ------------------------------------------------------------------------------------
+
+let settings = loadSettings();
+const chimes = new Chimes();
+for (const gesture of ['pointerdown', 'keydown']) {
+  window.addEventListener(gesture, () => chimes.unlock(), { capture: true });
+}
+const notifier = new Notifier((id) => openPanel(id));
+const alertSettings = new AlertSettingsPanel(overlay, settings, {
+  onChange: (next) => {
+    settings = next;
+    saveSettings(next);
+  },
+  onTest: () => chimes.play('bell', settings.volume),
+  requestPermission: () => notifier.request(),
+  permission: () => notifier.permission,
+});
+
+const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
+const plainIcon = icon.href;
+const plainTitle = document.title;
+let badge = 0;
+
+function announce(alerts: Alerts): void {
+  if (alerts.sound && settings.sound) chimes.play(alerts.sound, settings.volume);
+  for (const id of alerts.resolved) notifier.clear(id);
+  const session = alerts.waiting ? state.sessions.get(alerts.waiting) : undefined;
+  if (session && settings.notifications && !demo && !document.hasFocus()) {
+    // Our own bell already rang: no second sound from the system.
+    notifier.show(session, settings.sound);
+  }
+  const waiting = waitingCount(state.sessions.values());
+  if (waiting === badge) return;
+  badge = waiting;
+  document.title = tabTitle(plainTitle, waiting);
+  icon.href = badgeIcon(plainIcon, waiting, {
+    badge: css(palette.tomato),
+    text: css(palette.ticket),
+  });
+}
+
 // --- Data: the server's WebSocket, or the scripted demo ---------------------------------------
 
 const demo = isDemo(location.search);
 let state = initialState(demo ? 'demo' : 'connecting');
 let dirty = true;
+let alertState = initialAlerts();
 
 function dispatch(msg: ServerMessage): void {
   state = applyMessage(state, msg);
   dirty = true;
+  // Not in the frame loop: a background tab draws no frame, and that is when you need the bell.
+  if (state.status === 'incompatible') return;
+  const step = stepAlerts(alertState, msg, performance.now());
+  alertState = step.state;
+  announce(step.alerts);
 }
 
 function setStatus(status: ConnectionStatus): void {
@@ -135,6 +194,12 @@ hud.setMode(rig.mode, false);
 
 window.addEventListener('keydown', (e) => {
   const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+  if (e.code === 'Escape' && alertSettings.open) {
+    alertSettings.close();
+    return;
+  }
+  // Tab walks through the settings while they are open.
+  if (e.code === 'Tab' && alertSettings.open) return;
   if (e.code === 'Tab') {
     e.preventDefault();
     panel.close();
@@ -144,6 +209,12 @@ window.addEventListener('keydown', (e) => {
   if (typing) return;
   if (e.code === 'Escape') {
     panel.close();
+    return;
+  }
+  if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    rig.releaseKeys();
+    rig.unlock();
+    alertSettings.toggle();
     return;
   }
   if (rig.mode !== 'walk') return;

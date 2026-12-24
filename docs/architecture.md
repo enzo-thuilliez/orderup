@@ -587,6 +587,14 @@ session's usage across its runs.
 - Figures bake each rigid part into one vertex-coloured mesh (7 meshes per cook instead of ~23) and all
   steam is one instanced mesh.
 - Each session has a ticket on the rail: name, state and total tokens.
+- **Alerts.** `logic/alerts.ts` decides, from each server message, what is worth a sound: the
+  bell when a cook starts waiting, a softer "Order up!" when a turn finishes, one sound for
+  everything within 1.5 s, nothing for cooks already waiting in a `snapshot` (page load,
+  reconnect). It runs as messages arrive, not in the frame loop, so it works in a background
+  tab. The tab title and icon count the waiting cooks. Sounds are synthesised (Web Audio) and
+  only start after a click or a key press, as browsers require. Browser notifications are
+  opt-in, show when the page is not focused, and carry the cook's name and tool only. Settings
+  live in `localStorage`.
 - **Demo.** `?demo` replaces the WebSocket with a scripted feed (`demo/script.ts`): five cooks,
   commis and one crew cook through every state, looping every 15 s. It goes through the same
   reducer as live data. `?demo=N` (up to 40) adds time-shifted copies for load testing, and
@@ -607,4 +615,5 @@ session's usage across its runs.
 | Arrow keys    | Walk and turn without the mouse                                                      |
 | E             | Wave at the cook in front of you; it waves back                                      |
 | F             | Open / close the cook panel: live activity (observed) or chat (crew, V1 placeholder) |
+| M             | Sound and notification settings                                                      |
 | Esc           | Close the panel, release the mouse                                                   |
