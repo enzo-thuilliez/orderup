@@ -87,6 +87,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Report board: with `--crew`, the head chef's reports hang on the wall. Press `O` to read
   one, approve it or send it back with a comment. A new report rings "Order up!" and can show
   a notification.
+- List of cooks on the right (`L`): who does what and how many tokens they used. With
+  `--crew`, also what the crew spent today and in all, and how much of your Claude plan is
+  left.
 - ADR-017: one kitchen per repo, picked on arrival from local checkouts, with a HUD (cooks,
   cost, tokens, spend, plan limits), a cook panel with a live terminal and a Changes tab, and
   Issues, Pull requests and reports boards on the walls. Prompt text may show in the terminal
