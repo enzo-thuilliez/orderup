@@ -367,6 +367,20 @@ asks gets the answer, nothing is stored, and the web app doesn't ask yet (#23).
 - A commis, or a station that only reads, has no directory of its own: `no_worktree`. Once the
   worktree is removed, its changes are part of the chef's.
 
+### Live log of a cook (#51)
+
+`{ type: 'cook.log.open', id, sessionId, subagentId, token? }` opens one cook's log for this client:
+a `cook.log` with what it did so far, then a `cook.log.entries` each time something happens, until
+`cook.log.close`, another `open`, or the page leaves. The web app doesn't ask yet (#23).
+
+- **Entries**: assistant text, prompts, tool calls (name, target, and for edits the `-` and `+`
+  lines) and tool results. The last 500 of each cook, long texts cut, in memory only.
+- **Sources**: transcripts for observed sessions, with their commis found through the `toolUseId` of
+  `agent-<id>.meta.json`; the runner's stream-json for the crew, whose transcripts are skipped.
+- **Prompt text** (ADR-017 point 5) needs the command token of `--crew`. Without it a prompt arrives
+  with `text: null`, and a server without `--crew` doesn't keep it at all. The user's answers to
+  Claude's questions count as prompts.
+
 ### Tickets
 
 `packages/server/src/sources/tickets.ts` (`TicketSource`) turns open GitHub issues into order

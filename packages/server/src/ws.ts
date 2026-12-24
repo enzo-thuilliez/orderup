@@ -5,6 +5,7 @@ import {
   type CommandError,
   type CookChangesError,
   type CookChangesReply,
+  type CookLogMessage,
   type CrewCommandReply,
   type ServerMessage,
 } from 'orderup-shared';
@@ -13,8 +14,10 @@ import { createCrewChannel, isCrewCommandMessage } from './crew/channel.js';
 import { cookChanges } from './crew/changes.js';
 import type { CrewController } from './crew/controller.js';
 import type { CrewCooks } from './crew/cooks.js';
+import { tokenMatches } from './crew/token.js';
 import type { Guard } from './http.js';
 import type { SessionStore } from './sessions/store.js';
+import type { CookLogs } from './sources/cook-log.js';
 
 export interface KitchenSocketOptions {
   store: SessionStore;
@@ -23,6 +26,7 @@ export interface KitchenSocketOptions {
   /** The command token, or `null` without `--crew`: crew commands then get `crew_disabled`. */
   crewToken: string | null;
   crewController: CrewController;
+  logs: CookLogs;
   /** Where a crew cook works; undefined for an observed session. */
   crewWorkplace?: CrewCooks['workplace'];
 }
@@ -34,7 +38,15 @@ export interface KitchenSocketOptions {
  */
 export function attachWebSocket(
   server: Server,
-  { store, guard, serverVersion, crewToken, crewController, crewWorkplace }: KitchenSocketOptions,
+  {
+    store,
+    guard,
+    serverVersion,
+    crewToken,
+    crewController,
+    logs,
+    crewWorkplace,
+  }: KitchenSocketOptions,
 ): { close(): void } {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
@@ -57,11 +69,24 @@ export function attachWebSocket(
     send(ws, { type: 'snapshot', sessions: store.snapshot() });
     const crew = createCrewChannel({ token: crewToken, controller: crewController });
     let reading = false;
+    /** The one cook this page reads. */
+    let closeLog: (() => void) | null = null;
+    ws.on('close', () => closeLog?.());
     ws.on('message', (data) => {
       const message = parseClientMessage(data);
       if (!message) return;
       if (isCrewCommandMessage(message)) {
         void crew(message).then((reply) => send(ws, reply));
+        return;
+      }
+      if (message.type === 'cook.log.close') {
+        closeLog?.();
+        closeLog = null;
+        return;
+      }
+      if (message.type === 'cook.log.open' && typeof message.id === 'string') {
+        closeLog?.();
+        closeLog = openLog(ws, message.id, message);
         return;
       }
       if (message.type === 'cook.changes' && typeof message.id === 'string') {
@@ -78,6 +103,33 @@ export function attachWebSocket(
       if (reply) send(ws, reply);
     });
   });
+
+  /**
+   * Sends a cook's log, then what it does next. Prompt text needs the command token (ADR-017
+   * point 5); without it the entries are the same with their text left out.
+   */
+  function openLog(
+    ws: WebSocket,
+    id: string,
+    { sessionId, subagentId, token }: Record<string, unknown>,
+  ): (() => void) | null {
+    const fail = (error: 'invalid' | 'unknown_cook' | 'unauthorized') => {
+      send(ws, { type: 'cook.log', id, ok: false, error });
+      return null;
+    };
+    if (typeof sessionId !== 'string') return fail('invalid');
+    if (subagentId !== null && typeof subagentId !== 'string') return fail('invalid');
+    if (token !== undefined && (crewToken === null || !tokenMatches(crewToken, token))) {
+      return fail('unauthorized');
+    }
+    if (!store.get(sessionId)) return fail('unknown_cook');
+    const prompts = token !== undefined;
+    const log = logs.open(sessionId, subagentId, { prompts }, (entries) =>
+      send(ws, { type: 'cook.log.entries', id, entries: [...entries] }),
+    );
+    send(ws, { type: 'cook.log', id, ok: true, entries: log.entries });
+    return log.close;
+  }
 
   /** The client names a cook; the path is always the server's (ADR-017 point 4). */
   async function changesOf({ sessionId, subagentId }: Record<string, unknown>) {
@@ -134,6 +186,9 @@ function handleLegacyCommand(message: Record<string, unknown>): ServerMessage | 
   return { type: 'command.result', id, ok: false, error };
 }
 
-function send(ws: WebSocket, message: ServerMessage | CrewCommandReply | CookChangesReply): void {
+function send(
+  ws: WebSocket,
+  message: ServerMessage | CrewCommandReply | CookChangesReply | CookLogMessage,
+): void {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
 }
