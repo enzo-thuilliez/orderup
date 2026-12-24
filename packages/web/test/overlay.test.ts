@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { SessionView } from 'orderup-shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { demoRecap } from '../src/demo/recap';
 import { DEFAULT_SETTINGS } from '../src/logic/settings';
 import { cookLine } from '../src/ui/cookList';
 import { Overlay, type OverlayOptions } from '../src/ui/overlay';
@@ -26,6 +27,7 @@ const setup = (over: Partial<OverlayOptions> = {}) =>
   new Overlay(root, {
     settings: { ...DEFAULT_SETTINGS },
     hosted: false,
+    loadRecap: () => Promise.resolve(demoRecap()),
     onPick,
     alerts: {
       onTest: () => {},
@@ -185,6 +187,29 @@ describe('list of cooks', () => {
     expect(document.activeElement).toBe(button);
     button.click();
     expect(onPick).toHaveBeenCalledWith('s1');
+  });
+});
+
+describe('service report', () => {
+  it('loads on opening, and hides the names of the repos until asked', async () => {
+    const loadRecap = vi.fn(() => Promise.resolve(demoRecap()));
+    const overlay = setup({ loadRecap });
+    await drawn();
+    expect(loadRecap).not.toHaveBeenCalled();
+    overlay.reportOpen.value = true;
+    await vi.waitFor(() => expect(find('.report canvas')).not.toBeNull());
+    const text = () => find('.report canvas').getAttribute('aria-label')!;
+    expect(text()).toContain('Dishes ordered: 34');
+    expect(text()).not.toContain('pantry-api');
+    find<HTMLInputElement>('.report input').click();
+    await drawn();
+    expect(text()).toContain('pantry-api');
+  });
+
+  it('says when it could not be read', async () => {
+    const overlay = setup({ loadRecap: () => Promise.reject(new Error('no')) });
+    overlay.reportOpen.value = true;
+    await vi.waitFor(() => expect(find('.report').textContent).toContain("Couldn't read"));
   });
 });
 

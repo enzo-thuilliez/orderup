@@ -1,8 +1,9 @@
-import type { ServerMessage } from 'orderup-shared';
+import type { RecapResponse, ServerMessage } from 'orderup-shared';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Chimes } from './audio/chimes';
 import { CameraRig } from './controls/cameraRig';
+import { demoRecap } from './demo/recap';
 import { DemoFeed, demoCount, isDemo } from './demo/script';
 import {
   badgeIcon,
@@ -98,6 +99,12 @@ const savedSettings = loadSettings();
 const overlay = new Overlay(overlayRoot, {
   settings: savedSettings,
   hosted,
+  loadRecap: async () => {
+    if (demo) return demoRecap();
+    const res = await fetch('/recap');
+    if (!res.ok) throw new Error(`/recap answered ${res.status}`);
+    return (await res.json()) as RecapResponse;
+  },
   onPick: (id) => visit(id),
   alerts: {
     onTest: () => chimes.play('bell', overlay.settings.value.volume),
@@ -273,7 +280,8 @@ window.addEventListener('keydown', (e) => {
   if (typing) return;
   if (e.code === 'Escape') {
     (document.activeElement as HTMLElement | null)?.blur();
-    closePanel();
+    if (overlay.reportOpen.value) overlay.reportOpen.value = false;
+    else closePanel();
     return;
   }
   if (e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -282,6 +290,12 @@ window.addEventListener('keydown', (e) => {
       visit(id);
       overlay.focusPanel();
     }
+    return;
+  }
+  if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    rig.releaseKeys();
+    rig.unlock();
+    overlay.reportOpen.value = !overlay.reportOpen.value;
     return;
   }
   if (e.code === 'KeyL' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {

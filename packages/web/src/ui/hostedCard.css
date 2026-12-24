@@ -2,8 +2,8 @@
 .hosted {
   position: absolute;
   top: 14px;
-  left: 60px;
-  max-width: calc(100vw - 74px);
+  left: 102px;
+  max-width: calc(100vw - 116px);
   display: flex;
   align-items: center;
   gap: 8px;

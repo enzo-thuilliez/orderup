@@ -38,7 +38,11 @@ export class TranscriptParser {
     } catch {
       return [];
     }
-    if (!isObject(entry)) return [];
+    return isObject(entry) ? this.parseEntry(entry, fallbackSessionId) : [];
+  }
+
+  /** Same, for a line that is already parsed. */
+  parseEntry(entry: Json, fallbackSessionId: string): SessionEvent[] {
     const type = str(entry.type);
     const message = obj(entry.message);
     const compacted = type === 'system' && entry.subtype === 'compact_boundary';
@@ -123,12 +127,7 @@ export class TranscriptParser {
       };
       this.#usage.set(sessionId, session);
     }
-    const next: TokenUsage = {
-      input: num(usage.input_tokens),
-      output: num(usage.output_tokens),
-      cacheRead: num(usage.cache_read_input_tokens),
-      cacheWrite: num(usage.cache_creation_input_tokens),
-    };
+    const next = tokenUsage(usage);
     const prev = session.byMessage.get(messageId);
     session.byMessage.set(messageId, next);
     const t = session.totals;
@@ -396,7 +395,16 @@ export class TranscriptTail {
   }
 }
 
-async function listJsonl(dir: string): Promise<string[]> {
+export function tokenUsage(usage: Json): TokenUsage {
+  return {
+    input: num(usage.input_tokens),
+    output: num(usage.output_tokens),
+    cacheRead: num(usage.cache_read_input_tokens),
+    cacheWrite: num(usage.cache_creation_input_tokens),
+  };
+}
+
+export async function listJsonl(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { recursive: true }).catch(() => [] as string[]);
   return entries.filter((name) => name.endsWith('.jsonl')).map((name) => path.join(dir, name));
 }

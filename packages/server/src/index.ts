@@ -14,6 +14,7 @@ import { CrewRunner, type RunnerOptions } from './crew/runner.js';
 import { defaultTokenPath, generateToken, removeTokenFile, writeTokenFile } from './crew/token.js';
 import { createGuard, createRequestHandler } from './http.js';
 import { openDatabase, Repository } from './persistence/index.js';
+import { recapOnDemand } from './recap.js';
 import { SessionStore, type StoreOptions, LEAVE_AFTER_MS } from './sessions/store.js';
 import { normalizeHook } from './sources/hooks.js';
 import { TranscriptTail } from './sources/transcripts.js';
@@ -32,6 +33,7 @@ export {
 } from './sources/tickets.js';
 export { TranscriptParser, TranscriptTail } from './sources/transcripts.js';
 export * from './persistence/index.js';
+export { computeRecap, type RecapOptions } from './recap.js';
 export {
   AGENT_FILE_MARKER,
   agentFileHash,
@@ -148,9 +150,19 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
   const crewToken = options.crew === true ? generateToken() : null;
   const tokenFile = options.commandTokenFile ?? defaultTokenPath();
 
+  const projectsDir = options.projectsDir ?? defaultProjectsDir();
   const server = createServer(
     createRequestHandler({
       guard,
+      ...(projectsDir
+        ? {
+            recap: recapOnDemand({
+              projectsDir,
+              ignoreCwd: options.ignoreCwd,
+              repoOf: options.repoOf,
+            }),
+          }
+        : {}),
       webRoot: options.webRoot,
       commandToken: crewToken,
       onHook: (payload) => {
@@ -214,7 +226,6 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     crewController,
   });
 
-  const projectsDir = options.projectsDir ?? defaultProjectsDir();
   const tail = projectsDir
     ? new TranscriptTail({
         projectsDir,
