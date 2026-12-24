@@ -159,6 +159,11 @@ export interface RunnerOptions {
   /** Overrides `brigade_config.repo_path`. */
   repoPath?: string;
   onEvent?: (event: RunnerEvent) => void;
+  /** Live terminal (ADR-017 point 5): prompt text and raw output, for memory only. */
+  terminal?: {
+    prompt(runId: string, text: string): void;
+    line(runId: string, line: string): void;
+  };
   now?: () => number;
 }
 
@@ -431,10 +436,13 @@ export class CrewRunner {
     child.stderr?.resume();
     child.stdin?.on('error', () => undefined);
     child.stdin?.end(options.prompt);
+    this.options.terminal?.prompt(runId, options.prompt);
 
     const lines = createInterface({ input: child.stdout!, crlfDelay: Infinity });
     lines.on('line', (line) => {
       for (const event of parseStreamLine(line, run.cwd)) this.onStreamEvent(run, event);
+      // After the events: the session is known from the first line on.
+      this.options.terminal?.line(runId, line);
     });
     const stdoutClosed = new Promise<void>((resolve) => lines.once('close', resolve));
 

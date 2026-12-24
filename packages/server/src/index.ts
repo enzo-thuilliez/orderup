@@ -15,12 +15,14 @@ import { defaultTokenPath, generateToken, removeTokenFile, writeTokenFile } from
 import { createGuard, createRequestHandler } from './http.js';
 import { openDatabase, Repository } from './persistence/index.js';
 import { SessionStore, type StoreOptions } from './sessions/store.js';
+import { CookLogs } from './sources/cook-log.js';
 import { normalizeHook } from './sources/hooks.js';
 import { TranscriptTail } from './sources/transcripts.js';
 import { attachWebSocket } from './ws.js';
 
 export { reduce, type SessionEvent } from './sessions/machine.js';
 export { SessionStore, type StoreChange } from './sessions/store.js';
+export { CookLogs, MAX_LOG_ENTRIES } from './sources/cook-log.js';
 export { normalizeHook } from './sources/hooks.js';
 export {
   TicketSource,
@@ -181,6 +183,12 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     }
   }
 
+  // Prompt text only exists here with `--crew` (ADR-017 point 5).
+  const logs = new CookLogs({ prompts: crewToken !== null });
+  const forgetLogs = store.subscribe((change) => {
+    if (change.type === 'remove') logs.forget(change.sessionId);
+  });
+
   let crewDb: ReturnType<typeof openDatabase> | null = null;
   let runner: CrewRunner | null = null;
   let cooks: CrewCooks | null = null;
@@ -195,11 +203,12 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     }
     const repository = new Repository(crewDb);
     // The chef and its stations appear in the kitchen as crew cooks.
-    const crewCooks = (cooks = new CrewCooks(store));
+    const crewCooks = (cooks = new CrewCooks(store, options.now, logs));
     const onEvent = options.runner?.onEvent;
     runner = new CrewRunner({
       ...options.runner,
       repository,
+      terminal: crewCooks.terminal,
       onEvent: (event) => {
         crewCooks.onRunnerEvent(event);
         onEvent?.(event);
@@ -214,14 +223,25 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     serverVersion: version,
     crewToken,
     crewController,
+    logs,
     crewWorkplace: (sessionId, subagentId) => cooks?.workplace(sessionId, subagentId),
   });
+
+  const isObserved = (line: string, fallback: string) => {
+    const id = /"sessionId":"([^"]+)"/.exec(line)?.[1] ?? fallback;
+    return store.get(id)?.kind === 'observed';
+  };
 
   const projectsDir = options.projectsDir ?? defaultProjectsDir();
   const tail = projectsDir
     ? new TranscriptTail({
         projectsDir,
         onEvents: (events) => store.applyAll(events, 'transcript'),
+        onLines: (lines, sessionId, call) => {
+          // A crew session also has a transcript: its log comes from the runner.
+          const ours = lines.filter((line) => isObserved(line, sessionId));
+          logs.addTranscript(ours, sessionId, call);
+        },
       })
     : null;
   void tail?.start().catch(() => undefined);
@@ -237,6 +257,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     runner,
     close: async () => {
       clearInterval(ticker);
+      forgetLogs();
       tail?.stop();
       // No orphans (ADR-015): every chef process and its group is gone before we return.
       await runner?.stopAll();

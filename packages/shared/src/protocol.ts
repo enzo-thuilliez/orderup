@@ -177,6 +177,55 @@ export type CookChangesReply = { type: 'cook.changes'; id: string } & (
   { ok: true; changes: CookChanges } | { ok: false; error: CookChangesError }
 );
 
+// ─── A cook's live log (ADR-017 points 4 and 5) ──────────────────────────────────────────
+
+/**
+ * Client → server: open one cook's log; opening another closes it. The answer is a `cook.log`, then
+ * a `cook.log.entries` each time the cook does something.
+ */
+export interface CookLogOpen {
+  type: 'cook.log.open';
+  /** Client-chosen id, echoed in every message about this log. */
+  id: string;
+  sessionId: string;
+  /** A subagent's id, or null for the session itself. */
+  subagentId: string | null;
+  /** The command token (`--crew`): prompt text is only sent with it. */
+  token?: string;
+}
+
+export interface CookLogClose {
+  type: 'cook.log.close';
+}
+
+/** `seq` grows with time. Long texts are cut (`truncated`). */
+export type CookLogEntry = { seq: number; /** Epoch ms. */ at: number } & (
+  | { kind: 'text'; text: string; truncated: boolean }
+  /** What the user, or the chef, asked. `text` is null without the token: show a placeholder. */
+  | { kind: 'prompt'; text: string | null; truncated: boolean }
+  | {
+      kind: 'tool';
+      toolUseId: string;
+      tool: string;
+      /** File path or command, truncated for display. */
+      target: string | null;
+      /** Edit and Write: the lines taken out (`-`) and put in (`+`). */
+      diff: string | null;
+    }
+  | { kind: 'result'; toolUseId: string; text: string; isError: boolean; truncated: boolean }
+);
+
+/** Server → client. Kept apart from `ServerMessage` until the cook panel (#23) asks for it. */
+export type CookLogMessage =
+  | { type: 'cook.log'; id: string; ok: true; entries: CookLogEntry[] }
+  | {
+      type: 'cook.log';
+      id: string;
+      ok: false;
+      error: 'invalid' | 'unknown_cook' | 'unauthorized';
+    }
+  | { type: 'cook.log.entries'; id: string; entries: CookLogEntry[] };
+
 /** Points at a GitHub issue. */
 export interface TicketRef {
   /** "owner/name". */
