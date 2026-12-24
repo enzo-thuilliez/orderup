@@ -7,6 +7,7 @@ import type {
   SessionView,
   SubagentView,
   TokenUsage,
+  ChefRunTrigger,
 } from 'orderup-shared';
 import { stationOfAgent } from '../crew/stations.js';
 
@@ -76,7 +77,7 @@ export type SessionEvent = {
   | { type: 'end' }
   // Crew only (#19): fed by the crew runner's stream, never by hooks or transcripts.
   /** The session is the head chef's: it becomes a crew cook. */
-  | { type: 'crew.claim' }
+  | { type: 'crew.claim'; run?: ChefRunTrigger }
   /** A tool call inside a station subagent (`parent_tool_use_id`). */
   | { type: 'subagent.tool'; subagentId: string; tool: string; target: string | null }
   /** A station finished; it stays at its station, done or in error, until the run ends. */
@@ -315,7 +316,13 @@ function reduceState(prev: SessionView | undefined, event: SessionEvent): Sessio
     case 'idle':
       return { ...s, state: 'idle', activity: null, subagents: [] };
     case 'crew.claim':
-      return { ...s, kind: 'crew' };
+      // A new task of the same conversation has a worktree of its own.
+      return {
+        ...s,
+        kind: 'crew',
+        cwd: event.cwd ?? s.cwd,
+        ...(event.run ? { run: event.run } : {}),
+      };
     case 'subagent.tool': {
       const activity = { tool: event.tool, target: event.target, since: event.at };
       const subagents = s.subagents.map((a) =>

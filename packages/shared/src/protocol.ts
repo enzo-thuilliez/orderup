@@ -134,6 +134,8 @@ export interface SessionView {
   agent: AgentRef | null;
   /** Crew only: `head-chef` for the chef session (ADR-016). Absent for observed sessions. */
   station?: Station;
+  /** Crew only: what started the chef's latest run. The user talks to the `talk` one. */
+  run?: ChefRunTrigger;
   /** Crew only: what the cook is doing in brigade terms. Absent for observed sessions. */
   crewState?: CrewCookState;
   /** Working directory of the session. */
@@ -189,7 +191,7 @@ export interface ClientMessage {
 
 /**
  * Client → server: what did this cook change? Read-only, and only this client gets the answer. Kept
- * apart from `ServerMessage` until the cook panel (#23) asks for it.
+ * apart from `ServerMessage`: it is not kitchen news.
  */
 export interface CookChangesRequest {
   type: 'cook.changes';
@@ -273,7 +275,7 @@ export type CookLogEntry = { seq: number; /** Epoch ms. */ at: number } & (
   | { kind: 'result'; toolUseId: string; text: string; isError: boolean; truncated: boolean }
 );
 
-/** Server → client. Kept apart from `ServerMessage` until the cook panel (#23) asks for it. */
+/** Server → client. Kept apart from `ServerMessage`: it is not kitchen news. */
 export type CookLogMessage =
   | { type: 'cook.log'; id: string; ok: true; entries: CookLogEntry[] }
   | {

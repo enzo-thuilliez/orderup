@@ -602,7 +602,7 @@ describe('CrewRunner', () => {
   });
 
   it('records only its own share of a resumed session cost', async () => {
-    const { runner, ended, repository } = setup();
+    const { runner, ended, repository, events } = setup();
     repository.startRun({ id: 'old', trigger: 'assign', chefSessionId: 'sess-prev' });
     repository.addUsage({ runId: 'old', costUsd: 1.5 });
     const runId = await started(runner, {
@@ -615,6 +615,10 @@ describe('CrewRunner', () => {
     expect(end.usage.costUsd).toBeCloseTo(0.25);
     expect(repository.usageTotalForSession('sess-prev').costUsd).toBeCloseTo(1.75);
     expect(repository.getRun(runId)?.chefSessionId).toBe('sess-prev');
+    // The chef walks back in: listeners hear of a resumed session too, once.
+    expect(events.filter((e) => e.type === 'run.session')).toEqual([
+      { type: 'run.session', runId, sessionId: 'sess-prev' },
+    ]);
   });
 
   it('refuses bad task ids, session ids and a missing repo', async () => {

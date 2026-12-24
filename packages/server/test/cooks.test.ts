@@ -63,10 +63,31 @@ describe('CrewCooks', () => {
       kind: 'crew',
       agent: null,
       station: 'head-chef',
+      run: 'assign',
       crewState: 'working',
       state: 'working',
       cwd: '/home/u/.orderup/worktrees/kitchen/t1',
       repo: 'kitchen',
+    });
+  });
+
+  it('follows the chef to the worktree of the next task', () => {
+    const { send, chef } = setup();
+    start(send);
+    send({ type: 'run.ended', runId: RUN, status: 'success' } as RunnerEvent);
+    send({
+      type: 'run.started',
+      runId: 'run-2',
+      trigger: 'talk',
+      taskId: 't2',
+      cwd: '/home/u/.orderup/worktrees/kitchen/t2',
+      repo: 'kitchen',
+    });
+    send({ type: 'run.session', runId: 'run-2', sessionId: SESSION });
+    expect(chef()).toMatchObject({
+      state: 'working',
+      run: 'talk',
+      cwd: '/home/u/.orderup/worktrees/kitchen/t2',
     });
   });
 

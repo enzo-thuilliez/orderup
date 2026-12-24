@@ -401,7 +401,8 @@ The command channel above handles crew commands; crew events are types only for 
   ids are the wire values and never change. Crew sessions carry `station` (`head-chef`) and
   their subagents carry `station` (a work station, or `null` for a non-OrderUp subagent).
   Both also carry `crewState`: `idle | working | talking-to-chef | needs-you | done | error`.
-  Observed sessions have neither.
+  Observed sessions have neither. The chef's session also has `run`, what started its latest run:
+  the page puts the text box on the `talk` one only, since a `talk` always goes to that session.
 - **Commands** (client → server), each with `requestId`, `token` and `to: 'head-chef'`:
   `talk { text }`, `assign { ticket }`, `stop`, `read-card { cardId }`, `approve { cardId }`,
   `send-back { cardId, comment }`. No command can address a cook: `to` only admits
@@ -454,7 +455,7 @@ The brigade is decided in [ADR-016](../DECISIONS.md#adr-016-head-chef-and-brigad
   (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`); ADR-015's usage cap stays the hard limit.
 - The chef ends each task with one fenced JSON report block; the runner turns it into a card
   on the whiteboard (`cooking | ready | read | approved | sent-back`).
-- Clicking a cook opens a read-only peek built from hooks and transcripts, with no LLM call.
+- Clicking a cook opens a read-only panel built from hooks and transcripts, with no LLM call.
 - A theme only changes visuals, never station ids, prompts or tools.
 
 ### Kitchen per repo, HUD and cook terminal (ADR-017)
@@ -480,7 +481,7 @@ yet:
 ### Changes of a cook (#52)
 
 `{ type: 'cook.changes', id, sessionId, subagentId }` asks what a cook changed. Only the client that
-asks gets the answer, nothing is stored, and the web app doesn't ask yet (#23).
+asks gets the answer and nothing is stored. The Changes tab of the cook panel asks.
 
 | Cook             | Directory                                     | Compared with                    |
 | ---------------- | --------------------------------------------- | -------------------------------- |
@@ -499,7 +500,8 @@ asks gets the answer, nothing is stored, and the web app doesn't ask yet (#23).
 
 `{ type: 'cook.log.open', id, sessionId, subagentId, token? }` opens one cook's log for this client:
 a `cook.log` with what it did so far, then a `cook.log.entries` each time something happens, until
-`cook.log.close`, another `open`, or the page leaves. The web app doesn't ask yet (#23).
+`cook.log.close`, another `open`, or the page leaves. The Terminal tab of the
+cook panel asks, and asks again after a reconnection.
 
 - **Entries**: assistant text, prompts, tool calls (name, target, and for edits the `-` and `+`
   lines) and tool results. The last 500 of each cook, long texts cut, in memory only.
@@ -663,7 +665,8 @@ with `--crew`: `startServer` then opens the database and a runner, and `close()`
   the latest `talk` run that has one (`Repository.latestRunWithSession('talk')`). One `talk`
   at a time: while a `talk` run is active, or another `talk` is still starting, it answers
   `busy` ("the head chef is still answering") and starts nothing, so two processes never
-  write the chef conversation. Active `assign` runs do not block it. Acks `runId`.
+  write the chef conversation. Active `assign` runs do not block it. Acks `runId`. The page never
+  repeats one after a lost connection: it may have arrived, and a run costs tokens.
 - **`assign`.** A new task id and a new session. The stdin prompt names the ticket
   (`owner/name#number`) and tells the chef to read it with `gh issue view`; the server does not
   fetch the issue. Acks `runId` and `cardId` = the task id (one card per task, #31).

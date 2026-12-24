@@ -1,3 +1,4 @@
+import type { ChefRunTrigger } from 'orderup-shared';
 import type { SessionStore } from '../sessions/store.js';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -21,7 +22,13 @@ const MAX_KITCHENS = 50;
 export class CrewCooks {
   readonly #runs = new Map<
     string,
-    { cwd: string; repo: string; branch: string; sessionId: string | null }
+    {
+      cwd: string;
+      repo: string;
+      branch: string;
+      trigger: ChefRunTrigger;
+      sessionId: string | null;
+    }
   >();
 
   /** Where each chef session works, kept after its runs so its changes can still be read. */
@@ -61,6 +68,7 @@ export class CrewCooks {
           cwd: event.cwd,
           repo: event.repo,
           branch: taskBranch(event.taskId),
+          trigger: event.trigger,
           sessionId: null,
         });
         return;
@@ -70,7 +78,7 @@ export class CrewCooks {
         run.sessionId = event.sessionId;
         this.#remember(event.sessionId, run);
         const base = { sessionId: event.sessionId, at: this.now(), cwd: run.cwd, repo: run.repo };
-        this.store.apply({ ...base, type: 'crew.claim' }, 'crew');
+        this.store.apply({ ...base, type: 'crew.claim', run: run.trigger }, 'crew');
         this.store.apply({ ...base, type: 'prompt' }, 'crew');
         return;
       }

@@ -175,6 +175,8 @@ interface ActiveRun {
   sessionId: string | null;
   /** Usage of the session recorded before this run (resumed runs report the whole total). */
   priorSession: { costUsd: number; tokens: UsageTokens };
+  /** The session listeners were told about (`run.session`). */
+  announcedSession: string | null;
   costUsd: number;
   tokens: UsageTokens;
   lastResult: Extract<StreamEvent, { kind: 'result' }> | null;
@@ -355,6 +357,7 @@ export class CrewRunner {
       child: null,
       // Taken at once, so another start for this session sees it.
       sessionId: options.resumeSessionId ?? null,
+      announcedSession: null,
       priorSession: { costUsd: 0, tokens: { ...ZERO_TOKENS } },
       costUsd: 0,
       tokens: { ...ZERO_TOKENS },
@@ -603,10 +606,14 @@ export class CrewRunner {
   }
 
   private setSession(run: ActiveRun, sessionId: string): void {
-    if (run.sessionId === sessionId && this.repository.getRun(run.id)?.chefSessionId) return;
-    run.sessionId = sessionId;
-    this.repository.setChefSession(run.id, sessionId);
-    this.repository.addOwnedSession({ kind: 'chef', id: sessionId, runId: run.id });
+    // A resumed session is known and saved from the start, but nobody was told it is back.
+    if (run.announcedSession === sessionId) return;
+    run.announcedSession = sessionId;
+    if (run.sessionId !== sessionId) {
+      run.sessionId = sessionId;
+      this.repository.setChefSession(run.id, sessionId);
+      this.repository.addOwnedSession({ kind: 'chef', id: sessionId, runId: run.id });
+    }
     this.emit({ type: 'run.session', runId: run.id, sessionId });
   }
 

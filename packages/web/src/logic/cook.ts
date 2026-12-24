@@ -159,6 +159,7 @@ export function subagentBubble(sub: SubagentView): string | null {
 
 /** Name tag: crew persona, else the repo, else the last folder of cwd. */
 export function displayName(session: SessionView): string {
+  if (session.station === 'head-chef') return 'Head chef';
   if (session.agent) return session.agent.persona.name;
   if (session.repo) return session.repo;
   const parts = session.cwd.split(/[\\/]/).filter(Boolean);

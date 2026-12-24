@@ -1,25 +1,34 @@
 /**
- * The cook panel (F in walk mode, or click a cook in the overview): live activity for observed
- * cooks, a chat placeholder for crew cooks until V1.
+ * The cook panel (F in walk mode, or click a cook in the overview): what it does now, its terminal
+ * and its changes. The head chef's also takes orders; every other cook is read-only (ADR-017).
  */
 import type { SessionView } from 'orderup-shared';
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { resumeCommand } from '../logic/resume';
+import { isTalkingChef, type CookDesk } from '../net/cookDesk';
+import { Changes, Terminal } from './cookLog';
 import { CopyButton } from './copyButton';
 import { panelModel, type PanelModel } from './panel';
+import { TalkForm } from './talkForm';
 import './panel.css';
+
+const TABS = ['Now', 'Terminal', 'Changes'] as const;
+type Tab = (typeof TABS)[number];
 
 export function CookPanel(props: {
   /** Null when closed. */
   session: SessionView | null;
   now: number;
+  desk: CookDesk;
   /** Changes when the panel should take the focus, so Tab reaches its buttons. */
   focusRequest: number;
   onClose: () => void;
 }) {
-  const { session, now, focusRequest, onClose } = props;
+  const { session, now, desk, focusRequest, onClose } = props;
   const root = useRef<HTMLElement>(null);
+  // Kept from one cook to the next.
+  const [tab, setTab] = useState<Tab>('Now');
   useLayoutEffect(() => {
     if (focusRequest) root.current?.focus({ preventScroll: true });
   }, [focusRequest]);
@@ -31,14 +40,28 @@ export function CookPanel(props: {
       aria-label="Cook"
       hidden={!session}
       data-state={session?.state}
+      data-wide={tab !== 'Now' || undefined}
     >
-      {session && <Content session={session} now={now} onClose={onClose} />}
+      {session && (
+        <Content key={session.sessionId} {...{ session, now, desk, tab, setTab, onClose }} />
+      )}
     </aside>
   );
 }
 
-function Content(props: { session: SessionView; now: number; onClose: () => void }) {
-  const { session, now, onClose } = props;
+function Content(props: {
+  session: SessionView;
+  now: number;
+  desk: CookDesk;
+  tab: Tab;
+  setTab: (tab: Tab) => void;
+  onClose: () => void;
+}) {
+  const { session, now, desk, tab, setTab, onClose } = props;
+  const [commis, setCommis] = useState<string | null>(null);
+  // A commis can leave while you read it.
+  const subagentId = session.subagents.some((s) => s.subagentId === commis) ? commis : null;
+  const cook = { sessionId: session.sessionId, subagentId };
   const m = panelModel(session, now);
   return (
     <>
@@ -57,7 +80,30 @@ function Content(props: { session: SessionView; now: number; onClose: () => void
           ×
         </button>
       </header>
-      <div class="panel-body">
+      <div class="panel-tabs" role="group" aria-label="Show">
+        {TABS.map((name) => (
+          <button type="button" key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+            {name}
+          </button>
+        ))}
+        {tab !== 'Now' && session.subagents.length > 0 && (
+          <select
+            aria-label="Cook"
+            value={subagentId ?? ''}
+            onChange={(e) => setCommis(e.currentTarget.value || null)}
+          >
+            <option value="">{m.title}</option>
+            {session.subagents.map((s) => (
+              <option key={s.subagentId} value={s.subagentId}>
+                {s.station ?? s.type ?? 'commis'}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {tab === 'Terminal' && <Terminal desk={desk} cook={cook} />}
+      {tab === 'Changes' && <Changes desk={desk} cook={cook} />}
+      <div class="panel-body" hidden={tab !== 'Now'}>
         <Section title="Now">
           {/* The one line worth reading out when it changes. */}
           <div class={`state state-${m.state}`} role="status">
@@ -96,7 +142,7 @@ function Content(props: { session: SessionView; now: number; onClose: () => void
           <p class="muted small">Observed cook: read-only, OrderUp spends no tokens here.</p>
         )}
       </div>
-      <div class="panel-actions">
+      <div class="panel-actions" hidden={tab !== 'Now'}>
         {/* Keyed by session: "Copied" must not stay when the panel moves to another cook. */}
         <CopyButton key={`cwd ${session.sessionId}`} label="Copy directory" text={() => m.cwd} />
         {/* The crew's sessions belong to the server (ADR-015): nobody else may resume them. */}
@@ -111,7 +157,9 @@ function Content(props: { session: SessionView; now: number; onClose: () => void
           </>
         )}
       </div>
-      {m.kind === 'crew' && <ChatPreview />}
+      {desk.crew && isTalkingChef(session) && (
+        <TalkForm desk={desk} busy={session.state === 'working'} />
+      )}
     </>
   );
 }
@@ -136,23 +184,5 @@ function Context({ context }: { context: NonNullable<PanelModel['context']> }) {
       )}
       {context.model && <div class="muted small">{context.model}</div>}
     </Section>
-  );
-}
-
-function ChatPreview() {
-  return (
-    <div class="chat">
-      <div class="chat-log">
-        <div class="chat-msg system">
-          Crew cooks take orders in V1. For now this chat is a preview: messages are not sent.
-        </div>
-      </div>
-      <form class="chat-form" onSubmit={(e) => e.preventDefault()}>
-        <input type="text" placeholder="Talk to the crew (coming in V1)" disabled />
-        <button type="submit" disabled>
-          Send
-        </button>
-      </form>
-    </div>
   );
 }

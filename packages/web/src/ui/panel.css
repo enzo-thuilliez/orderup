@@ -15,6 +15,9 @@
   pointer-events: auto;
   overflow: hidden;
 }
+.panel[data-wide] {
+  width: min(560px, calc(100vw - 28px));
+}
 .panel-head {
   display: flex;
   align-items: flex-start;
@@ -141,7 +144,8 @@
 }
 @media (max-width: 760px) and (orientation: portrait) {
   /* The panel is a sheet: the cook stays in view above it. */
-  .panel {
+  .panel,
+  .panel[data-wide] {
     top: auto;
     right: 0;
     bottom: 0;
@@ -151,43 +155,88 @@
     border-radius: 14px 14px 0 0;
   }
 }
-.chat {
-  border-top: 1px dashed var(--ink);
-  padding: 10px 14px 12px;
+/* `display` would win over the hidden attribute. */
+.panel [hidden] {
+  display: none;
 }
-.chat-msg.system {
-  font-size: 12px;
-  opacity: 0.7;
-  margin-bottom: 8px;
-}
-.chat-form {
+.panel-tabs {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 14px;
 }
-.chat-form input {
-  flex: 1;
+.panel-tabs button,
+.panel-tabs select {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.panel-tabs select {
+  max-width: 160px;
+  margin-left: auto;
+  border: 1px solid var(--steel);
+}
+.panel-tabs button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--ticket);
+  font-weight: 600;
+}
+.chef-card {
+  bottom: auto;
+}
+.talk {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px 12px;
+  border-top: 1px dashed var(--ink);
+}
+.talk textarea {
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--steel);
   border-radius: 8px;
   background: transparent;
   color: inherit;
+  font: inherit;
+  resize: vertical;
 }
-.chat-form button {
-  padding: 6px 10px;
+.talk p {
+  margin: 0;
+  color: var(--tomato);
+  font-weight: 600;
+}
+.talk-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+.talk button {
+  padding: 6px 14px;
   border: 0;
   border-radius: 8px;
   background: var(--copper);
   color: var(--ticket);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
-.chat-form :disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.talk button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 .panel-head :focus-visible {
   outline: 2px solid var(--cream);
   outline-offset: -2px;
 }
+.panel-tabs :focus-visible,
+.talk :focus-visible,
 .panel-actions :focus-visible {
   outline: 2px solid var(--copper);
   outline-offset: 2px;
