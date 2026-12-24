@@ -371,6 +371,8 @@ export type CrewCommand =
   | (CrewCommandBase & { type: 'talk'; text: string })
   | (CrewCommandBase & { type: 'assign'; ticket: TicketRef })
   | (CrewCommandBase & { type: 'stop' })
+  /** The user opened a `ready` card. */
+  | (CrewCommandBase & { type: 'read-card'; cardId: string })
   | (CrewCommandBase & { type: 'approve'; cardId: string })
   | (CrewCommandBase & { type: 'send-back'; cardId: string; comment: string });
 
@@ -380,6 +382,7 @@ export const CREW_COMMAND_TYPES = [
   'talk',
   'assign',
   'stop',
+  'read-card',
   'approve',
   'send-back',
 ] as const satisfies readonly CrewCommandType[];
@@ -404,6 +407,7 @@ export type CrewAck =
   | { type: 'ack'; requestId: string; command: 'assign'; runId: string; cardId: string }
   /** `runId` is the run that was stopped, or `null` when nothing was running. */
   | { type: 'ack'; requestId: string; command: 'stop'; runId: string | null }
+  | { type: 'ack'; requestId: string; command: 'read-card'; cardId: string }
   | { type: 'ack'; requestId: string; command: 'approve'; cardId: string }
   | { type: 'ack'; requestId: string; command: 'send-back'; cardId: string; runId: string };
 
@@ -433,6 +437,7 @@ const COMMAND_FIELDS: Record<CrewCommandType, readonly string[]> = {
   talk: ['text'],
   assign: ['ticket'],
   stop: [],
+  'read-card': ['cardId'],
   approve: ['cardId'],
   'send-back': ['cardId', 'comment'],
 };
@@ -496,6 +501,7 @@ export function parseCrewCommand(value: unknown): ParseCrewCommandResult {
     }
     case 'stop':
       return { ok: true, command: { ...base, type } };
+    case 'read-card':
     case 'approve':
       if (!isNonEmptyString(v.cardId)) return fail(type, 'invalid_command', 'missing cardId');
       return { ok: true, command: { ...base, type, cardId: v.cardId } };
@@ -563,6 +569,8 @@ export type CrewEvent =
       capUsd: number;
       spentUsd: number;
     }
+  /** After the `snapshot`, with `--crew`: the latest cards, newest first. Not news: no bell. */
+  | { type: 'crew.cards'; cards: ReportCard[] }
   | { type: 'crew.card.created'; card: ReportCard }
   | { type: 'crew.card.updated'; card: ReportCard }
   | { type: 'crew.peek'; peek: CookPeek }
