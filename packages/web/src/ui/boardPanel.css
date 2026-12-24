@@ -60,9 +60,19 @@
   overflow-wrap: anywhere;
   text-decoration: none;
 }
+.board li > button {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.board li > button:hover,
 .board a:hover {
   background: rgb(200 117 63 / 0.18);
 }
+.board li > button:focus-visible,
 .board a:focus-visible {
   outline: 2px solid var(--copper);
   outline-offset: -2px;

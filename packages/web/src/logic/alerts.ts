@@ -22,6 +22,8 @@ export interface Alerts {
   sound: Sound | null;
   /** Session that just started waiting. */
   waiting: string | null;
+  /** Report card that just became ready. */
+  card?: string;
   /** Sessions that stopped waiting: their notification is stale. */
   resolved: string[];
 }
@@ -72,6 +74,16 @@ export function stepAlerts(
       if (states.get(msg.sessionId) === 'waiting') alerts.resolved.push(msg.sessionId);
       states.delete(msg.sessionId);
       return { state: { ...state, states }, alerts };
+    }
+    // `crew.cards`, on every connection, only lists what is already there.
+    case 'crew.card.created':
+    case 'crew.card.updated': {
+      if (msg.card.status !== 'ready') return { state, alerts };
+      alerts.card = msg.card.id;
+      // The chef's own turn ends at the same moment: one sound for both.
+      if (now - Math.max(state.lastBell, state.lastOrderUp) < COALESCE_MS) return { state, alerts };
+      alerts.sound = 'order-up';
+      return { state: { ...state, lastOrderUp: now }, alerts };
     }
     default:
       return { state, alerts };

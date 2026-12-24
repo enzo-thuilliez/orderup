@@ -5,14 +5,19 @@
 import {
   PROTOCOL_VERSION,
   type CrewEvent,
+  type ReportCard,
   type ServerMessage,
   type SessionView,
 } from 'orderup-shared';
 
 export type TicketsMessage = Extract<CrewEvent, { type: 'crew.tickets' }>;
 export type PullsMessage = Extract<CrewEvent, { type: 'crew.pulls' }>;
+export type CardsMessage = Extract<
+  CrewEvent,
+  { type: 'crew.cards' | 'crew.card.created' | 'crew.card.updated' }
+>;
 /** What the kitchen listens to. The other crew messages have no place in it yet. */
-export type KitchenMessage = ServerMessage | TicketsMessage | PullsMessage;
+export type KitchenMessage = ServerMessage | TicketsMessage | PullsMessage | CardsMessage;
 
 export type ConnectionStatus = 'connecting' | 'open' | 'closed' | 'incompatible' | 'demo';
 
@@ -26,6 +31,8 @@ export interface KitchenState {
   tickets: TicketsMessage | null;
   /** Its pull requests. */
   pulls: PullsMessage | null;
+  /** The head chef's reports, by id. */
+  cards: ReadonlyMap<string, ReportCard> | null;
 }
 
 export function initialState(status: ConnectionStatus = 'connecting'): KitchenState {
@@ -36,6 +43,7 @@ export function initialState(status: ConnectionStatus = 'connecting'): KitchenSt
     sessions: new Map(),
     tickets: null,
     pulls: null,
+    cards: null,
   };
 }
 
@@ -51,6 +59,7 @@ export function applyMessage(state: KitchenState, msg: KitchenMessage): KitchenS
           sessions: new Map(),
           tickets: null,
           pulls: null,
+          cards: null,
         };
       }
       return {
@@ -59,6 +68,7 @@ export function applyMessage(state: KitchenState, msg: KitchenMessage): KitchenS
         serverProtocol: null,
         tickets: null,
         pulls: null,
+        cards: null,
       };
     }
     case 'snapshot': {
@@ -81,6 +91,11 @@ export function applyMessage(state: KitchenState, msg: KitchenMessage): KitchenS
       return { ...state, tickets: msg };
     case 'crew.pulls':
       return { ...state, pulls: msg };
+    case 'crew.cards':
+      return { ...state, cards: new Map(msg.cards.map((card) => [card.id, card])) };
+    case 'crew.card.created':
+    case 'crew.card.updated':
+      return { ...state, cards: new Map(state.cards).set(msg.card.id, msg.card) };
     case 'command.result':
       return state;
   }
@@ -100,6 +115,9 @@ const MESSAGE_TYPES = new Set<string>([
   'command.result',
   'crew.tickets',
   'crew.pulls',
+  'crew.cards',
+  'crew.card.created',
+  'crew.card.updated',
 ]);
 
 /** Parse a WebSocket frame. Returns null for anything that isn't a well-formed server message. */
@@ -133,6 +151,13 @@ export function parseMessage(raw: unknown): KitchenMessage | null {
       return Array.isArray(data.pulls) && data.pulls.every(isPull)
         ? (data as unknown as KitchenMessage)
         : null;
+    case 'crew.cards':
+      return Array.isArray(data.cards) && data.cards.every(isCard)
+        ? (data as unknown as KitchenMessage)
+        : null;
+    case 'crew.card.created':
+    case 'crew.card.updated':
+      return isCard(data.card) ? (data as unknown as KitchenMessage) : null;
     default:
       return typeof data.id === 'string' ? (data as unknown as ServerMessage) : null;
   }
@@ -149,6 +174,15 @@ function isSession(v: unknown): v is SessionView {
     typeof v.cwd === 'string' &&
     isObject(v.tokens) &&
     Array.isArray(v.subagents)
+  );
+}
+
+function isCard(v: unknown): boolean {
+  return (
+    isObject(v) &&
+    typeof v.id === 'string' &&
+    typeof v.status === 'string' &&
+    (v.report === null || isObject(v.report))
   );
 }
 

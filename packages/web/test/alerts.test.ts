@@ -1,5 +1,6 @@
-import type { CookState, ServerMessage, SessionView } from 'orderup-shared';
+import type { CookState, ReportCard, SessionView } from 'orderup-shared';
 import { describe, expect, it } from 'vitest';
+import { demoCards } from '../src/demo/tickets';
 import {
   badgeIcon,
   COALESCE_MS,
@@ -10,8 +11,9 @@ import {
   type Alerts,
 } from '../src/logic/alerts';
 import { DEFAULT_SETTINGS, parseSettings } from '../src/logic/settings';
+import type { KitchenMessage } from '../src/net/store';
 import { permissionHint } from '../src/ui/alertSettings';
-import { notificationText } from '../src/ui/notifier';
+import { cardNotification, notificationText } from '../src/ui/notifier';
 
 function view(sessionId: string, state: CookState): SessionView {
   return {
@@ -29,14 +31,14 @@ function view(sessionId: string, state: CookState): SessionView {
   };
 }
 
-const snapshot = (...sessions: SessionView[]): ServerMessage => ({ type: 'snapshot', sessions });
-const upsert = (id: string, state: CookState): ServerMessage => ({
+const snapshot = (...sessions: SessionView[]): KitchenMessage => ({ type: 'snapshot', sessions });
+const upsert = (id: string, state: CookState): KitchenMessage => ({
   type: 'session.upsert',
   session: view(id, state),
 });
 
 /** Feed `[time, message]` pairs and return what each one announced. */
-function play(...steps: [number, ServerMessage][]): Alerts[] {
+function play(...steps: [number, KitchenMessage][]): Alerts[] {
   let state = initialAlerts();
   return steps.map(([at, msg]) => {
     const step = stepAlerts(state, msg, at);
@@ -130,6 +132,37 @@ describe('tab badge', () => {
     const svg = decodeURIComponent(badgeIcon(plain, 12, colours));
     expect(svg).toContain('>9+</text></svg>');
     expect(svg).toContain("fill='#f00'");
+  });
+});
+
+describe('report cards', () => {
+  const [ready, cooking] = demoCards().cards as [ReportCard, ReportCard];
+
+  it('announces a report that just came in, not the ones already there', () => {
+    const [listed, started, done, read] = play(
+      [0, demoCards()],
+      [1, { type: 'crew.card.created', card: cooking }],
+      [2, { type: 'crew.card.updated', card: ready }],
+      [9_000, { type: 'crew.card.updated', card: { ...ready, status: 'read' } }],
+    );
+    expect([listed, started, read]).toEqual([quiet, quiet, quiet]);
+    expect(done).toEqual({ ...quiet, sound: 'order-up', card: ready.id });
+  });
+
+  it('shares its sound with the end of the turn', () => {
+    const [, , turn, report] = play(
+      [0, snapshot(view('chef', 'working'))],
+      [1, upsert('chef', 'working')],
+      [5_000, upsert('chef', 'done')],
+      [5_010, { type: 'crew.card.updated', card: ready }],
+    );
+    expect(turn!.sound).toBe('order-up');
+    expect(report).toEqual({ ...quiet, card: ready.id });
+  });
+
+  it('names the issue in the notification, never the report', () => {
+    expect(cardNotification(ready).body).toBe('The head chef has a report on issue #48');
+    expect(cardNotification({ ...ready, ticket: null }).body).toContain('your order');
   });
 });
 

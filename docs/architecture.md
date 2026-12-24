@@ -683,8 +683,10 @@ with `--crew`: `startServer` then opens the database and a runner, and `close()`
 
 ### Report cards (#31)
 
-`ReportCards` (`crew/cards.ts`) keeps one card per task, with the task's id. The kitchen's board
-comes later; the server already stores and sends them.
+`ReportCards` (`crew/cards.ts`) keeps one card per task, with the task's id. They hang on the
+Reports board (`O`): opening one sends `read-card`, then `approve` or `send-back` go to the chef. A
+card that becomes `ready` plays "Order up!" and shows a notification with the issue number only.
+`crew.cards`, sent on every connection, stays quiet.
 
 | Event                 | Card                                                                   |
 | --------------------- | ---------------------------------------------------------------------- |

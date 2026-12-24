@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { demoPulls, demoTickets } from '../src/demo/tickets';
-import { boardNote, isReading, issueBoard, pullBoard, wrap } from '../src/logic/boards';
+import type { ReportCard } from 'orderup-shared';
+import { demoCards, demoPulls, demoTickets } from '../src/demo/tickets';
+import {
+  boardNote,
+  cardTags,
+  isReading,
+  issueBoard,
+  pullBoard,
+  reportBoard,
+  wrap,
+} from '../src/logic/boards';
 
 describe('issueBoard', () => {
   const tickets = { ...demoTickets(), repoId: '/r' };
@@ -39,6 +48,37 @@ describe('pullBoard', () => {
       ['bad', ['draft', 'checks failing', 'fix/45-oven']],
     ]);
     expect(pullBoard({ ...demoPulls(), pulls: [] }, null).note).toBe('No open pull request.');
+  });
+});
+
+describe('reportBoard', () => {
+  const { cards } = demoCards();
+  const map = (...list: ReportCard[]) => new Map(list.map((c) => [c.id, c]));
+  const base = cards[0]!;
+
+  it('lists the reports of the crew, latest first', () => {
+    const board = reportBoard(map(...cards), '/r', '/r');
+    expect(board.items.map((i) => [i.label, i.tone, i.tags[0]])).toEqual([
+      ['#48', 'busy', 'order up!'],
+      ['#47', null, 'cooking'],
+      ['#42', 'good', 'approved'],
+    ]);
+    expect(reportBoard(map(...cards), '/r', '/other').note).toContain('another repo');
+    expect(reportBoard(map(), '/r', '/r').note).toContain('No report yet');
+    expect(reportBoard(null, undefined, '/r').note).toContain('orderup --crew');
+  });
+
+  it('says what went wrong', () => {
+    const malformed = { ...base, malformed: true, report: null, rawText: 'Oops' } as ReportCard;
+    const [item] = reportBoard(map({ ...malformed, ticket: null }), '/r', '/r').items;
+    expect(item).toMatchObject({
+      label: 'Order',
+      title: 'Your order: no proper report',
+      tone: 'bad',
+    });
+    expect(cardTags({ ...base, runStatus: 'usage_cap_reached' })).toContain('daily budget reached');
+    const report = { ...base.report!, unmerged: ['station/hot'] };
+    expect(cardTags({ ...base, report } as ReportCard)).toContain('needs you');
   });
 });
 
