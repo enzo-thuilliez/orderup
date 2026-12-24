@@ -11,8 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import gifenc from 'gifenc';
-import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
+import { launchChromium, newDemoPage } from './lib/demo-page.mjs';
 
 const { GIFEncoder, quantize, applyPalette } = gifenc;
 const root = path.join(import.meta.dirname, '..');
@@ -76,46 +76,9 @@ async function startKitchen(home) {
 }
 
 async function captureFrames(url) {
-  const browser = await chromium.launch({
-    // Software WebGL, so headless machines without a GPU record the same frames.
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-  });
+  const browser = await launchChromium();
   try {
-    const page = await browser.newPage({
-      viewport: { width, height },
-      deviceScaleFactor: 1,
-      reducedMotion: 'no-preference',
-    });
-    // Fakes Date, timers, performance.now and requestAnimationFrame from the first script on.
-    // Paused before the page loads: page time then moves only with runFor(), never with the
-    // real time spent loading or taking screenshots.
-    const start = new Date('2026-01-01T12:00:00Z');
-    await page.clock.install({ time: start });
-    await page.clock.pauseAt(new Date(start.getTime() + 1000));
-    // The fake clock ticks rAF every 16 ms; software WebGL would then render three frames for
-    // each one kept. Draw exactly once per GIF frame instead (setTimeout is the fake one).
-    // CSS animations and transitions (bell, bubbles) run on the real compositor clock, so
-    // each one is paused when first seen and driven from fake time on every frame.
-    await page.addInitScript((ms) => {
-      const born = new WeakMap();
-      const syncCss = () => {
-        const now = performance.now();
-        for (const anim of globalThis.document.getAnimations()) {
-          if (!born.has(anim)) {
-            born.set(anim, now);
-            anim.pause();
-          }
-          anim.currentTime = now - born.get(anim);
-        }
-      };
-      globalThis.requestAnimationFrame = (cb) =>
-        setTimeout(() => {
-          syncCss();
-          cb(performance.now());
-          syncCss();
-        }, ms);
-      globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
-    }, frameMs);
+    const page = await newDemoPage(browser, { width, height, frameMs });
     await page.goto(url);
     await page.locator('canvas').first().waitFor();
 
