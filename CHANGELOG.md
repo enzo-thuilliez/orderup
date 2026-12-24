@@ -84,6 +84,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   links.
 - Cook panel: a live terminal and the changes of each cook, commis included. With `--crew`,
   press `C` or the Chef button to talk to the head chef, follow the work and stop it.
+- Report board: with `--crew`, the head chef's reports hang on the wall. Press `O` to read
+  one, approve it or send it back with a comment. A new report rings "Order up!" and can show
+  a notification.
 - ADR-017: one kitchen per repo, picked on arrival from local checkouts, with a HUD (cooks,
   cost, tokens, spend, plan limits), a cook panel with a live terminal and a Changes tab, and
   Issues, Pull requests and reports boards on the walls. Prompt text may show in the terminal
