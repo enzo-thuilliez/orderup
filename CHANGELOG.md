@@ -58,6 +58,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cost, tokens, spend, plan limits), a cook panel with a live terminal and a Changes tab, and
   Issues, Pull requests and reports boards on the walls. Prompt text may show in the terminal
   only over the authenticated crew channel, from memory.
+- Server: the kitchen page can ask what a cook changed (`cook.changes`): files and a git diff
+  capped at 200 KB, for an observed session, the head chef's task or a station's worktree. No
+  panel shows it yet.
 
 ### Fixed
 
