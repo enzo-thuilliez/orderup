@@ -11,6 +11,7 @@ import {
 } from './crew/controller.js';
 import { ReportCards } from './crew/cards.js';
 import { CrewCooks } from './crew/cooks.js';
+import { recoverCrew, releaseCrewLock, takeCrewLock, type Recovery } from './crew/recovery.js';
 import { CrewRunner, type RunnerOptions } from './crew/runner.js';
 import { defaultTokenPath, generateToken, removeTokenFile, writeTokenFile } from './crew/token.js';
 import { createGuard, createRequestHandler } from './http.js';
@@ -53,6 +54,7 @@ export {
 export { buildChefSystemPrompt } from './crew/chef-prompt.js';
 export { cookChanges, MAX_DIFF_BYTES, type Workplace } from './crew/changes.js';
 export { ReportCards } from './crew/cards.js';
+export { recoverCrew, releaseCrewLock, takeCrewLock, type Recovery } from './crew/recovery.js';
 export { readReport } from './crew/report.js';
 export { CrewCooks } from './crew/cooks.js';
 export {
@@ -137,6 +139,8 @@ export interface RunningServer {
   store: SessionStore;
   /** Whether crew was enabled with `--crew`. */
   crew: boolean;
+  /** What a crashed crew left and what became of it. Null without `--crew`. */
+  recovery: Recovery | null;
   /** The crew runner, or null without `--crew`. `close()` stops all its runs. */
   runner: CrewRunner | null;
   close(): Promise<void>;
@@ -194,6 +198,8 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
 
   let crewDb: ReturnType<typeof openDatabase> | null = null;
   let runner: CrewRunner | null = null;
+  let ownsCrew = false;
+  let recovery: Recovery | null = null;
   let cooks: CrewCooks | null = null;
   let cards: ReportCards | null = null;
   let crewController: CrewController = new DisabledCrewController();
@@ -206,6 +212,8 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
       throw err;
     }
     const repository = new Repository(crewDb);
+    ownsCrew = takeCrewLock(options.runner?.orderupDir);
+    if (ownsCrew) recovery = await recoverCrew(repository, options.runner?.orderupDir);
     // The chef and its stations appear in the kitchen as crew cooks.
     const reportCards = (cards = new ReportCards(repository));
     const crewCooks = (cooks = new CrewCooks(store, options.now, logs));
@@ -262,6 +270,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     port,
     store,
     crew: options.crew === true,
+    recovery,
     runner,
     close: async () => {
       clearInterval(ticker);
@@ -270,6 +279,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
       // No orphans (ADR-015): every chef process and its group is gone before we return.
       await runner?.stopAll();
       crewDb?.close();
+      if (ownsCrew) releaseCrewLock(options.runner?.orderupDir);
       socket.close();
       if (crewToken !== null) removeTokenFile(tokenFile, crewToken);
       server.closeAllConnections();

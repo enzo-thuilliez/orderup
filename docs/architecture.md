@@ -561,6 +561,18 @@ comes later; the server already stores and sends them.
 - With `--crew` a page gets `crew.cards` after the `snapshot` (the latest 100), then
   `crew.card.created` and `crew.card.updated`. The user's comments stay in the database.
 
+### After a crash (#54)
+
+A server started with `--crew` first cleans up what a crashed one left (`crew/recovery.ts`):
+
+- Runs still `running` become `error`, and their `cooking` card becomes `ready` with that status.
+- Chef worktrees under `~/.orderup/worktrees` are removed when they hold nothing of their own: no
+  change, no new file, no commit missing from every remote and from the default branch. The others
+  are kept, and `orderup` names them at start. Branches always stay, so a card sent back later gets
+  its worktree again. The worktrees of the runs just ended wait for the next start.
+- `~/.orderup/crew.lock` holds the owner's process id. A second server (`--port`) with a live owner
+  recovers nothing.
+
 ### Brigade config (`orderup crew`)
 
 | Command                                                                                         | What                                                                                        |
