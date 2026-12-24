@@ -56,6 +56,11 @@ trust dialog. Deny rules (no force pushes, no pushes to `main`) apply either way
 the same pictures: run it before and after a change. It needs Chromium
 (`npx playwright install --only-shell chromium`); Claude Code cloud sessions have one.
 
+`npm run test:visual` (after a build) compares the 3D scene with the pictures in `test/visual`,
+checks the layout and caps draw calls. CI runs it. Meant to change the picture? Run
+`npm run test:visual -- --update`, look at the new pictures and commit them. Do that last, after
+merging `main`: two branches that change the scene conflict on these files.
+
 `.mcp.json` gives coding agents two MCP servers. Claude Code asks before it starts them:
 
 | Server            | For                                                | Notes                                         |

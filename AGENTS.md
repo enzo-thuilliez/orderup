@@ -48,6 +48,7 @@ npm install            # also installs git hooks (lint-staged, commitlint)
 npm run dev            # server on :7717 + Vite on :5173
 npm run cli:sandbox -- <flags>   # CLI from source with a temporary HOME
 npm run demo:record   # build, then record docs/assets/demo.gif from ?demo (needs Playwright Chromium)
+npm run test:visual    # after a build: the scene against test/visual (-- --update to accept)
 npm run shot -- --out <dir>   # same, screenshots of ?demo with draw calls: before/after for PRs
 npm run lint           # eslint
 npm run format         # prettier --write
@@ -94,7 +95,7 @@ Run lint, format:check, typecheck, test, build and smoke before proposing a PR. 
 - **Web changes**: before/after screenshots in the PR (`npm run shot`). Look at them yourself.
 - **Real `claude` CLI behaviour**: check it with `scripts/probe-claude-cli.mjs` and record the
   findings in the ADR's Follow-ups. Never guess.
-- **Before pushing**: lint, format:check, typecheck, test, build, smoke.
+- **Before pushing**: lint, format:check, typecheck, test, build, test:visual (web changes), smoke.
 
 ## Hard rules
 
