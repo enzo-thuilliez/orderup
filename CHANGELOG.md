@@ -61,6 +61,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Server: the kitchen page can ask what a cook changed (`cook.changes`): files and a git diff
   capped at 200 KB, for an observed session, the head chef's task or a station's worktree. No
   panel shows it yet.
+- Server: live log of a cook (`cook.log.open`): Claude's text, tool calls, results and edits,
+  the last 500 kept in memory and sent only to the page that opens it. Prompts show with
+  `--crew` only. No panel shows it yet.
 
 ### Fixed
 
