@@ -726,5 +726,17 @@ ones, supersede them instead.
   - #33 implements points 1 and 2 without a theme dropdown. The HUD, the cook panel and the
     boards land in their own issues.
 - **Follow-ups:**
-  - Verify `get_usage` on the real CLI with `scripts/probe-claude-cli.mjs` (#50).
+  - `get_usage` on the real CLI (#50, Claude Code 2.1.358, 2026-12-24, with an API key that is not
+    real and no network: no usage spent):
+    - A `control_request` line with `{subtype: 'get_usage', skip_behaviors: true}` on stdin of
+      `claude -p --input-format stream-json` gets a `control_response` in about 0.2 s, before any
+      prompt. The process ends when stdin closes.
+    - Without a plan: `rate_limits_available: false`, `rate_limits: null`.
+    - The process runs the user's `SessionStart` and `SessionEnd` hooks. With
+      `--settings '{"disableAllHooks":true}'` it runs none. `--no-session-persistence` leaves no
+      transcript.
+    - The answer on a subscription was not seen, only read in the types of the Agent SDK 0.3.358:
+      `five_hour`, `seven_day` and `model_scoped[]`, each with `utilization` (0 to 100) and
+      `resets_at` (ISO 8601). The SDK marks the request as experimental. Run
+      `scripts/probe-claude-cli.mjs limits` on a subscription to confirm.
   - The observed price table: where it comes from and how it is updated when prices change.

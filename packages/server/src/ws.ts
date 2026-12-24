@@ -16,6 +16,7 @@ import { cookChanges } from './crew/changes.js';
 import type { ReportCards } from './crew/cards.js';
 import type { CrewController } from './crew/controller.js';
 import type { CrewCooks } from './crew/cooks.js';
+import type { PlanLimitsWatch } from './crew/plan-limits.js';
 import { tokenMatches } from './crew/token.js';
 import type { Guard } from './http.js';
 import type { SessionStore } from './sessions/store.js';
@@ -31,6 +32,8 @@ export interface KitchenSocketOptions {
   logs: CookLogs;
   /** The report whiteboard, or null without `--crew`. */
   cards: ReportCards | null;
+  /** The Claude plan limits, or null without `--crew`. */
+  limits: PlanLimitsWatch | null;
   /** Where a crew cook works; undefined for an observed session. */
   crewWorkplace?: CrewCooks['workplace'];
 }
@@ -50,6 +53,7 @@ export function attachWebSocket(
     crewController,
     logs,
     cards,
+    limits,
     crewWorkplace,
   }: KitchenSocketOptions,
 ): { close(): void } {
@@ -73,6 +77,11 @@ export function attachWebSocket(
     send(ws, { type: 'hello', protocol: PROTOCOL_VERSION, serverVersion });
     send(ws, { type: 'snapshot', sessions: store.snapshot() });
     if (cards) send(ws, { type: 'crew.cards', cards: cards.recent() });
+    if (limits?.current) send(ws, { type: 'crew.limits', limits: limits.current });
+    limits?.watch(true);
+    ws.on('close', () => {
+      if (wss.clients.size === 0) limits?.watch(false);
+    });
     const crew = createCrewChannel({ token: crewToken, controller: crewController });
     let reading = false;
     /** The one cook this page reads. */
@@ -158,6 +167,7 @@ export function attachWebSocket(
         : { type: 'session.remove', sessionId: change.sessionId };
     broadcast(message);
   });
+  limits?.onChange((current) => broadcast({ type: 'crew.limits', limits: current }));
   const unsubscribeCards = cards?.subscribe(broadcast);
 
   function broadcast(message: ServerMessage | CrewEvent): void {
