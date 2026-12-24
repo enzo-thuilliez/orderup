@@ -1,4 +1,4 @@
-import type { RecapResponse, ServerMessage } from 'orderup-shared';
+import type { RecapResponse, RepoSummary, ServerMessage, SessionView } from 'orderup-shared';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Chimes } from './audio/chimes';
@@ -14,6 +14,15 @@ import {
   type Alerts,
 } from './logic/alerts';
 import { displayName, nearest } from './logic/cook';
+import {
+  inKitchen,
+  kitchenEntries,
+  kitchenInUrl,
+  kitchenName,
+  kitchenOf,
+  withKitchen,
+  type KitchenId,
+} from './logic/kitchens';
 import { needsYou, nextWaiting, trackWaiting } from './logic/needsYou';
 import { frameDue, frameInterval } from './logic/pace';
 import { loadSettings, saveSettings } from './logic/settings';
@@ -106,6 +115,8 @@ const overlay = new Overlay(overlayRoot, {
     return (await res.json()) as RecapResponse;
   },
   onPick: (id) => visit(id),
+  onPickKitchen: (id) => openKitchen(id),
+  onLeaveKitchen: () => openKitchen(undefined),
   alerts: {
     onTest: () => chimes.play('bell', overlay.settings.value.volume),
     requestPermission: () => notifier.request(),
@@ -177,6 +188,49 @@ if (demo) {
   conn.start();
 }
 
+// --- Kitchens: one per repo (ADR-017). The demo shows all its cooks together. ------------------
+
+/** Undefined: not chosen yet. */
+let kitchenId = demo ? undefined : kitchenInUrl(location.search);
+let repos: RepoSummary[] | null = null;
+/** The cooks of the open kitchen. The bell and the tab's count follow every session. */
+let shown: ReadonlyMap<string, SessionView> = new Map();
+
+async function loadRepos(): Promise<void> {
+  try {
+    const res = await fetch('/repos');
+    repos = res.ok ? ((await res.json()) as RepoSummary[]) : [];
+  } catch {
+    // The live sessions are still there to pick from.
+    repos ??= [];
+  }
+  dirty = true;
+}
+
+function showKitchen(id: KitchenId | undefined): void {
+  kitchenId = id;
+  cooks.clear();
+  closePanel();
+  rig.releaseKeys();
+  if (id === undefined) {
+    rig.unlock();
+    overlay.alertsOpen.value = false;
+    overlay.reportOpen.value = false;
+    void loadRepos();
+  }
+  refresh();
+}
+
+function openKitchen(id: KitchenId | undefined): void {
+  if (demo || id === kitchenId) return;
+  history.pushState(null, '', location.pathname + withKitchen(location.search, id));
+  showKitchen(id);
+}
+window.addEventListener('popstate', () => {
+  if (!demo) showKitchen(kitchenInUrl(location.search));
+});
+if (!demo && kitchenId === undefined) void loadRepos();
+
 /** Draw at full rate for a moment: poses blend, labels pop, the camera eases out. */
 const AWAKE_MS = 400;
 let awakeUntil = 0;
@@ -186,16 +240,31 @@ function wake(): void {
 rig.onMove(wake);
 
 function updateOverlay(): void {
-  overlay.update(state.sessions, needsYou(state.sessions, waitingSince), Date.now());
+  overlay.update(shown, needsYou(shown, waitingSince), Date.now());
 }
 
 function refresh(): void {
   dirty = false;
   wake();
-  cooks.sync(state.sessions);
+  const picking = !demo && kitchenId === undefined;
+  if (demo) shown = state.sessions;
+  else shown = kitchenId === undefined ? new Map() : inKitchen(state.sessions, kitchenId);
+  cooks.sync(shown);
   updateOverlay();
-  overlay.hud.value = hudText(state.status, state.sessions.size, {
+  const all = [...state.sessions.values()];
+  const reachable = state.status === 'open' || (state.status === 'closed' && all.length > 0);
+  overlay.picker.value = picking && reachable ? repos && kitchenEntries(repos, all) : undefined;
+  overlay.kitchen.value =
+    kitchenId === undefined
+      ? null
+      : {
+          name: kitchenName(kitchenId),
+          elsewhere: waitingCount(all) - waitingCount(shown.values()),
+        };
+  overlay.hud.value = hudText(state.status, picking ? all.length : shown.size, {
     serverProtocol: state.serverProtocol,
+    picking,
+    ...(kitchenId ? { kitchen: kitchenName(kitchenId) } : {}),
   });
 }
 
@@ -221,7 +290,7 @@ function focusedCook(): string | null {
 }
 
 function openPanel(id: string): void {
-  if (!state.sessions.has(id)) return;
+  if (!shown.has(id)) return;
   updateOverlay();
   overlay.openId.value = id;
   rig.releaseKeys();
@@ -234,6 +303,9 @@ function closePanel(): void {
 
 /** Fly to a cook in the overview and open its panel. */
 function visit(id: string): void {
+  // From a notification: the cook may be in another kitchen.
+  const session = state.sessions.get(id);
+  if (session && !demo) openKitchen(kitchenOf(session));
   // The scene may lag behind the data: a background tab draws no frame.
   if (dirty) refresh();
   const spot = cooks.destination(id);
@@ -264,6 +336,8 @@ touchQuery.addEventListener('change', updateHelp);
 updateHelp();
 
 window.addEventListener('keydown', (e) => {
+  // The arrival screen is a plain list of buttons: leave the keyboard to the browser.
+  if (overlay.picker.value !== undefined) return;
   const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
   if (e.code === 'Escape' && overlay.alertsOpen.value) {
     overlay.alertsOpen.value = false;
@@ -285,7 +359,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    const id = nextWaiting(needsYou(state.sessions, waitingSince), overlay.openId.value);
+    const id = nextWaiting(needsYou(shown, waitingSince), overlay.openId.value);
     if (id) {
       visit(id);
       overlay.focusPanel();
@@ -296,6 +370,12 @@ window.addEventListener('keydown', (e) => {
     rig.releaseKeys();
     rig.unlock();
     overlay.reportOpen.value = !overlay.reportOpen.value;
+    return;
+  }
+  if (e.code === 'KeyK' && !demo && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    // Or the letter would land on the list.
+    e.preventDefault();
+    openKitchen(undefined);
     return;
   }
   if (e.code === 'KeyL' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -419,7 +499,7 @@ renderer.setAnimationLoop((now) => {
   cooks.update(dt);
   perfAnim += performance.now() - animStart;
   let ringing = false;
-  for (const s of state.sessions.values()) {
+  for (const s of shown.values()) {
     if (s.state === 'waiting' && !s.failure) ringing = true;
   }
   // Reduced motion: the stove flames and the pass bell hold still too.
@@ -430,7 +510,7 @@ renderer.setAnimationLoop((now) => {
   if (focus !== lastFocus) {
     lastFocus = focus;
     cooks.setFocus(focus);
-    const s = focus ? state.sessions.get(focus) : undefined;
+    const s = focus ? shown.get(focus) : undefined;
     overlay.prompt.value = s ? displayName(s) : null;
   }
 

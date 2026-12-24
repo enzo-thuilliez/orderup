@@ -238,6 +238,21 @@ session data.
 
 - Installed hooks forward the payload here and always exit 0 (see [CLI](#cli)).
 
+### `GET /repos`
+
+The kitchens of the arrival screen (ADR-017): `[{ id, lastUsedAt }]`, latest used first. Read from
+the first lines of the newest transcript of each folder under `~/.claude/projects`, plus the crew's
+repo with `--crew`. Folders that no longer exist and hidden ones (under the temp dir) are left out.
+
+- `id` is the repo's main checkout, the same for all its worktrees, and equals
+  `SessionView.repoId`. `null` stands for the sessions outside any repo.
+- `gitRepoRoot` (`sources/repos.ts`) finds it by reading git's own files, without running git: the
+  session store needs it while it handles a hook. A submodule is a repo of its own.
+
+The page then shows only the cooks of the chosen repo (`logic/kitchens.ts`), and keeps the choice in
+its address (`?repo=`). It still receives every session: the bell, the notifications and the tab's
+count cover all kitchens. The demo has no arrival screen and shows all its cooks together.
+
 ### `GET /recap`
 
 Today's figures for the service report, as a `RecapResponse`: local midnight to midnight. Same

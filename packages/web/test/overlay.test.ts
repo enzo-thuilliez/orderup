@@ -2,6 +2,7 @@
 import type { SessionView } from 'orderup-shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoRecap } from '../src/demo/recap';
+import { kitchenEntries } from '../src/logic/kitchens';
 import { DEFAULT_SETTINGS } from '../src/logic/settings';
 import { cookLine } from '../src/ui/cookList';
 import { Overlay, type OverlayOptions } from '../src/ui/overlay';
@@ -23,12 +24,16 @@ const session = (over: Partial<SessionView> = {}): SessionView => ({
 
 let root: HTMLElement;
 const onPick = vi.fn();
+const onPickKitchen = vi.fn();
+const onLeaveKitchen = vi.fn();
 const setup = (over: Partial<OverlayOptions> = {}) =>
   new Overlay(root, {
     settings: { ...DEFAULT_SETTINGS },
     hosted: false,
     loadRecap: () => Promise.resolve(demoRecap()),
     onPick,
+    onPickKitchen,
+    onLeaveKitchen,
     alerts: {
       onTest: () => {},
       requestPermission: () => Promise.resolve('denied'),
@@ -49,6 +54,42 @@ beforeEach(() => {
   onPick.mockClear();
 });
 afterEach(() => vi.restoreAllMocks());
+
+describe('kitchens', () => {
+  it('lists them on arrival, with the keyboard on the first one', async () => {
+    const overlay = setup();
+    await drawn();
+    expect(find('.picker')).toBeNull();
+    overlay.picker.value = null;
+    await drawn();
+    expect(find('.picker').textContent).not.toContain('No kitchen yet');
+
+    const sessions = [session({ repoId: '/code/app', state: 'waiting' })];
+    overlay.picker.value = kitchenEntries([{ id: '/code/pantry', lastUsedAt: null }], sessions);
+    await drawn();
+    const [first, second] = root.querySelectorAll<HTMLButtonElement>('.picker button');
+    expect(first!.textContent).toContain('1 cook · 1 needs you');
+    expect(document.activeElement).toBe(first);
+    second!.click();
+    expect(onPickKitchen).toHaveBeenCalledWith('/code/pantry');
+
+    overlay.picker.value = [];
+    await drawn();
+    expect(find('.picker').textContent).toContain('No kitchen yet');
+  });
+
+  it('names the open one and counts who waits in the others', async () => {
+    const overlay = setup();
+    overlay.kitchen.value = { name: 'app', elsewhere: 0 };
+    await drawn();
+    expect(find('.kitchen-button').textContent).toBe('app');
+    overlay.kitchen.value = { name: 'app', elsewhere: 2 };
+    await drawn();
+    expect(find('.kitchen-button').textContent).toContain('2 waiting elsewhere');
+    find('.kitchen-button').click();
+    expect(onLeaveKitchen).toHaveBeenCalled();
+  });
+});
 
 describe('cook panel', () => {
   it('opens on a session and closes when its cook leaves', async () => {

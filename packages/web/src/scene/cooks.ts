@@ -157,6 +157,17 @@ export class Cooks {
     if (sessions.size) this.settled = true;
   }
 
+  /** Another kitchen: nobody walks out, and the next cooks are already at their stations. */
+  clear(): void {
+    for (const cook of [...this.cooks.values()]) {
+      cook.ticket?.dispose();
+      cook.ticket = null;
+      this.remove(cook);
+    }
+    this.slots = new Map();
+    this.settled = false;
+  }
+
   update(dt: number): void {
     this.time += dt;
     const t = this.time;
@@ -331,7 +342,8 @@ export class Cooks {
     cook.leaving = true;
     cook.ticket?.dispose();
     cook.ticket = null;
-    cook.label.object.element.style.display = 'none';
+    // Not `style.display`: the label renderer sets it again on every frame.
+    cook.label.object.visible = false;
     for (const c of cook.commis.values()) c.leftFor ??= 0;
     this.retarget(cook);
   }
@@ -341,7 +353,7 @@ export class Cooks {
     cook.leaving = false;
     cook.ticket = new Ticket(cook.id);
     this.rail.add(cook.ticket.object);
-    cook.label.object.element.style.display = '';
+    cook.label.object.visible = true;
     cook.targetKey = '';
     cook.track = null;
   }

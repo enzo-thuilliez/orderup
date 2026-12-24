@@ -21,6 +21,7 @@ export type SessionEvent = {
   at: number;
   cwd?: string;
   repo?: string | null;
+  repoId?: string | null;
   /** The chef's model and its context window, when a hook gives them. */
   model?: string;
   contextWindow?: number;
@@ -229,11 +230,13 @@ function reduceState(prev: SessionView | undefined, event: SessionEvent): Sessio
   if (event.type === 'end') return null;
 
   const { failure, ...base } = prev ?? createSession(event);
+  const repoId = base.repoId ?? event.repoId;
   const s: SessionView = {
     ...base,
     ...(failure && KEEPS_FAILURE.has(event.type) ? { failure } : {}),
     cwd: base.cwd || (event.cwd ?? ''),
     repo: base.repo ?? event.repo ?? null,
+    ...(repoId ? { repoId } : {}),
     updatedAt: Math.max(base.updatedAt, event.at),
     ...contextOf(base.context, event),
   };

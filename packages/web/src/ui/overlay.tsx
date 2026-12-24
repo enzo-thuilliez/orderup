@@ -6,6 +6,7 @@ import { batch, signal } from '@preact/signals';
 import type { SessionView } from 'orderup-shared';
 import { render } from 'preact';
 import type { CameraMode } from '../controls/cameraRig';
+import type { KitchenEntry, KitchenId } from '../logic/kitchens';
 import type { WaitingCook } from '../logic/needsYou';
 import type { AlertSettings } from '../logic/settings';
 import { AlertSettingsPanel, type AlertHooks } from './alertSettings';
@@ -13,6 +14,7 @@ import { CookList } from './cookList';
 import { CookPanel } from './cookPanel';
 import { HostedCard } from './hostedCard';
 import type { HudText } from './hud';
+import { KitchenButton, KitchenPicker } from './kitchenPicker';
 import { NeedsYouList } from './needsYouList';
 import { ServiceReport, type LoadRecap } from './serviceReport';
 import './hud.css';
@@ -24,6 +26,9 @@ export interface OverlayOptions {
   hosted: boolean;
   loadRecap: LoadRecap;
   onPick: (id: string) => void;
+  onPickKitchen: (id: KitchenId) => void;
+  /** Back to the list of kitchens. */
+  onLeaveKitchen: () => void;
 }
 
 export class Overlay {
@@ -39,6 +44,10 @@ export class Overlay {
   readonly perf = signal<string | null>(null);
   /** The session in the cook panel. */
   readonly openId = signal<string | null>(null);
+  /** The arrival screen: undefined when a kitchen is open, null while its list loads. */
+  readonly picker = signal<readonly KitchenEntry[] | null | undefined>(undefined);
+  /** The open kitchen, and how many cooks wait in the others. Null in the demo. */
+  readonly kitchen = signal<{ name: string; elsewhere: number } | null>(null);
   readonly alertsOpen = signal(false);
   readonly reportOpen = signal(false);
   readonly settings;
@@ -75,9 +84,15 @@ export class Overlay {
   }
 
   private view() {
-    const { onPick, alerts, hosted } = this.options;
+    const { onPick, onPickKitchen, onLeaveKitchen, alerts, hosted } = this.options;
+    const kitchen = this.kitchen.value;
     const openId = this.openId.value;
     const session = (openId && this.sessions.value.get(openId)) || null;
+    if (this.picker.value !== undefined) {
+      return (
+        <KitchenPicker kitchens={this.picker.value} now={this.now.value} onPick={onPickKitchen} />
+      );
+    }
     return (
       <>
         {hosted && <HostedCard />}
@@ -100,6 +115,7 @@ export class Overlay {
         <AlertSettingsPanel open={this.alertsOpen} settings={this.settings} hooks={alerts} />
         <ServiceReport open={this.reportOpen} load={this.options.loadRecap} />
         <NeedsYouList cooks={this.waiting.value} now={this.now.value} onPick={onPick} />
+        {kitchen && <KitchenButton {...kitchen} onClick={onLeaveKitchen} />}
         {this.perf.value !== null && <div class="hud-perf">{this.perf}</div>}
       </>
     );

@@ -73,6 +73,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   for you, tools and tokens. Save it as an image; repo names are hidden unless you ask.
 - Claude Code plugin: get the hooks with `/plugin install`, with no change to `settings.json`.
   `/orderup:open` opens the kitchen, and `orderup --doctor` knows about both ways to install.
+- One kitchen per repo: the page first asks which repo to cook in, then shows only its cooks,
+  worktrees included. The bell still rings for every repo, and the kitchen's name tells how
+  many cooks wait elsewhere. `K` goes back to the list.
 - ADR-017: one kitchen per repo, picked on arrival from local checkouts, with a HUD (cooks,
   cost, tokens, spend, plan limits), a cook panel with a live terminal and a Changes tab, and
   Issues, Pull requests and reports boards on the walls. Prompt text may show in the terminal
