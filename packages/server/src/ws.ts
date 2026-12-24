@@ -4,6 +4,7 @@ import {
   type ClientMessage,
   type CommandError,
   type CrewCommandReply,
+  type CrewEvent,
   type ServerMessage,
 } from 'orderup-shared';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
@@ -11,6 +12,7 @@ import { createCrewChannel, isCrewCommandMessage } from './crew/channel.js';
 import type { CrewController } from './crew/controller.js';
 import type { Guard } from './http.js';
 import type { SessionStore } from './sessions/store.js';
+import type { TicketSource } from './sources/tickets.js';
 
 export interface KitchenSocketOptions {
   store: SessionStore;
@@ -19,6 +21,8 @@ export interface KitchenSocketOptions {
   /** The command token, or `null` without `--crew`: crew commands then get `crew_disabled`. */
   crewToken: string | null;
   crewController: CrewController;
+  /** The crew's GitHub issues, or null without `--crew`. Polled while a page is open. */
+  tickets: TicketSource | null;
 }
 
 /**
@@ -28,7 +32,7 @@ export interface KitchenSocketOptions {
  */
 export function attachWebSocket(
   server: Server,
-  { store, guard, serverVersion, crewToken, crewController }: KitchenSocketOptions,
+  { store, guard, serverVersion, crewToken, crewController, tickets }: KitchenSocketOptions,
 ): { close(): void } {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
@@ -49,6 +53,13 @@ export function attachWebSocket(
     ws.on('error', () => ws.terminate());
     send(ws, { type: 'hello', protocol: PROTOCOL_VERSION, serverVersion });
     send(ws, { type: 'snapshot', sessions: store.snapshot() });
+    if (tickets) {
+      send(ws, tickets.snapshot());
+      tickets.start();
+      ws.on('close', () => {
+        if (wss.clients.size === 0) tickets.stop();
+      });
+    }
     const crew = createCrewChannel({ token: crewToken, controller: crewController });
     ws.on('message', (data) => {
       const message = parseClientMessage(data);
@@ -67,11 +78,16 @@ export function attachWebSocket(
       change.type === 'upsert'
         ? { type: 'session.upsert', session: change.session }
         : { type: 'session.remove', sessionId: change.sessionId };
+    broadcast(message);
+  });
+  tickets?.onChange(broadcast);
+
+  function broadcast(message: ServerMessage | CrewEvent): void {
     const text = JSON.stringify(message);
     for (const client of wss.clients) {
       if (client.readyState === WebSocket.OPEN) client.send(text);
     }
-  });
+  }
 
   return {
     close() {
@@ -103,6 +119,6 @@ function handleLegacyCommand(message: Record<string, unknown>): ServerMessage | 
   return { type: 'command.result', id, ok: false, error };
 }
 
-function send(ws: WebSocket, message: ServerMessage | CrewCommandReply): void {
+function send(ws: WebSocket, message: ServerMessage | CrewEvent | CrewCommandReply): void {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
 }

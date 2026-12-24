@@ -494,9 +494,14 @@ updated first.
   hint), or `error` (network, timeout, non-zero exit, invalid JSON), with a short fixed message
   that never echoes gh's output or environment. Back to `ok` after a clean poll.
 - It logs one line per status change, not per poll.
-- Its state is the `crew.tickets` message. It is not started yet: the crew runner (#19) and
-  crew config (#21) wire it behind `--crew`, and the ticket rail (#25) shows it. The observer
-  path never runs `gh`.
+- Its state is the `crew.tickets` message, sent to a page when it connects and after each change.
+  `repoId` names the kitchen they belong to.
+- With `--crew`, the server starts it for the `origin` remote of the crew's repo (`githubRepo`,
+  github.com only), and polls only while a page is open. The repo is read when the server starts.
+  The observer path never runs `gh`.
+- The kitchen draws the first cards on a board on the left wall (`scene/wallBoard.ts`). A click,
+  `I`, or `F` in front of it opens the whole list, with links to GitHub. In another repo's kitchen,
+  or without `--crew`, the board says why it is empty.
 
 ### Station definitions
 

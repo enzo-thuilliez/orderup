@@ -2,6 +2,7 @@
 import type { SessionView } from 'orderup-shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoRecap } from '../src/demo/recap';
+import { issueBoard } from '../src/logic/boards';
 import { kitchenEntries } from '../src/logic/kitchens';
 import { DEFAULT_SETTINGS } from '../src/logic/settings';
 import { cookLine } from '../src/ui/cookList';
@@ -88,6 +89,39 @@ describe('kitchens', () => {
     expect(find('.kitchen-button').textContent).toContain('2 waiting elsewhere');
     find('.kitchen-button').click();
     expect(onLeaveKitchen).toHaveBeenCalled();
+  });
+});
+
+describe('issue board', () => {
+  it('lists the issues as links, and only web pages become one', async () => {
+    const overlay = setup();
+    const ticket = { repo: 'o/r', title: 'Salty soup', labels: ['bug'] };
+    overlay.issues.value = issueBoard(
+      {
+        type: 'crew.tickets',
+        repoId: '/r',
+        tickets: [
+          { ...ticket, number: 7, url: 'https://github.com/o/r/issues/7' },
+          { ...ticket, number: 8, url: 'javascript:alert(1)' },
+        ],
+        status: 'ok',
+        message: null,
+        updatedAt: 1,
+      },
+      '/r',
+    );
+    await drawn();
+    expect(find('.board')).toBeNull();
+    overlay.boardOpen.value = true;
+    await drawn();
+    expect(find('.board h2').textContent).toBe('Issues · 2');
+    const links = root.querySelectorAll('.board a');
+    expect(links).toHaveLength(1);
+    expect(links[0]!.getAttribute('href')).toBe('https://github.com/o/r/issues/7');
+    expect(links[0]!.textContent).toContain('Salty soup');
+    find('.board-head button').click();
+    await drawn();
+    expect(find('.board')).toBeNull();
   });
 });
 

@@ -12,6 +12,7 @@ import {
 import { CrewCooks } from './crew/cooks.js';
 import { CrewRunner, type RunnerOptions } from './crew/runner.js';
 import { defaultTokenPath, generateToken, removeTokenFile, writeTokenFile } from './crew/token.js';
+import { git } from './crew/worktree.js';
 import { createGuard, createRequestHandler } from './http.js';
 import { openDatabase, Repository } from './persistence/index.js';
 import { recapOnDemand } from './recap.js';
@@ -23,7 +24,8 @@ import {
 } from './sessions/store.js';
 import { RecentPayloads } from './sources/duplicates.js';
 import { normalizeHook } from './sources/hooks.js';
-import { listRepos } from './sources/repos.js';
+import { gitRepoRoot, listRepos } from './sources/repos.js';
+import { githubRepo, TicketSource, type ExecFn } from './sources/tickets.js';
 import { TranscriptTail } from './sources/transcripts.js';
 import { attachWebSocket } from './ws.js';
 
@@ -33,6 +35,7 @@ export { normalizeHook } from './sources/hooks.js';
 export {
   TicketSource,
   execGh,
+  githubRepo,
   parseIssueList,
   type ExecFn,
   type TicketSourceOptions,
@@ -127,6 +130,8 @@ export interface ServerOptions extends StoreOptions {
    * runner. Ignored without `--crew`: every command then gets `crew_disabled`.
    */
   crewController?: CrewController;
+  /** Crew only: runs `gh`. For tests. */
+  execGh?: ExecFn;
   /** Default: `~/.orderup/command-token`. */
   commandTokenFile?: string;
   /** Crew only: the database file (default `~/.orderup/orderup.db`). */
@@ -212,6 +217,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
 
   let crewDb: ReturnType<typeof openDatabase> | null = null;
   let runner: CrewRunner | null = null;
+  let tickets: TicketSource | null = null;
   let crewController: CrewController = new DisabledCrewController();
   if (crewToken !== null) {
     try {
@@ -234,6 +240,16 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
         onEvent?.(event);
       },
     });
+    const { repoPath } = repository.getBrigadeConfig();
+    const remote = repoPath
+      ? await git(repoPath, ['remote', 'get-url', 'origin']).catch(() => '')
+      : '';
+    const repo = githubRepo(remote);
+    tickets = new TicketSource({
+      repos: repo ? [repo] : [],
+      repoId: repoPath ? (options.repoRootOf ?? gitRepoRoot)(repoPath) : null,
+      exec: options.execGh,
+    });
     crewController = options.crewController ?? new RunnerCrewController(runner, repository);
   }
 
@@ -243,6 +259,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     serverVersion: version,
     crewToken,
     crewController,
+    tickets,
   });
 
   const tail = projectsDir
@@ -268,6 +285,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     close: async () => {
       clearInterval(ticker);
       tail?.stop();
+      tickets?.stop();
       // No orphans (ADR-015): every chef process and its group is gone before we return.
       await runner?.stopAll();
       crewDb?.close();

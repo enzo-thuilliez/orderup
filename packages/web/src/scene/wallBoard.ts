@@ -1,0 +1,114 @@
+/** A cork board on the left wall: the first cards of a list, drawn on a canvas. */
+import * as THREE from 'three';
+import { wrap, type Board, type BoardItem } from '../logic/boards';
+import { ROOM, type Point } from '../logic/layout';
+import { css, palette } from '../palette';
+
+const WIDTH = 1.5;
+const HEIGHT = 1.15;
+const W = 900;
+const H = (W * HEIGHT) / WIDTH;
+const COLUMNS = 3;
+const ROWS = 3;
+const HEADER = 92;
+const GAP = 18;
+const FONT = 'system-ui, sans-serif';
+
+const paper = new THREE.PlaneGeometry(WIDTH, HEIGHT);
+const frame = new THREE.BoxGeometry(WIDTH + 0.1, HEIGHT + 0.1, 0.04);
+
+export class WallBoard {
+  readonly object = new THREE.Group();
+  /** Where a reader looks at. */
+  readonly spot: Point;
+  private readonly canvas = document.createElement('canvas');
+  private readonly texture: THREE.CanvasTexture;
+  /** What is on it, to redraw only a change. */
+  private drawn = '';
+
+  constructor(z: number) {
+    this.spot = { x: ROOM.minX, z };
+    this.canvas.width = W;
+    this.canvas.height = H;
+    this.texture = new THREE.CanvasTexture(this.canvas);
+    this.texture.colorSpace = THREE.SRGBColorSpace;
+    this.texture.anisotropy = 8;
+    const cork = new THREE.Mesh(
+      paper,
+      new THREE.MeshStandardMaterial({ map: this.texture, roughness: 1 }),
+    );
+    cork.position.z = 0.025;
+    cork.receiveShadow = true;
+    const wood = new THREE.Mesh(
+      frame,
+      new THREE.MeshStandardMaterial({ color: palette.woodDark, flatShading: true }),
+    );
+    this.object.add(wood, cork);
+    this.object.position.set(ROOM.minX + 0.03, 1.75, z);
+    this.object.rotation.y = Math.PI / 2;
+  }
+
+  isHit(ray: THREE.Raycaster): boolean {
+    return this.object.visible && ray.intersectObject(this.object).length > 0;
+  }
+
+  draw(board: Board): void {
+    const next = JSON.stringify(board);
+    if (next === this.drawn) return;
+    this.drawn = next;
+    const g = this.canvas.getContext('2d');
+    if (!g) return;
+    g.fillStyle = css(palette.wood);
+    g.fillRect(0, 0, W, H);
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    g.fillStyle = css(palette.ticket);
+    g.font = `bold 48px ${FONT}`;
+    g.fillText(board.title, GAP * 1.5, HEADER / 2 + 4);
+    if (board.items.length) {
+      g.textAlign = 'right';
+      g.fillText(String(board.items.length), W - GAP * 1.5, HEADER / 2 + 4);
+      drawCards(g, board.items);
+    } else if (board.note) {
+      g.textAlign = 'center';
+      g.font = `34px ${FONT}`;
+      const fits = (line: string) => g.measureText(line).width <= W * 0.8;
+      wrap(board.note, fits, 5).forEach((line, i, all) =>
+        g.fillText(line, W / 2, H / 2 + (i - (all.length - 1) / 2) * 46),
+      );
+    }
+    this.texture.needsUpdate = true;
+  }
+}
+
+function drawCards(g: CanvasRenderingContext2D, items: readonly BoardItem[]): void {
+  const w = (W - GAP * (COLUMNS + 1)) / COLUMNS;
+  const h = (H - HEADER - GAP * ROWS) / ROWS;
+  const room = COLUMNS * ROWS;
+  // The last card counts the ones without room.
+  const shown = items.length > room ? room - 1 : items.length;
+  const fits = (line: string) => g.measureText(line).width <= w - 28;
+  for (let i = 0; i < Math.min(items.length, room); i++) {
+    const x = GAP + (i % COLUMNS) * (w + GAP);
+    const y = HEADER + Math.floor(i / COLUMNS) * (h + GAP);
+    g.fillStyle = css(palette.ticket);
+    g.fillRect(x, y, w, h);
+    g.fillStyle = css(palette.ticketInk);
+    if (i >= shown) {
+      g.textAlign = 'center';
+      g.font = `bold 34px ${FONT}`;
+      g.fillText(`+${items.length - shown} more`, x + w / 2, y + h / 2);
+      return;
+    }
+    const item = items[i]!;
+    g.textAlign = 'left';
+    g.font = `bold 30px ${FONT}`;
+    g.fillText(`#${item.number}`, x + 14, y + 26);
+    g.font = `25px ${FONT}`;
+    wrap(item.title, fits, 3).forEach((line, n) => g.fillText(line, x + 14, y + 62 + n * 30));
+    g.fillStyle = css(palette.ticketAccent);
+    g.font = `bold 20px ${FONT}`;
+    const [tags] = wrap(item.tags.join(' · '), fits, 1);
+    if (tags) g.fillText(tags, x + 14, y + h - 18);
+  }
+}

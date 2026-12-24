@@ -18,6 +18,8 @@ export type ExecFn = (
 export interface TicketSourceOptions {
   /** GitHub repos as "owner/name": one brigade per working repo (ADR-016). */
   repos: readonly string[];
+  /** The kitchen the tickets belong to (`SessionView.repoId`). */
+  repoId?: string | null;
   /** Poll interval. Default 60 s. */
   intervalMs?: number;
   /** Per `gh` call. Default 15 s. */
@@ -41,6 +43,14 @@ const ISSUE_LIMIT = 100;
 /** "owner/name", and never an option gh could parse (`-`). */
 export function isValidRepo(repo: string): boolean {
   return REPO_RE.test(repo) && !repo.startsWith('-');
+}
+
+/** "owner/name" of a github.com remote address, or null. */
+export function githubRepo(remote: string): string | null {
+  const match =
+    /^(?:https:\/\/(?:[^@/]+@)?|ssh:\/\/git@|git@)github\.com[:/](.+?)(?:\.git)?\/?$/.exec(remote);
+  const repo = match?.[1];
+  return repo && isValidRepo(repo) ? repo : null;
 }
 
 /** `execFile` with no shell. The environment is inherited for `gh`'s auth and never logged. */
@@ -134,11 +144,12 @@ export class TicketSource {
   readonly #repos: string[];
   /** Skipped, never passed to gh; reported as an `error` status. */
   readonly #invalid: string[];
+  readonly #repoId: string | null;
   readonly #intervalMs: number;
   readonly #timeoutMs: number;
   readonly #exec: ExecFn;
   readonly #log: (line: string) => void;
-  readonly #onChange: ((message: TicketsMessage) => void) | undefined;
+  #onChange: ((message: TicketsMessage) => void) | undefined;
 
   readonly #byRepo = new Map<string, Ticket[]>();
   #status: TicketSourceStatus = 'ok';
@@ -157,11 +168,16 @@ export class TicketSource {
 
     this.#repos = repos.filter(isValidRepo);
     this.#invalid = repos.filter((r) => !isValidRepo(r));
+    this.#repoId = options.repoId ?? null;
     this.#intervalMs = intervalMs;
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.#exec = options.exec ?? execGh;
     this.#log = options.log ?? ((line) => console.warn(line));
     this.#onChange = options.onChange;
+  }
+
+  onChange(listener: (message: TicketsMessage) => void): void {
+    this.#onChange = listener;
   }
 
   get status(): TicketSourceStatus {
@@ -176,6 +192,7 @@ export class TicketSource {
   snapshot(): TicketsMessage {
     return {
       type: 'crew.tickets',
+      repoId: this.#repoId,
       tickets: this.tickets,
       status: this.#status,
       message: this.#message,
@@ -247,6 +264,9 @@ export class TicketSource {
     const bad = this.#invalid[0];
     if (!failure && bad !== undefined) {
       failure = new Failure('error', `invalid repo "${bad.slice(0, 100)}", expected "owner/name"`);
+    }
+    if (!failure && this.#repos.length === 0) {
+      failure = new Failure('error', 'the crew has no repo on GitHub');
     }
     if (!failure) this.#updatedAt = Date.now();
     this.#setStatus(failure?.status ?? 'ok', failure?.message ?? null);
