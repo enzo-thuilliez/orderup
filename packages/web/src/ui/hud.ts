@@ -70,7 +70,7 @@ export class Hud {
     setIfChanged(
       this.help,
       mode === 'orbit'
-        ? 'Drag to orbit · scroll to zoom · click a cook for details · Tab to walk'
+        ? 'Drag to orbit · scroll to zoom · click a cook for details · N next waiting · Tab to walk'
         : locked
           ? 'WASD walk · Shift run · mouse look · E wave · F cook panel · Tab overview'
           : 'Click to look around · WASD / arrows walk · E wave · F cook panel · Tab overview',

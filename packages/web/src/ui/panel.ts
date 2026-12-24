@@ -3,6 +3,7 @@
  * cooks, a chat placeholder for crew cooks until V1.
  */
 import type { SessionView } from 'orderup-shared';
+import { resumeCommand } from '../logic/resume';
 import { displayName, formatTokens, shortTarget, totalTokens } from '../logic/cook';
 
 const STATE_TEXT: Record<SessionView['state'], string> = {
@@ -71,11 +72,14 @@ export class Panel {
   private sessionId: string | null = null;
   private renderedKind: string | null = null;
   private body!: HTMLElement;
+  /** What the copy buttons act on. */
+  private current: SessionView | null = null;
   onClose: () => void = () => {};
 
   constructor(parent: HTMLElement) {
     this.root = el('aside', 'panel');
     this.root.hidden = true;
+    this.root.tabIndex = -1;
     this.root.setAttribute('aria-live', 'polite');
     parent.append(this.root);
   }
@@ -98,6 +102,11 @@ export class Panel {
     this.onClose();
   }
 
+  /** Move the keyboard into the panel, so Tab reaches its buttons. */
+  focus(): void {
+    this.root.focus({ preventScroll: true });
+  }
+
   /** Refresh with the latest session, or close if the cook left. */
   update(sessions: ReadonlyMap<string, SessionView>, now: number): void {
     if (!this.sessionId) return;
@@ -109,9 +118,25 @@ export class Panel {
     this.render(s, now);
   }
 
+  private actions(kind: SessionView['kind']): HTMLElement {
+    const actions = el('div', 'panel-actions');
+    actions.append(copyButton('Copy directory', () => this.current?.cwd ?? ''));
+    // The crew's sessions belong to the server (ADR-015): nobody else may resume them.
+    if (kind === 'observed') {
+      actions.append(
+        copyButton('Copy resume command', () =>
+          this.current ? resumeCommand(this.current.cwd, this.current.sessionId) : '',
+        ),
+        el('p', 'muted', 'Resume is for a session whose terminal is closed.'),
+      );
+    }
+    return actions;
+  }
+
   private render(s: SessionView, now: number): void {
     const m = panelModel(s, now);
-    // Rebuild the frame only when the kind changes, so the chat input keeps focus and text.
+    this.current = s;
+    // Rebuild the frame only when the kind changes, so buttons and the chat input keep focus.
     if (this.renderedKind !== m.kind) {
       this.renderedKind = m.kind;
       this.root.replaceChildren();
@@ -123,7 +148,7 @@ export class Panel {
       close.addEventListener('click', () => this.close());
       head.append(titles, close);
       this.body = el('div', 'panel-body');
-      this.root.append(head, this.body);
+      this.root.append(head, this.body, this.actions(m.kind));
       if (m.kind === 'crew') this.root.append(chatBox());
     }
     this.root.dataset.state = m.state;
@@ -162,6 +187,29 @@ export class Panel {
     }
     this.body.replaceChildren(...rows);
   }
+}
+
+const COPIED_MS = 1_500;
+
+function copyButton(label: string, text: () => string): HTMLElement {
+  const button = el('button', '', label) as HTMLButtonElement;
+  button.type = 'button';
+  let reset: ReturnType<typeof setTimeout> | undefined;
+  button.addEventListener('click', () => {
+    const say = (message: string) => {
+      button.textContent = message;
+      clearTimeout(reset);
+      reset = setTimeout(() => (button.textContent = label), COPIED_MS);
+    };
+    // Also covers a page without clipboard access (`navigator.clipboard` missing).
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(text()))
+      .then(
+        () => say('Copied'),
+        () => say("Couldn't copy"),
+      );
+  });
+  return button;
 }
 
 function chatBox(): HTMLElement {

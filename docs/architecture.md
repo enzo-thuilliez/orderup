@@ -595,6 +595,11 @@ session's usage across its runs.
   only start after a click or a key press, as browsers require. Browser notifications are
   opt-in, show when the page is not focused, and carry the cook's name and tool only. Settings
   live in `localStorage`.
+- **Needs you.** Waiting cooks are listed top left, longest wait first (`logic/needsYou.ts`). A
+  wait starts at the `updatedAt` first seen for it. Going to a cook flies the overview camera
+  there (it jumps with `prefers-reduced-motion`) and opens its panel. The panel copies the
+  directory, or `cd … && claude --resume …` (`logic/resume.ts`), quoted for a POSIX shell, or
+  for PowerShell when the path is a Windows one. Crew sessions get no resume command.
 - **Demo.** `?demo` replaces the WebSocket with a scripted feed (`demo/script.ts`): five cooks,
   commis and one crew cook through every state, looping every 15 s. It goes through the same
   reducer as live data. `?demo=N` (up to 40) adds time-shifted copies for load testing, and
@@ -615,5 +620,6 @@ session's usage across its runs.
 | Arrow keys    | Walk and turn without the mouse                                                      |
 | E             | Wave at the cook in front of you; it waves back                                      |
 | F             | Open / close the cook panel: live activity (observed) or chat (crew, V1 placeholder) |
+| N             | Go to the next waiting cook and open its panel; Tab then moves through its buttons   |
 | M             | Sound and notification settings                                                      |
 | Esc           | Close the panel, release the mouse                                                   |
