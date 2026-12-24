@@ -21,12 +21,9 @@ import { applyMessage, initialState, withStatus, type ConnectionStatus } from '.
 import { css, palette } from './palette';
 import { Cooks } from './scene/cooks';
 import { buildKitchen } from './scene/kitchen';
-import { AlertSettingsPanel } from './ui/alertSettings';
-import { addHostedCard } from './ui/hostedCard';
-import { Hud, hudText } from './ui/hud';
-import { NeedsYouList } from './ui/needsYouList';
+import { helpText, hudText } from './ui/hud';
 import { Notifier } from './ui/notifier';
-import { Panel } from './ui/panel';
+import { Overlay } from './ui/overlay';
 
 /** How close (m) a cook must be to the spot in front of the walker to be waved at or opened. */
 const REACH = 2.4;
@@ -47,7 +44,7 @@ for (const [name, hex] of Object.entries({
 }
 
 const container = document.getElementById('app')!;
-const overlay = document.getElementById('overlay')!;
+const overlayRoot = document.getElementById('overlay')!;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -80,9 +77,6 @@ const cooks = new Cooks(scene, kitchen.rail);
 const rig = new CameraRig(camera, renderer.domElement);
 /** The page on GitHub Pages (`npm run build:pages`): always the demo, there is no server to reach. */
 const hosted = import.meta.env.MODE === 'pages';
-if (hosted) addHostedCard(overlay);
-const hud = new Hud(overlay);
-const panel = new Panel(overlay);
 
 // Honour the OS "reduce motion" setting, live.
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -95,23 +89,26 @@ motionQuery.addEventListener('change', (e) => {
 
 // --- Alerts ------------------------------------------------------------------------------------
 
-let settings = loadSettings();
 const chimes = new Chimes();
 for (const gesture of ['pointerdown', 'keydown']) {
   window.addEventListener(gesture, () => chimes.unlock(), { capture: true });
 }
 const notifier = new Notifier((id) => visit(id));
-const alertSettings = new AlertSettingsPanel(overlay, settings, {
-  onChange: (next) => {
-    settings = next;
-    saveSettings(next);
+const savedSettings = loadSettings();
+const overlay = new Overlay(overlayRoot, {
+  settings: savedSettings,
+  hosted,
+  onPick: (id) => visit(id),
+  alerts: {
+    onTest: () => chimes.play('bell', overlay.settings.value.volume),
+    requestPermission: () => notifier.request(),
+    permission: () => notifier.permission,
   },
-  onTest: () => chimes.play('bell', settings.volume),
-  requestPermission: () => notifier.request(),
-  permission: () => notifier.permission,
+});
+overlay.settings.subscribe((next) => {
+  if (next !== savedSettings) saveSettings(next);
 });
 
-const waitingList = new NeedsYouList(overlay, (id) => visit(id));
 let waitingSince: ReadonlyMap<string, number> = new Map();
 
 const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
@@ -120,6 +117,7 @@ const plainTitle = document.title;
 let badge = 0;
 
 function announce(alerts: Alerts): void {
+  const settings = overlay.settings.value;
   if (alerts.sound && settings.sound) chimes.play(alerts.sound, settings.volume);
   for (const id of alerts.resolved) notifier.clear(id);
   const session = alerts.waiting ? state.sessions.get(alerts.waiting) : undefined;
@@ -180,13 +178,18 @@ function wake(): void {
 }
 rig.onMove(wake);
 
+function updateOverlay(): void {
+  overlay.update(state.sessions, needsYou(state.sessions, waitingSince), Date.now());
+}
+
 function refresh(): void {
   dirty = false;
   wake();
   cooks.sync(state.sessions);
-  panel.update(state.sessions, Date.now());
-  waitingList.update(needsYou(state.sessions, waitingSince), Date.now());
-  hud.setText(hudText(state.status, state.sessions.size, { serverProtocol: state.serverProtocol }));
+  updateOverlay();
+  overlay.hud.value = hudText(state.status, state.sessions.size, {
+    serverProtocol: state.serverProtocol,
+  });
 }
 
 // --- Input -------------------------------------------------------------------------------------
@@ -211,11 +214,15 @@ function focusedCook(): string | null {
 }
 
 function openPanel(id: string): void {
-  const session = state.sessions.get(id);
-  if (!session) return;
-  panel.open(session, Date.now());
+  if (!state.sessions.has(id)) return;
+  updateOverlay();
+  overlay.openId.value = id;
   rig.releaseKeys();
   rig.unlock();
+}
+
+function closePanel(): void {
+  overlay.openId.value = null;
 }
 
 /** Fly to a cook in the overview and open its panel. */
@@ -230,54 +237,63 @@ function visit(id: string): void {
 
 /** Whether the keyboard is in the overlay. A mouse click doesn't put it there (see below). */
 function inOverlay(): boolean {
-  return document.activeElement !== null && overlay.contains(document.activeElement);
+  return document.activeElement !== null && overlayRoot.contains(document.activeElement);
 }
 
 // A clicked button keeps the focus, and Tab would then move on from it instead of walking.
-overlay.addEventListener('click', (e) => {
+overlayRoot.addEventListener('click', (e) => {
   const focused = document.activeElement;
-  if (e.detail === 0 || alertSettings.open || focused instanceof HTMLInputElement) return;
+  if (e.detail === 0 || overlay.alertsOpen.value || focused instanceof HTMLInputElement) return;
   if (inOverlay()) (focused as HTMLElement).blur();
 });
 
 const touchQuery = window.matchMedia('(hover: none) and (pointer: coarse)');
-const updateHelp = () => hud.setMode(rig.mode, rig.locked, touchQuery.matches);
+const updateHelp = () => {
+  overlay.mode.value = rig.mode;
+  overlay.help.value = helpText(rig.mode, rig.locked, touchQuery.matches);
+};
 rig.onChange(updateHelp);
 touchQuery.addEventListener('change', updateHelp);
 updateHelp();
 
 window.addEventListener('keydown', (e) => {
   const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-  if (e.code === 'Escape' && alertSettings.open) {
-    alertSettings.close();
+  if (e.code === 'Escape' && overlay.alertsOpen.value) {
+    overlay.alertsOpen.value = false;
     return;
   }
   // Tab moves through the overlay once the keyboard is in it.
-  if (e.code === 'Tab' && (alertSettings.open || inOverlay())) return;
+  if (e.code === 'Tab' && (overlay.alertsOpen.value || inOverlay())) return;
   if (e.code === 'Tab') {
     e.preventDefault();
-    panel.close();
+    closePanel();
     rig.toggle();
     return;
   }
   if (typing) return;
   if (e.code === 'Escape') {
     (document.activeElement as HTMLElement | null)?.blur();
-    panel.close();
+    closePanel();
     return;
   }
   if (e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    const id = nextWaiting(needsYou(state.sessions, waitingSince), panel.openId);
+    const id = nextWaiting(needsYou(state.sessions, waitingSince), overlay.openId.value);
     if (id) {
       visit(id);
-      panel.focus();
+      overlay.focusPanel();
     }
+    return;
+  }
+  if (e.code === 'KeyL' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    rig.releaseKeys();
+    rig.unlock();
+    overlay.focusList();
     return;
   }
   if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
     rig.releaseKeys();
     rig.unlock();
-    alertSettings.toggle();
+    overlay.alertsOpen.value = !overlay.alertsOpen.value;
     return;
   }
   if (rig.mode !== 'walk') return;
@@ -287,8 +303,8 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'KeyF' && !e.repeat) {
-    if (panel.openId) {
-      panel.close();
+    if (overlay.openId.value) {
+      closePanel();
       rig.lock();
       return;
     }
@@ -296,7 +312,7 @@ window.addEventListener('keydown', (e) => {
     if (id) openPanel(id);
     return;
   }
-  if (MOVE_KEYS.has(e.code) && !panel.openId) {
+  if (MOVE_KEYS.has(e.code) && !overlay.openId.value) {
     e.preventDefault();
     rig.keyDown(e.code);
   }
@@ -324,7 +340,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
   const id = cooks.pick(ray) ?? (touch ? cooks.pickNear(at, view(), 28) : null);
   if (id) openPanel(id);
-  else panel.close();
+  else closePanel();
 });
 
 // --- Loop --------------------------------------------------------------------------------------
@@ -353,11 +369,8 @@ let panelTick = 0;
 let lastFocus: string | null = null;
 
 // `?fps`: frame rate and time spent per frame on the CPU (animation, render calls, labels).
-const perf = new URLSearchParams(location.search).has('fps') ? document.createElement('div') : null;
-if (perf) {
-  perf.className = 'hud-perf';
-  overlay.append(perf);
-}
+const perf = new URLSearchParams(location.search).has('fps');
+if (perf) overlay.perf.value = '';
 let perfFrames = 0;
 let perfCpu = 0;
 let perfAnim = 0;
@@ -382,8 +395,7 @@ renderer.setAnimationLoop((now) => {
   panelTick += dt;
   if (panelTick > 0.5) {
     panelTick = 0;
-    panel.update(state.sessions, Date.now());
-    waitingList.update(needsYou(state.sessions, waitingSince), Date.now());
+    updateOverlay();
   }
 
   rig.update(dt);
@@ -400,12 +412,12 @@ renderer.setAnimationLoop((now) => {
   kitchen.update(reducedMotion ? 0 : elapsed, ringing && !reducedMotion);
   kitchen.fadeWalls(camera.position, rig.mode === 'orbit');
 
-  const focus = panel.openId ? null : focusedCook();
+  const focus = overlay.openId.value ? null : focusedCook();
   if (focus !== lastFocus) {
     lastFocus = focus;
     cooks.setFocus(focus);
     const s = focus ? state.sessions.get(focus) : undefined;
-    hud.setPrompt(s ? displayName(s) : null);
+    overlay.prompt.value = s ? displayName(s) : null;
   }
 
   renderer.render(scene, camera);
@@ -419,7 +431,7 @@ renderer.setAnimationLoop((now) => {
     if (span >= 1000) {
       const fps = (perfFrames * 1000) / span;
       const ms = (n: number) => (n / perfFrames).toFixed(2);
-      perf.textContent =
+      overlay.perf.value =
         `${fps.toFixed(0)} fps · frame ${ms(perfCpu)} ms cpu · cooks ${ms(perfAnim)} ms · ` +
         `${renderer.info.render.calls} draws · ${cooks.figures} figures`;
       perfFrames = 0;

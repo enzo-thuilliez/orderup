@@ -6,6 +6,7 @@
 import type { SessionView, SubagentView } from 'orderup-shared';
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import './cookLabel.css';
 import { contextGauge } from '../logic/context';
 import {
   commisMotion,

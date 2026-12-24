@@ -1,0 +1,78 @@
+/* HUD */
+.hud-status,
+.hud-help {
+  position: absolute;
+  bottom: 14px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgb(43 29 20 / 0.6);
+  font-size: 13px;
+}
+.hud-status {
+  left: 14px;
+  font-weight: 600;
+}
+.hud-help {
+  right: 14px;
+  opacity: 0.85;
+}
+.hud-notice {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(520px, 90vw);
+  padding: 14px 20px;
+  border-radius: 12px;
+  background: rgb(43 29 20 / 0.78);
+  font-size: 16px;
+  text-align: center;
+  white-space: pre-line;
+}
+.hud-perf {
+  position: absolute;
+  top: 14px;
+  left: 60px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgb(43 29 20 / 0.7);
+  font:
+    600 12px/1.3 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+.hud-prompt {
+  position: absolute;
+  top: calc(50% + 28px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgb(43 29 20 / 0.7);
+  font-weight: 600;
+}
+.hud-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  border: 2px solid var(--cream);
+  opacity: 0.8;
+}
+@media (max-width: 760px) {
+  /* The help sits above the status instead of over it. */
+  .hud-status,
+  .hud-help {
+    font-size: 12px;
+  }
+  .hud-help {
+    right: auto;
+    bottom: 48px;
+    left: 14px;
+    max-width: calc(100vw - 48px);
+  }
+}

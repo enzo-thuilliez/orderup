@@ -67,6 +67,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   red past 80%. The panel shows the figures and the model.
 - Kitchen (web): the pots on the stoves are now real 3D models, shipped in the package. The
   kitchen can load more of them.
+- Kitchen (web): text selected in the cook panel stays selected while it updates. Press `L`
+  for a plain list of the cooks, which screen readers can read too.
 - ADR-017: one kitchen per repo, picked on arrival from local checkouts, with a HUD (cooks,
   cost, tokens, spend, plan limits), a cook panel with a live terminal and a Changes tab, and
   Issues, Pull requests and reports boards on the walls. Prompt text may show in the terminal
