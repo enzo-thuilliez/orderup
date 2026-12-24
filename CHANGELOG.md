@@ -63,6 +63,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A session stopped by a rate limit, a login, billing or server error now shows it: smoke at
   the station and the reason in the "Needs you" list. Run `orderup --install-hooks` again to
   add the new hook.
+- Context gauge: a pot on each cook's station fills up with the session's context and turns
+  red past 80%. The panel shows the figures and the model.
 - ADR-017: one kitchen per repo, picked on arrival from local checkouts, with a HUD (cooks,
   cost, tokens, spend, plan limits), a cook panel with a live terminal and a Changes tab, and
   Issues, Pull requests and reports boards on the walls. Prompt text may show in the terminal

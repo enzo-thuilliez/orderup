@@ -44,6 +44,24 @@ describe('normalizeHook', () => {
     expect(hook('StopFailure', { error: 'server_error', agent_id: 'a1' })).toBeNull();
   });
 
+  it("reads the model and its window, but not a subagent's", () => {
+    // Recorded on Claude Code 2.1.358.
+    const extra = {
+      tool_name: 'Bash',
+      model: 'claude-x',
+      context_window: { context_window_size: 1_000_000 },
+    };
+    expect(hook('PreToolUse', extra)).toMatchObject({
+      model: 'claude-x',
+      contextWindow: 1_000_000,
+    });
+    const sub = hook('PreToolUse', { ...extra, agent_id: 'a1' });
+    expect(sub ?? {}).not.toHaveProperty('model');
+    expect(sub ?? {}).not.toHaveProperty('contextWindow');
+    const odd = hook('PreToolUse', { ...extra, context_window: { context_window_size: 'big' } });
+    expect(odd).not.toHaveProperty('contextWindow');
+  });
+
   it('tells a failed tool call from one the user stopped', () => {
     const end = (extra: object) => hook('PostToolUseFailure', { tool_name: 'Bash', ...extra });
     expect(end({ error: 'Exit code 1', is_interrupt: false })).toMatchObject({ failed: true });

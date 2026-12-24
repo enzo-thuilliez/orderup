@@ -64,6 +64,27 @@ describe('TranscriptParser', () => {
     ]);
   });
 
+  it('measures the context of the last answer, not the running total', () => {
+    const p = new TranscriptParser();
+    p.parse(assistant('m1', [], { model: 'claude-x' }), 'f');
+    const [usage] = p.parse(assistant('m2', [], { model: 'claude-x' }), 'f');
+    expect(usage).toMatchObject({
+      tokens: { input: 20 },
+      context: { used: 111, model: 'claude-x' },
+    });
+    const side = { ...JSON.parse(assistant('m3', [])), isSidechain: true };
+    expect(p.parse(JSON.stringify(side), 'f')[0]).not.toHaveProperty('context');
+  });
+
+  it('sees a compaction, and does not take its summary for a prompt', () => {
+    const p = new TranscriptParser();
+    const boundary = { type: 'system', subtype: 'compact_boundary' };
+    expect(p.parse(line(boundary), 'f').map((e) => e.type)).toEqual(['compact']);
+    expect(p.parse(line({ ...boundary, isSidechain: true }), 'f')).toEqual([]);
+    const summary = { type: 'user', isCompactSummary: true, message: { content: 'secret' } };
+    expect(p.parse(line(summary), 'f')).toEqual([]);
+  });
+
   it('tells an interrupt from a prompt', () => {
     const parse = (content: unknown) =>
       new TranscriptParser().parse(line({ type: 'user', message: { content } }), 'f')[0]?.type;

@@ -125,14 +125,15 @@ transcript never flashes its intermediate states.
   count towards their session's ticket.
 - **State**, only for sessions that never sent a hook (ADR-001):
 
-| Transcript line                                   | Event                                               |
-| ------------------------------------------------- | --------------------------------------------------- |
-| User message (not meta, not a slash-command echo) | `prompt` → `working`                                |
-| Assistant `tool_use`                              | `tool.start` → `working`                            |
-| User `tool_result`                                | `tool.end`                                          |
-| Assistant with `stop_reason: end_turn`, no tool   | `stop` → `done`                                     |
-| User text `[Request interrupted by user…`         | `interrupt` → `idle`, also for sessions with hooks  |
-| Assistant with `isApiErrorMessage`                | `failure` → `waiting`, also for sessions with hooks |
+| Transcript line                                   | Event                                                         |
+| ------------------------------------------------- | ------------------------------------------------------------- |
+| User message (not meta, not a slash-command echo) | `prompt` → `working`                                          |
+| Assistant `tool_use`                              | `tool.start` → `working`                                      |
+| User `tool_result`                                | `tool.end`                                                    |
+| Assistant with `stop_reason: end_turn`, no tool   | `stop` → `done`                                               |
+| User text `[Request interrupted by user…`         | `interrupt` → `idle`, also for sessions with hooks            |
+| System `compact_boundary`                         | `compact`: context size unknown, also for sessions with hooks |
+| Assistant with `isApiErrorMessage`                | `failure` → `waiting`, also for sessions with hooks           |
 
 `waiting` is not detectable from transcripts (permission prompts aren't written there).
 
@@ -172,6 +173,21 @@ The payload also has `last_assistant_message`, the error text, which can quote t
 OrderUp never reads it. The transcript gets an assistant line with `isApiErrorMessage: true` and the
 same `error`. Nothing goes on without the user, so the state is `waiting`: an older page rings the
 bell. The next prompt, tool call, stop or interrupt clears `failure`.
+
+### Context gauge
+
+`SessionView.context` says how full the chef's context is. A glass pot on the cook's station shows it.
+
+- `used`: input, cache read and cache write tokens of the last answer in the transcript. On Claude
+  Code 2.1.358 this gives the figure `/context` shows (35.2k in both). Sidechain lines are ignored.
+- `window`: `context_window.context_window_size` from the hooks of a turn (`PreToolUse`, `Stop`...).
+  Null until one fires, and without hooks: OrderUp doesn't guess it, the pot stays hidden.
+- After a `compact_boundary` line, `used` is null until the next answer.
+
+Claude Code compacts models with a 1M window near 400k tokens by default, and `/context` counts
+against that. Hooks give the model's window but not this setting, so the kitchen uses the smaller of
+the two, and the whole window once a session has gone past 400k (`web/src/logic/context.ts`). With a
+custom auto-compact window the percentage differs from `/context`.
 
 ## Hook events
 

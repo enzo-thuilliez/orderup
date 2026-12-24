@@ -4,6 +4,7 @@
  */
 import type { SessionView } from 'orderup-shared';
 import { resumeCommand } from '../logic/resume';
+import { contextGauge, type ContextGauge } from '../logic/context';
 import { displayName, failureText, formatTokens, shortTarget, totalTokens } from '../logic/cook';
 import { copyButton } from './copyButton';
 
@@ -21,6 +22,7 @@ export interface PanelModel {
   state: SessionView['state'];
   stateText: string;
   activity: { tool: string; target: string | null; for: string } | null;
+  context: (ContextGauge & { model: string | null }) | null;
   tokens: { label: string; value: string }[];
   commis: { name: string; doing: string }[];
   cwd: string;
@@ -28,6 +30,7 @@ export interface PanelModel {
 }
 
 export function panelModel(s: SessionView, now: number): PanelModel {
+  const gauge = contextGauge(s.context);
   return {
     title: displayName(s),
     subtitle: s.agent ? `Crew · ${s.agent.role}` : s.repo ? `Observed · ${s.repo}` : 'Observed',
@@ -41,6 +44,7 @@ export function panelModel(s: SessionView, now: number): PanelModel {
           for: duration(now - s.activity.since),
         }
       : null,
+    context: gauge && { ...gauge, model: s.context?.model ?? null },
     tokens: [
       { label: 'Total', value: formatTokens(totalTokens(s.tokens)) },
       { label: 'Input', value: formatTokens(s.tokens.input) },
@@ -176,6 +180,18 @@ export class Panel {
           }),
         ),
       );
+    }
+    if (m.context) {
+      const lines: HTMLElement[] = [el('div', 'context-text', m.context.text)];
+      if (m.context.share !== null) {
+        const bar = el('div', `context-bar${m.context.nearlyFull ? ' nearly-full' : ''}`);
+        const fill = el('div');
+        fill.style.width = `${m.context.share * 100}%`;
+        bar.append(fill);
+        lines.push(bar);
+      }
+      if (m.context.model) lines.push(el('div', 'muted small', m.context.model));
+      rows.push(section('Context', lines));
     }
     const table = el('dl', 'tokens');
     for (const t of m.tokens) table.append(el('dt', '', t.label), el('dd', '', t.value));

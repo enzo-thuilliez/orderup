@@ -44,6 +44,8 @@ interface CookScript {
   arrive?: number;
   leave?: number;
   baseTokens: number;
+  /** Context at the start of the loop. */
+  context: number;
   /** Tokens per working second. */
   rate: number;
   segments: Segment[];
@@ -58,6 +60,7 @@ const SCRIPT: readonly CookScript[] = [
     cwd: '/home/chef/code/orderup',
     repo: 'orderup',
     baseTokens: 182_000,
+    context: 128_000,
     rate: 2_400,
     segments: [
       { at: 0, state: 'working', tool: 'Edit', target: 'packages/web/src/scene/cook.ts' },
@@ -88,6 +91,7 @@ const SCRIPT: readonly CookScript[] = [
     cwd: '/home/chef/code/pantry-api',
     repo: 'pantry-api',
     baseTokens: 54_000,
+    context: 52_000,
     rate: 1_800,
     segments: [
       { at: 0, state: 'idle' },
@@ -104,6 +108,7 @@ const SCRIPT: readonly CookScript[] = [
     cwd: '/home/chef/code/sourdough',
     repo: 'sourdough',
     baseTokens: 910_000,
+    context: 352_000,
     rate: 3_100,
     segments: [
       { at: 0, state: 'working', tool: 'Task', target: 'Audit the starter recipes' },
@@ -139,6 +144,7 @@ const SCRIPT: readonly CookScript[] = [
     cwd: '/home/chef/code/orderup',
     repo: 'orderup',
     baseTokens: 1_240_000,
+    context: 212_000,
     rate: 2_000,
     segments: [
       { at: 0, state: 'idle' },
@@ -157,6 +163,7 @@ const SCRIPT: readonly CookScript[] = [
     arrive: 1_500,
     leave: 13_500,
     baseTokens: 0,
+    context: 9_000,
     rate: 1_500,
     segments: [
       { at: 1_500, state: 'working', tool: 'Read', target: 'menu/autumn.md' },
@@ -226,6 +233,11 @@ function cookFrame(cook: CookScript, t: number, base: number): SessionView | nul
       output: Math.round(total * 0.1),
       cacheRead: Math.round(total * 0.55),
       cacheWrite: Math.round(total * 0.05),
+    },
+    context: {
+      used: cook.context + Math.round((cook.rate * worked) / 3000),
+      window: 1_000_000,
+      model: 'demo',
     },
     subagents,
     startedAt: base - 42 * 60_000 + (cook.arrive ?? 0),

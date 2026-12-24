@@ -6,6 +6,7 @@
 import type { SessionView, SubagentView } from 'orderup-shared';
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { contextGauge } from '../logic/context';
 import {
   commisMotion,
   commisPhase,
@@ -31,10 +32,19 @@ import {
   turnToward,
 } from '../logic/cook';
 import { keepInside } from '../logic/framing';
-import { OFFSTAGE, headingTo, passSpot, route, type Point, type Spot } from '../logic/layout';
+import {
+  OFFSTAGE,
+  headingTo,
+  passSpot,
+  potSpot,
+  route,
+  type Point,
+  type Spot,
+} from '../logic/layout';
 import { palette } from '../palette';
 import { CookFigure, type Motion } from './figure';
 import { SMOKE, Steam } from './steam';
+import { StockPots } from './stockPots';
 import { Ticket } from './ticket';
 
 const WALK_SPEED = 2.3;
@@ -102,12 +112,13 @@ export class Cooks {
   private reduced = false;
   private readonly steam = new Steam();
   private readonly smoke = new Steam(SMOKE);
+  private readonly pots = new StockPots();
 
   constructor(
     private readonly parent: THREE.Object3D,
     private readonly rail: THREE.Object3D,
   ) {
-    parent.add(this.steam.mesh, this.smoke.mesh);
+    parent.add(this.steam.mesh, this.smoke.mesh, this.pots.object);
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -118,7 +129,11 @@ export class Cooks {
   sync(sessions: ReadonlyMap<string, SessionView>): void {
     this.slots = assignSlots(this.slots, [...sessions.keys()]);
 
+    this.pots.begin();
     for (const [id, session] of sessions) {
+      const gauge = contextGauge(session.context);
+      const pot = potSpot(this.slots.get(id)!);
+      if (pot && gauge?.share != null) this.pots.add(pot, gauge.share, gauge.nearlyFull);
       let cook = this.cooks.get(id);
       if (!cook) {
         cook = this.spawn(session, this.slots.get(id)!, !this.settled);
@@ -134,6 +149,7 @@ export class Cooks {
       this.syncCommis(cook);
       this.retarget(cook);
     }
+    this.pots.end();
     for (const cook of this.cooks.values()) {
       if (!sessions.has(cook.id) && !cook.leaving) this.leave(cook);
     }
