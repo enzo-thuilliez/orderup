@@ -50,6 +50,7 @@ npm run cli:sandbox -- <flags>   # CLI from source with a temporary HOME
 npm run demo:record   # build, then record docs/assets/demo.gif from ?demo (needs Playwright Chromium)
 npm run test:visual    # after a build: the scene against test/visual (-- --update to accept)
 npm run shot -- --out <dir>   # same, screenshots of ?demo with draw calls: before/after for PRs
+npm run assets         # models of assets/src -> packages/web/public/assets (-- --check in CI)
 npm run lint           # eslint
 npm run format         # prettier --write
 npm run format:check   # prettier --check

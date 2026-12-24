@@ -36,6 +36,8 @@ jobs:
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm test
+      - name: Assets match their sources, are credited and fit the budget
+        run: npm run assets -- --check
       - run: npm run build
       - run: mkdir -p "$RUNNER_TEMP/pack" && npm pack -w orderup-cli --pack-destination "$RUNNER_TEMP/pack"
       - name: Smoke-test the packed orderup-cli

@@ -19,6 +19,7 @@ import {
 } from '../logic/layout';
 import { palette } from '../palette';
 import { bakeStatic, dynamic } from './bake';
+import type { PropName, Props } from './props';
 import { box, mat, mesh, ownMat } from './materials';
 
 export const COUNTER_HEIGHT = 0.95;
@@ -26,12 +27,17 @@ export const COUNTER_HEIGHT = 0.95;
 export const RAIL_Y = 2.45;
 export const RAIL_Z = PASS.z + 0.1;
 
+/** Where the pots and pans of the back counter stand, just above the flames. */
+const STOVE_TOP = COUNTER_HEIGHT + 0.13;
+
 export interface Kitchen {
   group: THREE.Group;
   /** Parent for the tickets, positioned at the rail. */
   rail: THREE.Group;
   /** Fade the walls between the camera and the room (orbit view). */
   fadeWalls(camera: THREE.Vector3, enabled: boolean): void;
+  /** Put the models in place, once they are loaded. */
+  addProps(props: Props): void;
   /** Animate the bell and the stoves. */
   update(t: number, ringing: boolean): void;
 }
@@ -73,6 +79,12 @@ export function buildKitchen(): Kitchen {
         w.material.needsUpdate = true;
       });
     },
+    addProps(props) {
+      const at = ISLAND_XS.map(
+        (x) => new THREE.Vector3(x - 0.25, STOVE_TOP, BACK_COUNTER.z + 0.05),
+      );
+      group.add(place(props, 'stock-pot', at));
+    },
     update(t, ringing) {
       // A quick double wobble every 1.2 s while someone waits at the pass.
       const phase = t % 1.2;
@@ -88,6 +100,17 @@ export function buildKitchen(): Kitchen {
       flames.instanceMatrix.needsUpdate = true;
     },
   };
+}
+
+/** One model at several spots, in one draw call. */
+function place(props: Props, name: PropName, at: readonly THREE.Vector3[]): THREE.InstancedMesh {
+  const copies = new THREE.InstancedMesh(props.geometry[name], props.material, at.length);
+  copies.name = name;
+  copies.castShadow = true;
+  copies.receiveShadow = true;
+  const m = new THREE.Matrix4();
+  at.forEach((p, i) => copies.setMatrixAt(i, m.makeTranslation(p)));
+  return copies;
 }
 
 function buildGround(group: THREE.Group): void {
@@ -283,13 +306,6 @@ function buildStations(group: THREE.Group): THREE.InstancedMesh {
         new THREE.Matrix4().makeTranslation(x + dx, H + 0.1, bc.z + 0.05),
       );
     }
-    const pot = mesh(
-      new THREE.CylinderGeometry(0.2, 0.17, 0.26, 8),
-      mat(palette.copper, { roughness: 0.45 }),
-      x - 0.25,
-      H + 0.26,
-      bc.z + 0.05,
-    );
     const pan = mesh(
       new THREE.CylinderGeometry(0.2, 0.16, 0.06, 8),
       mat(palette.darkSteel),
@@ -298,7 +314,7 @@ function buildStations(group: THREE.Group): THREE.InstancedMesh {
       bc.z + 0.05,
     );
     const handle = box(0.3, 0.03, 0.04, mat(palette.darkSteel), x + 0.55, H + 0.15, bc.z + 0.05);
-    group.add(pot, pan, handle);
+    group.add(pan, handle);
 
     // Island: counter, top, cutting board and some veg.
     group.add(

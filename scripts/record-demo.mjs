@@ -12,7 +12,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import gifenc from 'gifenc';
 import { PNG } from 'pngjs';
-import { launchChromium, newDemoPage } from './lib/demo-page.mjs';
+import { launchChromium, newDemoPage, openKitchen } from './lib/demo-page.mjs';
 
 const { GIFEncoder, quantize, applyPalette } = gifenc;
 const root = path.join(import.meta.dirname, '..');
@@ -79,7 +79,7 @@ async function captureFrames(url) {
   const browser = await launchChromium();
   try {
     const page = await newDemoPage(browser, { width, height, frameMs });
-    await page.goto(url);
+    await openKitchen(page, url);
     await page.locator('canvas').first().waitFor();
 
     process.stdout.write(`warm-up: one ${loopMs / 1000} s loop… `);
