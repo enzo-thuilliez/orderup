@@ -64,6 +64,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Server: live log of a cook (`cook.log.open`): Claude's text, tool calls, results and edits,
   the last 500 kept in memory and sent only to the page that opens it. Prompts show with
   `--crew` only. No panel shows it yet.
+- Server: report cards. With `--crew`, each task handed to the head chef gets a card that
+  survives a restart: cooking, ready, read, approved or sent back with a comment. The board
+  that shows them comes later.
 
 ### Fixed
 

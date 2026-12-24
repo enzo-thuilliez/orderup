@@ -9,6 +9,7 @@ import {
   RunnerCrewController,
   type CrewController,
 } from './crew/controller.js';
+import { ReportCards } from './crew/cards.js';
 import { CrewCooks } from './crew/cooks.js';
 import { CrewRunner, type RunnerOptions } from './crew/runner.js';
 import { defaultTokenPath, generateToken, removeTokenFile, writeTokenFile } from './crew/token.js';
@@ -51,6 +52,8 @@ export {
 } from './crew/stations.js';
 export { buildChefSystemPrompt } from './crew/chef-prompt.js';
 export { cookChanges, MAX_DIFF_BYTES, type Workplace } from './crew/changes.js';
+export { ReportCards } from './crew/cards.js';
+export { readReport } from './crew/report.js';
 export { CrewCooks } from './crew/cooks.js';
 export {
   assignPrompt,
@@ -192,6 +195,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
   let crewDb: ReturnType<typeof openDatabase> | null = null;
   let runner: CrewRunner | null = null;
   let cooks: CrewCooks | null = null;
+  let cards: ReportCards | null = null;
   let crewController: CrewController = new DisabledCrewController();
   if (crewToken !== null) {
     try {
@@ -203,6 +207,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     }
     const repository = new Repository(crewDb);
     // The chef and its stations appear in the kitchen as crew cooks.
+    const reportCards = (cards = new ReportCards(repository));
     const crewCooks = (cooks = new CrewCooks(store, options.now, logs));
     const onEvent = options.runner?.onEvent;
     runner = new CrewRunner({
@@ -211,10 +216,12 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
       terminal: crewCooks.terminal,
       onEvent: (event) => {
         crewCooks.onRunnerEvent(event);
+        reportCards.onRunnerEvent(event);
         onEvent?.(event);
       },
     });
-    crewController = options.crewController ?? new RunnerCrewController(runner, repository);
+    crewController =
+      options.crewController ?? new RunnerCrewController(runner, repository, reportCards);
   }
 
   const socket = attachWebSocket(server, {
@@ -224,6 +231,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     crewToken,
     crewController,
     logs,
+    cards,
     crewWorkplace: (sessionId, subagentId) => cooks?.workplace(sessionId, subagentId),
   });
 

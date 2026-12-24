@@ -275,7 +275,7 @@ The command channel above handles crew commands; crew events are types only for 
   Both also carry `crewState`: `idle | working | talking-to-chef | needs-you | done | error`.
   Observed sessions have neither.
 - **Commands** (client → server), each with `requestId`, `token` and `to: 'head-chef'`:
-  `talk { text }`, `assign { ticket }`, `stop`, `approve { cardId }`,
+  `talk { text }`, `assign { ticket }`, `stop`, `read-card { cardId }`, `approve { cardId }`,
   `send-back { cardId, comment }`. No command can address a cook: `to` only admits
   `head-chef`, and `parseCrewCommand` rejects any other station with `chef_only` and any
   other malformed command, including unknown fields, with `invalid_command`.
@@ -533,9 +533,33 @@ with `--crew`: `startServer` then opens the database and a runner, and `close()`
   fetch the issue. Acks `runId` and `cardId` = the task id (one card per task, #31).
 - **`stop`.** Stops the most recently started active run (including one still setting up its
   worktree) and acks once its process is gone, with its `runId`, or `null` when nothing runs.
-- **`approve`, `send-back`.** `unknown_card` until report cards are stored (#31).
+- **`read-card`.** The user opened a card: `ready` becomes `read`, any other status stays.
+- **`approve`.** From `ready` or `read` only, else `invalid_card_status`. It records the decision:
+  no run, no merge, and the task's branch and worktree stay.
+- **`send-back`.** From `ready` or `read` only. Resumes the card's chef session in the task's
+  worktree, with the user's comment on stdin, and moves the card back to `cooking`. When the run is
+  refused the card doesn't move. `busy` while the chef is still in that conversation.
 - **Refusals.** The runner's `busy` and `usage_cap_reached` keep their code; `no_repo`,
   `invalid` and `setup_failed` become `invalid_command`. The message is the runner's.
+
+### Report cards (#31)
+
+`ReportCards` (`crew/cards.ts`) keeps one card per task, with the task's id. The kitchen's board
+comes later; the server already stores and sends them.
+
+| Event                 | Card                                                                   |
+| --------------------- | ---------------------------------------------------------------------- |
+| `assign` starts       | created, `cooking`                                                     |
+| run ends              | `ready`, with the run's status (also when it failed or was stopped)    |
+| `talk` ends           | created as `ready` if it has a report block for its task, else nothing |
+| user reads / approves | `read` / `approved`                                                    |
+| user sends it back    | `sent-back` in its history, then `cooking`                             |
+
+- `readReport` (`crew/report.ts`) takes exactly one `json` block matching schema 1, for this task,
+  with an `https:` PR link. Anything else makes the card `malformed`, with the chef's final text.
+- A run that ends before saying anything keeps the report the card had.
+- With `--crew` a page gets `crew.cards` after the `snapshot` (the latest 100), then
+  `crew.card.created` and `crew.card.updated`. The user's comments stay in the database.
 
 ### Brigade config (`orderup crew`)
 
@@ -577,12 +601,14 @@ opens it for the brigade config, and the server opens it with `--crew` for the c
 | `runs`                         | `id`, `chef_session_id`, `task_id`, `trigger` (`talk` / `assign` / `send-back`), `started_at`, `ended_at`, `status` (`running` / `success` / `error` / `stopped`)                                                       |
 | `usage`                        | `run_id`, input / output / cache read / cache write tokens, `cost_usd` (API-equivalent), `day` (local `YYYY-MM-DD`), `recorded_at`                                                                                      |
 | `brigade_config` (migration 2) | one row: `repo_path`, `chef_model` (both NULL until set), `station_cap` (4), `global_cap` (8), `daily_cap_usd` (5; 0 = no daily cap), `stations_hash`, `updated_at`; caps `> 0` and budget `>= 0` are CHECK constraints |
+| `report_cards` (migration 4)   | `id` (the task id), `ticket_repo`, `ticket_number`, `status`, `run_status`, `report` (the block as JSON), `raw_text` (malformed cards), `created_at`, `updated_at`                                                      |
+| `card_events` (migration 4)    | `card_id`, `status`, `actor` (`user` / `chef`), `comment` (what the user typed in a `send-back`), `at`                                                                                                                  |
 | `owned_sessions` (migration 3) | `kind` (`chef` / `subagent`), `id` (session id or `agentId`), `run_id`, `agent_type`, `recorded_at`; one row per `(kind, id)`                                                                                           |
 
 `Repository.usageTotalForDay(day)` sums `usage` for one local day: the figure the daily
 budget cap is checked against. `getBrigadeConfig()` and `updateBrigadeConfig(patch)` read
-and change `brigade_config` (only the fields given). `chef_messages`, `report_cards`,
-`card_events` arrive as new migrations with #23 and #31. `addOwnedSession`, `getOwnedSession`
+and change `brigade_config` (only the fields given). `chef_messages` arrives as a new
+migration with #23. `addOwnedSession`, `getOwnedSession`
 and `ownedSessions` read and write `owned_sessions`; `usageTotalForSession` sums a chef
 session's usage across its runs.
 

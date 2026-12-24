@@ -7,11 +7,13 @@ import {
   type CookChangesReply,
   type CookLogMessage,
   type CrewCommandReply,
+  type CrewEvent,
   type ServerMessage,
 } from 'orderup-shared';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { createCrewChannel, isCrewCommandMessage } from './crew/channel.js';
 import { cookChanges } from './crew/changes.js';
+import type { ReportCards } from './crew/cards.js';
 import type { CrewController } from './crew/controller.js';
 import type { CrewCooks } from './crew/cooks.js';
 import { tokenMatches } from './crew/token.js';
@@ -27,6 +29,8 @@ export interface KitchenSocketOptions {
   crewToken: string | null;
   crewController: CrewController;
   logs: CookLogs;
+  /** The report whiteboard, or null without `--crew`. */
+  cards: ReportCards | null;
   /** Where a crew cook works; undefined for an observed session. */
   crewWorkplace?: CrewCooks['workplace'];
 }
@@ -45,6 +49,7 @@ export function attachWebSocket(
     crewToken,
     crewController,
     logs,
+    cards,
     crewWorkplace,
   }: KitchenSocketOptions,
 ): { close(): void } {
@@ -67,6 +72,7 @@ export function attachWebSocket(
     ws.on('error', () => ws.terminate());
     send(ws, { type: 'hello', protocol: PROTOCOL_VERSION, serverVersion });
     send(ws, { type: 'snapshot', sessions: store.snapshot() });
+    if (cards) send(ws, { type: 'crew.cards', cards: cards.recent() });
     const crew = createCrewChannel({ token: crewToken, controller: crewController });
     let reading = false;
     /** The one cook this page reads. */
@@ -150,15 +156,21 @@ export function attachWebSocket(
       change.type === 'upsert'
         ? { type: 'session.upsert', session: change.session }
         : { type: 'session.remove', sessionId: change.sessionId };
+    broadcast(message);
+  });
+  const unsubscribeCards = cards?.subscribe(broadcast);
+
+  function broadcast(message: ServerMessage | CrewEvent): void {
     const text = JSON.stringify(message);
     for (const client of wss.clients) {
       if (client.readyState === WebSocket.OPEN) client.send(text);
     }
-  });
+  }
 
   return {
     close() {
       unsubscribe();
+      unsubscribeCards?.();
       for (const client of wss.clients) client.terminate();
       wss.close();
     },
@@ -188,7 +200,7 @@ function handleLegacyCommand(message: Record<string, unknown>): ServerMessage | 
 
 function send(
   ws: WebSocket,
-  message: ServerMessage | CrewCommandReply | CookChangesReply | CookLogMessage,
+  message: ServerMessage | CrewEvent | CrewCommandReply | CookChangesReply | CookLogMessage,
 ): void {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
 }

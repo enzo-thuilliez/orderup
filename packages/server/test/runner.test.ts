@@ -792,6 +792,17 @@ describe('CrewRunner', () => {
     expect((await ended(runId)).status).toBe('success');
   });
 
+  it('never runs two chefs in one conversation', async () => {
+    const { runner } = setup();
+    const resume = { prompt: 'scenario:slow', resumeSessionId: 'sess-9' };
+    const [first, second] = await Promise.all([
+      runner.startRun({ ...resume, trigger: 'talk', taskId: 't1' }),
+      runner.startRun({ ...resume, trigger: 'send-back', taskId: 't2' }),
+    ]);
+    expect(first.ok).toBe(true);
+    expect(second).toMatchObject({ ok: false, code: 'busy' });
+  });
+
   it('kills a run that crosses the cap and reports it', async () => {
     const { runner, ended, events, repository, logs } = setup({ dailyCapUsd: 5 });
     const runId = await started(runner, {
