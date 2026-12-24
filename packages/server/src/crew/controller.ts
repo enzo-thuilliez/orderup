@@ -9,6 +9,7 @@ import type {
 } from 'orderup-shared';
 import type { Repository } from '../persistence/index.js';
 import { isValidRepo } from '../sources/tickets.js';
+import type { ReportCards } from './cards.js';
 import type { CrewRunner, StartRunOptions, StartRunRefusal } from './runner.js';
 
 /** A crew command as the controller sees it: validated, authorized, and without its token. */
@@ -28,6 +29,7 @@ export interface CrewController {
   talk(request: CrewRequest<'talk'>): Promise<CrewResult<'talk'>>;
   assign(request: CrewRequest<'assign'>): Promise<CrewResult<'assign'>>;
   stop(request: CrewRequest<'stop'>): Promise<CrewResult<'stop'>>;
+  readCard(request: CrewRequest<'read-card'>): Promise<CrewResult<'read-card'>>;
   approve(request: CrewRequest<'approve'>): Promise<CrewResult<'approve'>>;
   sendBack(request: CrewRequest<'send-back'>): Promise<CrewResult<'send-back'>>;
 }
@@ -60,6 +62,9 @@ export class DisabledCrewController implements CrewController {
     return this.disabled(request);
   }
   stop(request: CrewRequest<'stop'>) {
+    return this.disabled(request);
+  }
+  readCard(request: CrewRequest<'read-card'>) {
     return this.disabled(request);
   }
   approve(request: CrewRequest<'approve'>) {
@@ -96,6 +101,16 @@ export function assignPrompt(ticket: TicketRef): string {
   );
 }
 
+/** The stdin prompt of a `send-back`. */
+export function sendBackPrompt(cardId: string, comment: string): string {
+  return (
+    `The user read your report on task ${cardId} and sent it back with this comment:\n\n` +
+    `${comment}\n\n` +
+    'Fix it on the same task branch, update the pull request if there is one, and end with a ' +
+    'new report block.\n'
+  );
+}
+
 const REFUSAL_CODES: Record<StartRunRefusal, CrewErrorCode> = {
   busy: 'busy',
   usage_cap_reached: 'usage_cap_reached',
@@ -107,8 +122,8 @@ const REFUSAL_CODES: Record<StartRunRefusal, CrewErrorCode> = {
 /**
  * Drives the crew runner from the command channel (#20, ADR-016 point 6). Every command goes
  * to the head chef. Each `talk` and `assign` is a new task with its own id; a `talk` continues
- * the chef conversation of the latest `talk`, one `talk` at a time. Report cards are not
- * stored yet (#31), so `approve` and `send-back` know no card.
+ * the chef conversation of the latest `talk`, one `talk` at a time. `read-card`, `approve` and
+ * `send-back` act on a report card (#31); only `send-back` starts a run.
  */
 export class RunnerCrewController implements CrewController {
   private readonly now: () => number;
@@ -118,7 +133,12 @@ export class RunnerCrewController implements CrewController {
   constructor(
     private readonly runner: CrewRunner,
     private readonly repository: Repository,
-    options: { now?: () => number } = {},
+    private readonly cards: ReportCards,
+    private readonly options: {
+      now?: () => number;
+      /** Why no run may start now, or null (`PlanLimitsWatch.refusal`). */
+      refusal?: () => Promise<string | null>;
+    } = {},
   ) {
     this.now = options.now ?? Date.now;
   }
@@ -187,12 +207,42 @@ export class RunnerCrewController implements CrewController {
     };
   }
 
-  approve(request: CrewRequest<'approve'>): Promise<CrewResult<'approve'>> {
-    return Promise.resolve(this.unknownCard(request));
+  readCard(request: CrewRequest<'read-card'>): Promise<CrewResult<'read-card'>> {
+    const { requestId, cardId } = request;
+    const result = this.cards.read(cardId);
+    return Promise.resolve(
+      result === 'ok'
+        ? { type: 'ack', requestId, command: 'read-card', cardId }
+        : this.cardError(request, result),
+    );
   }
 
-  sendBack(request: CrewRequest<'send-back'>): Promise<CrewResult<'send-back'>> {
-    return Promise.resolve(this.unknownCard(request));
+  approve(request: CrewRequest<'approve'>): Promise<CrewResult<'approve'>> {
+    const { requestId, cardId } = request;
+    const result = this.cards.approve(cardId);
+    return Promise.resolve(
+      result === 'ok'
+        ? { type: 'ack', requestId, command: 'approve', cardId }
+        : this.cardError(request, result),
+    );
+  }
+
+  /** The chef resumes the card's own session, in the task's worktree, with the comment. */
+  async sendBack(request: CrewRequest<'send-back'>): Promise<CrewResult<'send-back'>> {
+    const { requestId, cardId, comment } = request;
+    const result = this.cards.decidable(cardId);
+    if (result !== 'ok') return this.cardError(request, result);
+    const session = this.repository.runsForTask(cardId).findLast((run) => run.chefSessionId);
+    const started = await this.start(request, {
+      trigger: 'send-back',
+      taskId: cardId,
+      prompt: sendBackPrompt(cardId, comment),
+      ticket: this.cards.get(cardId)?.ticket ?? null,
+      ...(session?.chefSessionId ? { resumeSessionId: session.chefSessionId } : {}),
+    });
+    if (!started.ok) return started.error;
+    this.cards.sentBack(cardId, comment);
+    return { type: 'ack', requestId, command: 'send-back', cardId, runId: started.runId };
   }
 
   /** Whether an active run is a `talk`. Its row exists once `startRun` has returned. */
@@ -204,6 +254,11 @@ export class RunnerCrewController implements CrewController {
     request: CrewRequest,
     options: StartRunOptions,
   ): Promise<{ ok: true; runId: string } | { ok: false; error: CrewError }> {
+    const refusal = await this.options.refusal?.();
+    if (refusal) {
+      const { requestId, type } = request;
+      return { ok: false, error: crewError(requestId, type, 'usage_cap_reached', refusal) };
+    }
     const result = await this.runner.startRun(options);
     if (result.ok) return result;
     return {
@@ -212,8 +267,13 @@ export class RunnerCrewController implements CrewController {
     };
   }
 
-  private unknownCard(request: CrewRequest<'approve' | 'send-back'>): CrewError {
-    return crewError(request.requestId, request.type, 'unknown_card', 'no such report card');
+  private cardError(
+    request: CrewRequest<'read-card' | 'approve' | 'send-back'>,
+    code: 'unknown_card' | 'invalid_card_status',
+  ): CrewError {
+    const message =
+      code === 'unknown_card' ? 'no such report card' : 'the card is not waiting for your decision';
+    return crewError(request.requestId, request.type, code, message);
   }
 }
 
@@ -234,6 +294,10 @@ export function dispatchCrewCommand(
     case 'stop': {
       const { token: _token, ...request } = command;
       return controller.stop(request);
+    }
+    case 'read-card': {
+      const { token: _token, ...request } = command;
+      return controller.readCard(request);
     }
     case 'approve': {
       const { token: _token, ...request } = command;

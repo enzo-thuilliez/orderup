@@ -6,6 +6,21 @@
 import { spawn } from 'node:child_process';
 import { renameSync, writeFileSync } from 'node:fs';
 
+// `get_usage` (#50): answers the control request and stops, like Claude Code 2.1.358 does.
+if (process.argv.includes('--no-session-persistence')) {
+  process.stdin.once('data', () => {
+    const plan = process.env.FAKE_CLAUDE_PLAN;
+    const response = plan
+      ? { rate_limits_available: true, rate_limits: JSON.parse(plan) }
+      : { rate_limits_available: false, rate_limits: null };
+    const answer = { subtype: 'success', request_id: 'orderup-usage', response };
+    console.log('{"type":"system","subtype":"ui_invalidate"}');
+    console.log(JSON.stringify({ type: 'control_response', response: answer }));
+  });
+  await new Promise((resolve) => process.stdin.once('close', resolve));
+  process.exit(0);
+}
+
 const chunks = [];
 for await (const chunk of process.stdin) chunks.push(chunk);
 const prompt = Buffer.concat(chunks).toString('utf8');
@@ -121,6 +136,25 @@ switch (scenario) {
     });
     out({ type: 'stream_event', event: { delta: { type: 'text_delta', text: 'All ' } } });
     out(result(0.25));
+    process.exit(0);
+    break;
+  }
+  case 'report':
+  case 'broken-report': {
+    // Ends with the report block the system prompt asks for (ADR-016 point 5).
+    const taskId = /with taskId "([^"]+)"/.exec(process.argv.join(' '))?.[1];
+    const report = {
+      schema: 1,
+      taskId: scenario === 'report' ? taskId : 'another-task',
+      ticket: null,
+      stations: ['hot'],
+      summary: 'Soup is ready.',
+      prUrl: 'https://github.com/o/r/pull/7',
+      filesChanged: ['soup.ts'],
+      unmerged: [],
+    };
+    const text = `Done.\n\n\`\`\`json\n${JSON.stringify(report)}\n\`\`\`\n`;
+    out(result(0.1, { result: text }));
     process.exit(0);
     break;
   }

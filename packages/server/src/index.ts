@@ -9,7 +9,10 @@ import {
   RunnerCrewController,
   type CrewController,
 } from './crew/controller.js';
+import { ReportCards } from './crew/cards.js';
 import { CrewCooks } from './crew/cooks.js';
+import { askPlanLimits, PlanLimitsWatch } from './crew/plan-limits.js';
+import { recoverCrew, releaseCrewLock, takeCrewLock, type Recovery } from './crew/recovery.js';
 import { CrewRunner, type RunnerOptions } from './crew/runner.js';
 import { defaultTokenPath, generateToken, removeTokenFile, writeTokenFile } from './crew/token.js';
 import { git } from './crew/worktree.js';
@@ -23,6 +26,7 @@ import {
   LEAVE_AFTER_MS,
 } from './sessions/store.js';
 import { RecentPayloads } from './sources/duplicates.js';
+import { CookLogs } from './sources/cook-log.js';
 import { normalizeHook } from './sources/hooks.js';
 import { gitRepoRoot, listRepos } from './sources/repos.js';
 import { githubRepo, PullSource, TicketSource, type ExecFn } from './sources/tickets.js';
@@ -31,6 +35,7 @@ import { attachWebSocket, type GithubSources } from './ws.js';
 
 export { reduce, type SessionEvent } from './sessions/machine.js';
 export { SessionStore, type StoreChange } from './sessions/store.js';
+export { CookLogs, MAX_LOG_ENTRIES } from './sources/cook-log.js';
 export { normalizeHook } from './sources/hooks.js';
 export {
   TicketSource,
@@ -63,6 +68,11 @@ export {
   type StationTool,
 } from './crew/stations.js';
 export { buildChefSystemPrompt } from './crew/chef-prompt.js';
+export { cookChanges, MAX_DIFF_BYTES, type Workplace } from './crew/changes.js';
+export { ReportCards } from './crew/cards.js';
+export { recoverCrew, releaseCrewLock, takeCrewLock, type Recovery } from './crew/recovery.js';
+export { askPlanLimits, PLAN_GUARD_PCT, PlanLimitsWatch } from './crew/plan-limits.js';
+export { readReport } from './crew/report.js';
 export { CrewCooks } from './crew/cooks.js';
 export {
   assignPrompt,
@@ -148,6 +158,8 @@ export interface RunningServer {
   store: SessionStore;
   /** Whether crew was enabled with `--crew`. */
   crew: boolean;
+  /** What a crashed crew left and what became of it. Null without `--crew`. */
+  recovery: Recovery | null;
   /** The crew runner, or null without `--crew`. `close()` stops all its runs. */
   runner: CrewRunner | null;
   close(): Promise<void>;
@@ -217,9 +229,20 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     }
   }
 
+  // Prompt text only exists here with `--crew` (ADR-017 point 5).
+  const logs = new CookLogs({ prompts: crewToken !== null });
+  const forgetLogs = store.subscribe((change) => {
+    if (change.type === 'remove') logs.forget(change.sessionId);
+  });
+
   let crewDb: ReturnType<typeof openDatabase> | null = null;
   let runner: CrewRunner | null = null;
   let github: GithubSources = [];
+  let ownsCrew = false;
+  let recovery: Recovery | null = null;
+  let cooks: CrewCooks | null = null;
+  let cards: ReportCards | null = null;
+  let limits: PlanLimitsWatch | null = null;
   let crewController: CrewController = new DisabledCrewController();
   if (crewToken !== null) {
     try {
@@ -231,14 +254,20 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     }
     const repository = new Repository(crewDb);
     crewRepo = () => repository.getBrigadeConfig().repoPath;
+    ownsCrew = takeCrewLock(options.runner?.orderupDir);
+    if (ownsCrew) recovery = await recoverCrew(repository, options.runner?.orderupDir);
     // The chef and its stations appear in the kitchen as crew cooks.
-    const cooks = new CrewCooks(store);
+    const watch = (limits = new PlanLimitsWatch(() => askPlanLimits(options.runner)));
+    const reportCards = (cards = new ReportCards(repository));
+    const crewCooks = (cooks = new CrewCooks(store, options.now, logs));
     const onEvent = options.runner?.onEvent;
     runner = new CrewRunner({
       ...options.runner,
       repository,
+      terminal: crewCooks.terminal,
       onEvent: (event) => {
-        cooks.onRunnerEvent(event);
+        crewCooks.onRunnerEvent(event);
+        reportCards.onRunnerEvent(event);
         onEvent?.(event);
       },
     });
@@ -253,7 +282,11 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
       exec: options.execGh,
     };
     github = [new TicketSource(source), new PullSource(source)];
-    crewController = options.crewController ?? new RunnerCrewController(runner, repository);
+    crewController =
+      options.crewController ??
+      new RunnerCrewController(runner, repository, reportCards, {
+        refusal: () => watch.refusal(),
+      });
   }
 
   const socket = attachWebSocket(server, {
@@ -263,12 +296,26 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     crewToken,
     crewController,
     github,
+    logs,
+    cards,
+    limits,
+    crewWorkplace: (sessionId, subagentId) => cooks?.workplace(sessionId, subagentId),
   });
+
+  const isObserved = (line: string, fallback: string) => {
+    const id = /"sessionId":"([^"]+)"/.exec(line)?.[1] ?? fallback;
+    return store.get(id)?.kind === 'observed';
+  };
 
   const tail = projectsDir
     ? new TranscriptTail({
         projectsDir,
         onEvents: (events) => store.applyAll(events, 'transcript'),
+        onLines: (lines, sessionId, call) => {
+          // A crew session also has a transcript: its log comes from the runner.
+          const ours = lines.filter((line) => isObserved(line, sessionId));
+          logs.addTranscript(ours, sessionId, call);
+        },
       })
     : null;
   void tail?.start().catch(() => undefined);
@@ -284,14 +331,18 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     port,
     store,
     crew: options.crew === true,
+    recovery,
     runner,
     close: async () => {
       clearInterval(ticker);
+      forgetLogs();
+      limits?.watch(false);
       tail?.stop();
       for (const source of github) source.stop();
       // No orphans (ADR-015): every chef process and its group is gone before we return.
       await runner?.stopAll();
       crewDb?.close();
+      if (ownsCrew) releaseCrewLock(options.runner?.orderupDir);
       socket.close();
       if (crewToken !== null) removeTokenFile(tokenFile, crewToken);
       server.closeAllConnections();

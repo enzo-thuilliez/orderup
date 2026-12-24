@@ -23,7 +23,10 @@ We aim to acknowledge reports within a week. Only the latest `main` is supported
   From these, OrderUp derives session state, tool names, file paths, commands, working
   directories and token counts. Prompt text is never stored or broadcast. With
   `orderup --crew` only, the cook panel's live terminal shows it to the authenticated page,
-  from memory (ADR-017).
+  from memory (ADR-017). When a kitchen page asks what a cook changed, the server runs a
+  read-only `git diff` where that cook works and answers that page only. The last 500 log entries
+  of each cook (Claude's text, tool calls and their results) are kept in memory and sent only to a
+  page that opens that cook.
 
 - **Data written:** `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`), only
   when you confirm a hook install or uninstall, after showing the diff, with a backup

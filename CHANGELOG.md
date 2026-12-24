@@ -86,6 +86,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cost, tokens, spend, plan limits), a cook panel with a live terminal and a Changes tab, and
   Issues, Pull requests and reports boards on the walls. Prompt text may show in the terminal
   only over the authenticated crew channel, from memory.
+- Server: the kitchen page can ask what a cook changed (`cook.changes`): files and a git diff
+  capped at 200 KB, for an observed session, the head chef's task or a station's worktree. No
+  panel shows it yet.
+- Server: live log of a cook (`cook.log.open`): Claude's text, tool calls, results and edits,
+  the last 500 kept in memory and sent only to the page that opens it. Prompts show with
+  `--crew` only. No panel shows it yet.
+- Server: report cards. With `--crew`, each task handed to the head chef gets a card that
+  survives a restart: cooking, ready, read, approved or sent back with a comment. The board
+  that shows them comes later.
+- Server: after a crash, `orderup --crew` marks the interrupted runs as failed, gives their
+  cards back to you, and removes crew worktrees that hold no work. It names the ones it keeps
+  because their changes are nowhere else.
+- Server: with `--crew`, the kitchen knows how much of your Claude plan's 5-hour and weekly
+  limits is used, and starts no new chef run from 90% of the 5-hour limit on. The gauge that
+  shows it comes later.
 
 ### Fixed
 

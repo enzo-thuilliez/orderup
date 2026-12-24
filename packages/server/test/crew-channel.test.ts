@@ -73,6 +73,10 @@ class SpyController implements CrewController {
       runId: null,
     });
   }
+  readCard(request: CrewRequest<'read-card'>) {
+    this.calls.push(request);
+    return Promise.resolve(crewError(request.requestId, 'read-card', 'unknown_card', 'no card'));
+  }
   approve(request: CrewRequest<'approve'>) {
     this.calls.push(request);
     return Promise.resolve(crewError(request.requestId, 'approve', 'unknown_card', 'no card'));
@@ -93,7 +97,9 @@ describe('crew command channel', () => {
   });
 
   async function start(options: Parameters<typeof startServer>[0] = {}) {
-    server = await startServer({ port: 0, projectsDir: false, ...options });
+    // Never the real `claude` of whoever runs the tests.
+    const runner = { claudeBin: FAKE_CLAUDE, ...options.runner };
+    server = await startServer({ port: 0, projectsDir: false, ...options, runner });
     return server;
   }
 
@@ -601,8 +607,12 @@ describe('crew commands through the runner', () => {
     expect(k.logs()).toEqual([]);
   });
 
-  it('approve and send-back know no card yet', async () => {
+  it('card commands need a known card', async () => {
     const k = await kitchen();
+    expect(await k.send({ type: 'read-card', cardId: 't_1' })).toMatchObject({
+      command: 'read-card',
+      code: 'unknown_card',
+    });
     expect(await k.send({ type: 'approve', cardId: 't_1' })).toMatchObject({
       type: 'error',
       command: 'approve',

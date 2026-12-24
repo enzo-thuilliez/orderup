@@ -87,6 +87,37 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX owned_sessions_id ON owned_sessions (id);
     `,
   },
+  {
+    // #31: the report whiteboard (ADR-016 points 5 and 9). `report` is the chef's block as JSON;
+    // `raw_text` its final message when the block could not be read.
+    version: 4,
+    sql: `
+      CREATE TABLE report_cards (
+        id TEXT PRIMARY KEY,
+        ticket_repo TEXT,
+        ticket_number INTEGER,
+        status TEXT NOT NULL
+          CHECK (status IN ('cooking', 'ready', 'read', 'approved', 'sent-back')),
+        run_status TEXT
+          CHECK (run_status IN ('success', 'error', 'stopped', 'usage_cap_reached')),
+        report TEXT,
+        raw_text TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX report_cards_updated_at ON report_cards (updated_at);
+
+      CREATE TABLE card_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        card_id TEXT NOT NULL REFERENCES report_cards (id) ON DELETE CASCADE,
+        status TEXT NOT NULL,
+        actor TEXT NOT NULL CHECK (actor IN ('user', 'chef')),
+        comment TEXT,
+        at INTEGER NOT NULL
+      );
+      CREATE INDEX card_events_card_id ON card_events (card_id);
+    `,
+  },
 ];
 
 const EXPERIMENTAL_SQLITE = /^SQLite is an experimental feature/;

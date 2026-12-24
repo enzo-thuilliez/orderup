@@ -185,6 +185,105 @@ export interface ClientMessage {
   command: Command;
 }
 
+// ─── A cook's changes (ADR-017 point 4) ──────────────────────────────────────────────────
+
+/**
+ * Client → server: what did this cook change? Read-only, and only this client gets the answer. Kept
+ * apart from `ServerMessage` until the cook panel (#23) asks for it.
+ */
+export interface CookChangesRequest {
+  type: 'cook.changes';
+  /** Client-chosen id, echoed in the answer. */
+  id: string;
+  sessionId: string;
+  /** A crew station's id, or null for the session itself. */
+  subagentId: string | null;
+}
+
+export interface ChangedFile {
+  /** Relative to the repo's root. */
+  path: string;
+  /** Lines, or null for a binary or untracked file. */
+  added: number | null;
+  deleted: number | null;
+  /** New and not followed by git yet: not part of `diff`. */
+  untracked: boolean;
+}
+
+export interface CookChanges {
+  /** `HEAD` for an observed session, else the branch the work started from. */
+  base: string;
+  files: ChangedFile[];
+  /** Unified diff, cut at a line end when `truncated`. */
+  diff: string;
+  truncated: boolean;
+}
+
+export type CookChangesError =
+  | 'invalid'
+  | 'unknown_cook'
+  /** The cook works in no directory of its own (a commis, or a station that only reads). */
+  | 'no_worktree'
+  /** The directory is no longer there. */
+  | 'gone'
+  | 'not_a_repo'
+  /** The previous request of this client is still running. */
+  | 'busy'
+  | 'failed';
+
+export type CookChangesReply = { type: 'cook.changes'; id: string } & (
+  { ok: true; changes: CookChanges } | { ok: false; error: CookChangesError }
+);
+
+// ─── A cook's live log (ADR-017 points 4 and 5) ──────────────────────────────────────────
+
+/**
+ * Client → server: open one cook's log; opening another closes it. The answer is a `cook.log`, then
+ * a `cook.log.entries` each time the cook does something.
+ */
+export interface CookLogOpen {
+  type: 'cook.log.open';
+  /** Client-chosen id, echoed in every message about this log. */
+  id: string;
+  sessionId: string;
+  /** A subagent's id, or null for the session itself. */
+  subagentId: string | null;
+  /** The command token (`--crew`): prompt text is only sent with it. */
+  token?: string;
+}
+
+export interface CookLogClose {
+  type: 'cook.log.close';
+}
+
+/** `seq` grows with time. Long texts are cut (`truncated`). */
+export type CookLogEntry = { seq: number; /** Epoch ms. */ at: number } & (
+  | { kind: 'text'; text: string; truncated: boolean }
+  /** What the user, or the chef, asked. `text` is null without the token: show a placeholder. */
+  | { kind: 'prompt'; text: string | null; truncated: boolean }
+  | {
+      kind: 'tool';
+      toolUseId: string;
+      tool: string;
+      /** File path or command, truncated for display. */
+      target: string | null;
+      /** Edit and Write: the lines taken out (`-`) and put in (`+`). */
+      diff: string | null;
+    }
+  | { kind: 'result'; toolUseId: string; text: string; isError: boolean; truncated: boolean }
+);
+
+/** Server → client. Kept apart from `ServerMessage` until the cook panel (#23) asks for it. */
+export type CookLogMessage =
+  | { type: 'cook.log'; id: string; ok: true; entries: CookLogEntry[] }
+  | {
+      type: 'cook.log';
+      id: string;
+      ok: false;
+      error: 'invalid' | 'unknown_cook' | 'unauthorized';
+    }
+  | { type: 'cook.log.entries'; id: string; entries: CookLogEntry[] };
+
 /** Points at a GitHub issue. */
 export interface TicketRef {
   /** "owner/name". */
@@ -330,6 +429,8 @@ export type CrewCommand =
   | (CrewCommandBase & { type: 'talk'; text: string })
   | (CrewCommandBase & { type: 'assign'; ticket: TicketRef })
   | (CrewCommandBase & { type: 'stop' })
+  /** The user opened a `ready` card. */
+  | (CrewCommandBase & { type: 'read-card'; cardId: string })
   | (CrewCommandBase & { type: 'approve'; cardId: string })
   | (CrewCommandBase & { type: 'send-back'; cardId: string; comment: string });
 
@@ -339,6 +440,7 @@ export const CREW_COMMAND_TYPES = [
   'talk',
   'assign',
   'stop',
+  'read-card',
   'approve',
   'send-back',
 ] as const satisfies readonly CrewCommandType[];
@@ -363,6 +465,7 @@ export type CrewAck =
   | { type: 'ack'; requestId: string; command: 'assign'; runId: string; cardId: string }
   /** `runId` is the run that was stopped, or `null` when nothing was running. */
   | { type: 'ack'; requestId: string; command: 'stop'; runId: string | null }
+  | { type: 'ack'; requestId: string; command: 'read-card'; cardId: string }
   | { type: 'ack'; requestId: string; command: 'approve'; cardId: string }
   | { type: 'ack'; requestId: string; command: 'send-back'; cardId: string; runId: string };
 
@@ -392,6 +495,7 @@ const COMMAND_FIELDS: Record<CrewCommandType, readonly string[]> = {
   talk: ['text'],
   assign: ['ticket'],
   stop: [],
+  'read-card': ['cardId'],
   approve: ['cardId'],
   'send-back': ['cardId', 'comment'],
 };
@@ -455,6 +559,7 @@ export function parseCrewCommand(value: unknown): ParseCrewCommandResult {
     }
     case 'stop':
       return { ok: true, command: { ...base, type } };
+    case 'read-card':
     case 'approve':
       if (!isNonEmptyString(v.cardId)) return fail(type, 'invalid_command', 'missing cardId');
       return { ok: true, command: { ...base, type, cardId: v.cardId } };
@@ -515,6 +620,23 @@ export interface PullRequest {
   url: string;
 }
 
+/** One limit window of the user's Claude plan. */
+export interface PlanWindow {
+  /** 0 to 100. */
+  usedPct: number;
+  /** Epoch ms, or null when unknown. */
+  resetsAt: number | null;
+}
+
+/** Claude plan limits, as the user's own `claude` reports them (ADR-017 point 3). */
+export interface PlanLimits {
+  /** Null when the CLI does not report it. */
+  fiveHour: PlanWindow | null;
+  week: PlanWindow | null;
+  /** Weekly limits of single models, when the plan has some. */
+  models: ({ name: string } & PlanWindow)[];
+}
+
 /** Server → client crew progress, broadcast to every client. */
 export type CrewEvent =
   | {
@@ -536,8 +658,12 @@ export type CrewEvent =
       capUsd: number;
       spentUsd: number;
     }
+  /** After the `snapshot`, with `--crew`: the latest cards, newest first. Not news: no bell. */
+  | { type: 'crew.cards'; cards: ReportCard[] }
   | { type: 'crew.card.created'; card: ReportCard }
   | { type: 'crew.card.updated'; card: ReportCard }
+  /** Null: no plan limits (API key, signed out) or not known any more. Show nothing. */
+  | { type: 'crew.limits'; limits: PlanLimits | null }
   | { type: 'crew.peek'; peek: CookPeek }
   | {
       type: 'crew.pulls';
