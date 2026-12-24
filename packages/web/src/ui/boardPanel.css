@@ -52,7 +52,7 @@
 }
 .board li > * {
   display: grid;
-  grid-template-columns: 48px 1fr;
+  grid-template-columns: 56px 1fr;
   gap: 2px 8px;
   padding: 8px;
   border-radius: 8px;
@@ -69,6 +69,17 @@
 }
 .board-number {
   font-weight: 700;
+}
+/* Checks: the words next to it say the same. */
+.board-number[data-tone] {
+  padding-left: 6px;
+  border-left: 4px solid var(--brass);
+}
+.board-number[data-tone='good'] {
+  border-color: var(--leaf);
+}
+.board-number[data-tone='bad'] {
+  border-color: var(--tomato);
 }
 .board-tags {
   grid-column: 2;

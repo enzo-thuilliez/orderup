@@ -13,6 +13,8 @@ import {
   githubRepo,
   TicketSource,
   parseIssueList,
+  parsePullList,
+  PullSource,
   type ExecFn,
   type TicketSourceOptions,
 } from '../src/sources/tickets.js';
@@ -62,6 +64,22 @@ describe('githubRepo', () => {
   });
 });
 
+describe('PullSource', () => {
+  it('keeps the last pull requests when gh goes missing', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const row = { number: 9, title: 'Soup', url: 'https://github.com/acme/app/pull/9' };
+    const exec = vi
+      .fn<ExecFn>()
+      .mockResolvedValueOnce({ stdout: JSON.stringify([row]) })
+      .mockRejectedValue(Object.assign(new Error('spawn gh ENOENT'), { code: 'ENOENT' }));
+    const source = new PullSource({ repos: ['acme/app'], repoId: '/r', exec });
+    await source.poll();
+    expect(source.snapshot()).toMatchObject({ type: 'crew.pulls', repoId: '/r', status: 'ok' });
+    await source.poll();
+    expect(source.snapshot()).toMatchObject({ status: 'gh-missing', pulls: [{ number: 9 }] });
+  });
+});
+
 describe('in the kitchen', () => {
   let server: RunningServer | undefined;
   afterEach(() => server?.close());
@@ -93,8 +111,9 @@ describe('in the kitchen', () => {
     const last = await waitFor(() => tickets().find((m) => m.updatedAt !== null));
     expect(last).toMatchObject({ status: 'ok', repoId: gitRepoRoot(repo) });
     expect(last.tickets.map((t) => t.number)).toEqual([7, 3]);
-    expect(exec).toHaveBeenCalledTimes(1);
-    expect(exec.mock.calls[0]![1]).toContain('acme/app');
+    // Issues and pull requests, each asked once.
+    expect(exec.mock.calls.map(([, args]) => args[0])).toEqual(['issue', 'pr']);
+    for (const [, args] of exec.mock.calls) expect(args).toContain('acme/app');
     ws.close();
   });
 
@@ -145,6 +164,40 @@ describe('parseIssueList', () => {
       'acme/app',
     );
     expect(out).toEqual([{ repo: 'acme/app', number: 1, title: 't', labels: [], url: 'u' }]);
+  });
+});
+
+describe('parsePullList', () => {
+  const row = { number: 9, title: 'Soup', url: 'https://github.com/acme/app/pull/9' };
+  const parse = (extra: object) =>
+    parsePullList(JSON.stringify([{ ...row, ...extra }]), 'acme/app');
+  const run = (conclusion: string, status = 'COMPLETED') => ({ status, conclusion });
+
+  it('maps gh JSON to pull requests', () => {
+    expect(
+      parse({
+        headRefName: 'feat/9',
+        isDraft: true,
+        reviewDecision: 'APPROVED',
+        statusCheckRollup: [],
+      }),
+    ).toEqual([
+      { repo: 'acme/app', ...row, branch: 'feat/9', draft: true, review: 'approved', ci: null },
+    ]);
+    expect(parse({ reviewDecision: '' })[0]).toMatchObject({ review: null, draft: false });
+    expect(parsePullList('[null,{"number":0}]', 'acme/app')).toEqual([]);
+    expect(() => parsePullList('{}', 'acme/app')).toThrow('unexpected JSON');
+  });
+
+  it.each([
+    ['passing', [run('SUCCESS'), run('SKIPPED'), { state: 'SUCCESS' }]],
+    ['running', [run('SUCCESS'), run('', 'IN_PROGRESS')]],
+    ['running', [{ state: 'PENDING' }]],
+    ['failing', [run('', 'QUEUED'), run('FAILURE')]],
+    ['failing', [run('CANCELLED')]],
+    ['failing', [{ state: 'ERROR' }]],
+  ])('checks: %s', (ci, statusCheckRollup) => {
+    expect(parse({ statusCheckRollup })[0]!.ci).toBe(ci);
   });
 });
 

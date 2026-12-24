@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { demoTickets } from '../src/demo/tickets';
-import { boardNote, isReading, issueBoard, wrap } from '../src/logic/boards';
+import { demoPulls, demoTickets } from '../src/demo/tickets';
+import { boardNote, isReading, issueBoard, pullBoard, wrap } from '../src/logic/boards';
 
 describe('issueBoard', () => {
   const tickets = { ...demoTickets(), repoId: '/r' };
@@ -27,6 +27,18 @@ describe('issueBoard', () => {
     const board = issueBoard(stale, '/r');
     expect(board.items).toHaveLength(6);
     expect(board.note).toBe("Couldn't read GitHub: gh timed out.");
+  });
+});
+
+describe('pullBoard', () => {
+  it('says how each pull request is doing', () => {
+    const { items } = pullBoard(demoPulls(), undefined);
+    expect(items.map((i) => [i.tone, i.tags])).toEqual([
+      ['good', ['checks passing', 'approved', 'fix/48-salt']],
+      ['busy', ['checks running', 'needs a review', 'feat/47-dessert']],
+      ['bad', ['draft', 'checks failing', 'fix/45-oven']],
+    ]);
+    expect(pullBoard({ ...demoPulls(), pulls: [] }, null).note).toBe('No open pull request.');
   });
 });
 

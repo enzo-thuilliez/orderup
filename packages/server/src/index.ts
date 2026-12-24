@@ -25,9 +25,9 @@ import {
 import { RecentPayloads } from './sources/duplicates.js';
 import { normalizeHook } from './sources/hooks.js';
 import { gitRepoRoot, listRepos } from './sources/repos.js';
-import { githubRepo, TicketSource, type ExecFn } from './sources/tickets.js';
+import { githubRepo, PullSource, TicketSource, type ExecFn } from './sources/tickets.js';
 import { TranscriptTail } from './sources/transcripts.js';
-import { attachWebSocket } from './ws.js';
+import { attachWebSocket, type GithubSources } from './ws.js';
 
 export { reduce, type SessionEvent } from './sessions/machine.js';
 export { SessionStore, type StoreChange } from './sessions/store.js';
@@ -37,6 +37,8 @@ export {
   execGh,
   githubRepo,
   parseIssueList,
+  parsePullList,
+  PullSource,
   type ExecFn,
   type TicketSourceOptions,
   type TicketsMessage,
@@ -217,7 +219,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
 
   let crewDb: ReturnType<typeof openDatabase> | null = null;
   let runner: CrewRunner | null = null;
-  let tickets: TicketSource | null = null;
+  let github: GithubSources = [];
   let crewController: CrewController = new DisabledCrewController();
   if (crewToken !== null) {
     try {
@@ -245,11 +247,12 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
       ? await git(repoPath, ['remote', 'get-url', 'origin']).catch(() => '')
       : '';
     const repo = githubRepo(remote);
-    tickets = new TicketSource({
+    const source = {
       repos: repo ? [repo] : [],
       repoId: repoPath ? (options.repoRootOf ?? gitRepoRoot)(repoPath) : null,
       exec: options.execGh,
-    });
+    };
+    github = [new TicketSource(source), new PullSource(source)];
     crewController = options.crewController ?? new RunnerCrewController(runner, repository);
   }
 
@@ -259,7 +262,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     serverVersion: version,
     crewToken,
     crewController,
-    tickets,
+    github,
   });
 
   const tail = projectsDir
@@ -285,7 +288,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     close: async () => {
       clearInterval(ticker);
       tail?.stop();
-      tickets?.stop();
+      for (const source of github) source.stop();
       // No orphans (ADR-015): every chef process and its group is gone before we return.
       await runner?.stopAll();
       crewDb?.close();

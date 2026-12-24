@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
-import type { CrewEvent, Ticket, TicketSourceStatus } from 'orderup-shared';
+import type { CrewEvent, PullRequest, Ticket, TicketSourceStatus } from 'orderup-shared';
 
 /** The `crew.tickets` event: the source's whole state, sent as is to clients. */
 export type TicketsMessage = Extract<CrewEvent, { type: 'crew.tickets' }>;
+/** The same for pull requests. */
+export type PullsMessage = Extract<CrewEvent, { type: 'crew.pulls' }>;
 
 /**
  * Runs a program without a shell. Resolves with its stdout, or rejects like `execFile`: an
@@ -15,17 +17,17 @@ export type ExecFn = (
   options: { timeout: number; maxBuffer: number },
 ) => Promise<{ stdout: string }>;
 
-export interface TicketSourceOptions {
+export interface GithubSourceOptions<M> {
   /** GitHub repos as "owner/name": one brigade per working repo (ADR-016). */
   repos: readonly string[];
-  /** The kitchen the tickets belong to (`SessionView.repoId`). */
+  /** The kitchen the list belongs to (`SessionView.repoId`). */
   repoId?: string | null;
   /** Poll interval. Default 60 s. */
   intervalMs?: number;
   /** Per `gh` call. Default 15 s. */
   timeoutMs?: number;
-  /** Called after a poll that changed the tickets, status or message. */
-  onChange?: (message: TicketsMessage) => void;
+  /** Called after a poll that changed the list, status or message. */
+  onChange?: (message: M) => void;
   /** Gets one line per status change. Default `console.warn`. */
   log?: (line: string) => void;
   /** Injected in tests. Default: `execFile` on `gh`. */
@@ -36,9 +38,8 @@ const DEFAULT_INTERVAL_MS = 60_000;
 const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_BUFFER = 10 * 1024 * 1024;
 const REPO_RE = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
-const FIELDS = 'number,title,labels,url,updatedAt';
-/** gh's default is 30; more than this many open issues per repo are not shown. */
-const ISSUE_LIMIT = 100;
+/** gh's default is 30; more than this many per repo are not shown. */
+const LIMIT = 100;
 
 /** "owner/name", and never an option gh could parse (`-`). */
 export function isValidRepo(repo: string): boolean {
@@ -83,7 +84,7 @@ class Failure extends Error {
 }
 
 /** Maps an `execFile` rejection to a status. Never echoes stderr: only fixed, short messages. */
-function classify(err: unknown, repo: string, timeoutMs: number): Failure {
+function classify(err: unknown, command: string, repo: string, timeoutMs: number): Failure {
   const e = (typeof err === 'object' && err !== null ? err : {}) as {
     code?: unknown;
     killed?: unknown;
@@ -100,11 +101,16 @@ function classify(err: unknown, repo: string, timeoutMs: number): Failure {
     return new Failure('error', `gh timed out after ${Math.round(timeoutMs / 1000)} s (${repo})`);
   }
   const exit = typeof e.code === 'number' ? ` (exit ${e.code})` : '';
-  return new Failure('error', `gh issue list failed for ${repo}${exit}`);
+  return new Failure('error', `gh ${command} list failed for ${repo}${exit}`);
 }
 
-/** Maps `gh issue list --json` output to tickets, most recently updated first. */
-export function parseIssueList(stdout: string, repo: string): Ticket[] {
+type Row = Record<string, unknown>;
+
+/** The well-formed rows of a `gh … list --json` answer, most recently updated first. */
+function readRows(
+  stdout: string,
+  repo: string,
+): (Row & { number: number; title: string; url: string })[] {
   let data: unknown;
   try {
     data = JSON.parse(stdout);
@@ -112,35 +118,88 @@ export function parseIssueList(stdout: string, repo: string): Ticket[] {
     throw new Failure('error', `gh returned invalid JSON for ${repo}`);
   }
   if (!Array.isArray(data)) throw new Failure('error', `gh returned unexpected JSON for ${repo}`);
-
-  const rows: { ticket: Ticket; updatedAt: number }[] = [];
-  for (const item of data as unknown[]) {
-    if (typeof item !== 'object' || item === null) continue;
-    const { number, title, url, labels, updatedAt } = item as Record<string, unknown>;
-    if (!Number.isSafeInteger(number) || (number as number) < 1) continue;
-    if (typeof title !== 'string' || typeof url !== 'string') continue;
-    const names = Array.isArray(labels)
-      ? labels
-          .map((l: unknown) =>
-            typeof l === 'object' && l !== null ? (l as { name?: unknown }).name : undefined,
-          )
-          .filter((n): n is string => typeof n === 'string')
-      : [];
-    const at = typeof updatedAt === 'string' ? Date.parse(updatedAt) : NaN;
-    rows.push({
-      ticket: { repo, number: number as number, title, labels: names, url },
-      updatedAt: Number.isNaN(at) ? 0 : at,
-    });
-  }
-  return rows.sort((a, b) => b.updatedAt - a.updatedAt).map((r) => r.ticket);
+  const at = (row: Row) => {
+    const time = typeof row.updatedAt === 'string' ? Date.parse(row.updatedAt) : NaN;
+    return Number.isNaN(time) ? 0 : time;
+  };
+  return (data as unknown[])
+    .filter(
+      (row): row is Row & { number: number; title: string; url: string } =>
+        isRow(row) &&
+        Number.isSafeInteger(row.number) &&
+        (row.number as number) >= 1 &&
+        typeof row.title === 'string' &&
+        typeof row.url === 'string',
+    )
+    .sort((a, b) => at(b) - at(a));
 }
 
+const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null;
+
+/** Maps `gh issue list --json` output to tickets. */
+export function parseIssueList(stdout: string, repo: string): Ticket[] {
+  return readRows(stdout, repo).map(({ number, title, labels, url }) => ({
+    repo,
+    number,
+    title,
+    labels: (Array.isArray(labels) ? (labels as unknown[]) : [])
+      .map((label) => (isRow(label) ? label.name : undefined))
+      .filter((name): name is string => typeof name === 'string'),
+    url,
+  }));
+}
+
+const REVIEWS: Record<string, PullRequest['review']> = {
+  APPROVED: 'approved',
+  CHANGES_REQUESTED: 'changes-requested',
+  REVIEW_REQUIRED: 'required',
+};
+
+/** Maps `gh pr list --json` output to pull requests. */
+export function parsePullList(stdout: string, repo: string): PullRequest[] {
+  return readRows(stdout, repo).map((row) => ({
+    repo,
+    number: row.number,
+    title: row.title,
+    branch: typeof row.headRefName === 'string' ? row.headRefName : '',
+    draft: row.isDraft === true,
+    review: REVIEWS[String(row.reviewDecision)] ?? null,
+    ci: checksOf(row.statusCheckRollup),
+    url: row.url,
+  }));
+}
+
+const PASSED = new Set(['SUCCESS', 'NEUTRAL', 'SKIPPED']);
+const RUNNING = new Set(['PENDING', 'EXPECTED']);
+
+/** One failure is enough to fail. Actions report a `conclusion`, commit statuses a `state`. */
+function checksOf(rollup: unknown): PullRequest['ci'] {
+  if (!Array.isArray(rollup) || rollup.length === 0) return null;
+  const results = rollup.filter(isRow).map((check) => {
+    if (typeof check.state === 'string') return check.state;
+    return check.status === 'COMPLETED' ? String(check.conclusion) : 'PENDING';
+  });
+  if (results.some((result) => !PASSED.has(result) && !RUNNING.has(result))) return 'failing';
+  return results.some((result) => RUNNING.has(result)) ? 'running' : 'passing';
+}
+
+/** What one kind of list asks `gh` for, and how it reads the answer. */
+interface GithubList<T, M> {
+  command: 'issue' | 'pr';
+  /** For `--json`. */
+  fields: string;
+  parse: (stdout: string, repo: string) => T[];
+  message: (items: T[], state: SourceState) => M;
+}
+
+type SourceState = Pick<TicketsMessage, 'repoId' | 'status' | 'message' | 'updatedAt'>;
+
 /**
- * Polls `gh issue list` for each repo and keeps the open issues in memory as order tickets.
- * On failure it keeps each repo's last good list and reports a status; it never throws.
- * Crew only (V1): the observer path never starts it.
+ * Polls `gh <issue|pr> list` for each repo and keeps the open ones in memory. On failure it keeps
+ * each repo's last good list and reports a status; it never throws. Crew only: the observer path
+ * never starts it.
  */
-export class TicketSource {
+class GithubSource<T, M> {
   readonly #repos: string[];
   /** Skipped, never passed to gh; reported as an `error` status. */
   readonly #invalid: string[];
@@ -149,9 +208,9 @@ export class TicketSource {
   readonly #timeoutMs: number;
   readonly #exec: ExecFn;
   readonly #log: (line: string) => void;
-  #onChange: ((message: TicketsMessage) => void) | undefined;
+  #onChange: ((message: M) => void) | undefined;
 
-  readonly #byRepo = new Map<string, Ticket[]>();
+  readonly #byRepo = new Map<string, T[]>();
   #status: TicketSourceStatus = 'ok';
   #message: string | null = null;
   #updatedAt: number | null = null;
@@ -161,7 +220,10 @@ export class TicketSource {
   #generation = 0;
   #running = false;
 
-  constructor(options: TicketSourceOptions) {
+  constructor(
+    private readonly list: GithubList<T, M>,
+    options: GithubSourceOptions<M>,
+  ) {
     const repos = [...new Set(options.repos)];
     const intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS;
     if (!(intervalMs > 0)) throw new TypeError('intervalMs must be positive');
@@ -176,7 +238,7 @@ export class TicketSource {
     this.#onChange = options.onChange;
   }
 
-  onChange(listener: (message: TicketsMessage) => void): void {
+  onChange(listener: (message: M) => void): void {
     this.#onChange = listener;
   }
 
@@ -184,20 +246,18 @@ export class TicketSource {
     return this.#status;
   }
 
-  /** Open issues of every repo, in repo order. */
-  get tickets(): Ticket[] {
+  /** Those of every repo, in repo order. */
+  protected get items(): T[] {
     return this.#repos.flatMap((r) => this.#byRepo.get(r) ?? []);
   }
 
-  snapshot(): TicketsMessage {
-    return {
-      type: 'crew.tickets',
+  snapshot(): M {
+    return this.list.message(this.items, {
       repoId: this.#repoId,
-      tickets: this.tickets,
       status: this.#status,
       message: this.#message,
       updatedAt: this.#updatedAt,
-    };
+    });
   }
 
   /** Polls now, then every interval. Polls never overlap: the next one is timed from the end of the last. */
@@ -239,22 +299,23 @@ export class TicketSource {
         const { stdout } = await this.#exec(
           'gh',
           [
-            'issue',
+            this.list.command,
             'list',
             '--repo',
             repo,
             '--state',
             'open',
             '--json',
-            FIELDS,
+            this.list.fields,
             '--limit',
-            String(ISSUE_LIMIT),
+            String(LIMIT),
           ],
           { timeout: this.#timeoutMs, maxBuffer: MAX_BUFFER },
         );
-        this.#byRepo.set(repo, parseIssueList(stdout, repo));
+        this.#byRepo.set(repo, this.list.parse(stdout, repo));
       } catch (err) {
-        failure ??= err instanceof Failure ? err : classify(err, repo, this.#timeoutMs);
+        failure ??=
+          err instanceof Failure ? err : classify(err, this.list.command, repo, this.#timeoutMs);
         // Every other repo would fail the same way.
         if (failure.status !== 'error') break;
       }
@@ -282,8 +343,49 @@ export class TicketSource {
     if (!changed) return;
     this.#log(
       status === 'ok'
-        ? 'orderup: GitHub tickets are back'
-        : `orderup: GitHub tickets unavailable (${status}): ${message}`,
+        ? `orderup: GitHub ${this.list.command} list is back`
+        : `orderup: GitHub ${this.list.command} list unavailable (${status}): ${message}`,
+    );
+  }
+}
+
+export type TicketSourceOptions = GithubSourceOptions<TicketsMessage>;
+
+/** The open issues, as order tickets. */
+export class TicketSource extends GithubSource<Ticket, TicketsMessage> {
+  constructor(options: TicketSourceOptions) {
+    super(
+      {
+        command: 'issue',
+        fields: 'number,title,labels,url,updatedAt',
+        parse: parseIssueList,
+        message: (tickets, { repoId, ...state }) => ({
+          type: 'crew.tickets',
+          repoId,
+          tickets,
+          ...state,
+        }),
+      },
+      options,
+    );
+  }
+
+  get tickets(): Ticket[] {
+    return this.items;
+  }
+}
+
+/** The open pull requests. Asked less often: their checks make it a heavier question. */
+export class PullSource extends GithubSource<PullRequest, PullsMessage> {
+  constructor(options: GithubSourceOptions<PullsMessage>) {
+    super(
+      {
+        command: 'pr',
+        fields: 'number,title,headRefName,isDraft,reviewDecision,statusCheckRollup,url,updatedAt',
+        parse: parsePullList,
+        message: (pulls, { repoId, ...state }) => ({ type: 'crew.pulls', repoId, pulls, ...state }),
+      },
+      { intervalMs: 90_000, ...options },
     );
   }
 }

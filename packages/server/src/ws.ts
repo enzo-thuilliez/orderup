@@ -12,7 +12,9 @@ import { createCrewChannel, isCrewCommandMessage } from './crew/channel.js';
 import type { CrewController } from './crew/controller.js';
 import type { Guard } from './http.js';
 import type { SessionStore } from './sessions/store.js';
-import type { TicketSource } from './sources/tickets.js';
+import type { PullSource, TicketSource } from './sources/tickets.js';
+
+export type GithubSources = readonly (TicketSource | PullSource)[];
 
 export interface KitchenSocketOptions {
   store: SessionStore;
@@ -21,8 +23,8 @@ export interface KitchenSocketOptions {
   /** The command token, or `null` without `--crew`: crew commands then get `crew_disabled`. */
   crewToken: string | null;
   crewController: CrewController;
-  /** The crew's GitHub issues, or null without `--crew`. Polled while a page is open. */
-  tickets: TicketSource | null;
+  /** The crew's GitHub lists, none without `--crew`. Polled while a page is open. */
+  github: GithubSources;
 }
 
 /**
@@ -32,7 +34,7 @@ export interface KitchenSocketOptions {
  */
 export function attachWebSocket(
   server: Server,
-  { store, guard, serverVersion, crewToken, crewController, tickets }: KitchenSocketOptions,
+  { store, guard, serverVersion, crewToken, crewController, github }: KitchenSocketOptions,
 ): { close(): void } {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
@@ -53,13 +55,13 @@ export function attachWebSocket(
     ws.on('error', () => ws.terminate());
     send(ws, { type: 'hello', protocol: PROTOCOL_VERSION, serverVersion });
     send(ws, { type: 'snapshot', sessions: store.snapshot() });
-    if (tickets) {
-      send(ws, tickets.snapshot());
-      tickets.start();
-      ws.on('close', () => {
-        if (wss.clients.size === 0) tickets.stop();
-      });
+    for (const source of github) {
+      send(ws, source.snapshot());
+      source.start();
     }
+    ws.on('close', () => {
+      if (wss.clients.size === 0) for (const source of github) source.stop();
+    });
     const crew = createCrewChannel({ token: crewToken, controller: crewController });
     ws.on('message', (data) => {
       const message = parseClientMessage(data);
@@ -80,7 +82,7 @@ export function attachWebSocket(
         : { type: 'session.remove', sessionId: change.sessionId };
     broadcast(message);
   });
-  tickets?.onChange(broadcast);
+  for (const source of github) source.onChange(broadcast);
 
   function broadcast(message: ServerMessage | CrewEvent): void {
     const text = JSON.stringify(message);
