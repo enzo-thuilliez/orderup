@@ -92,6 +92,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and fewer frames when nobody moves or the kitchen is empty.
 - Live demo: try the kitchen in the browser at https://enzo-thuilliez.github.io/orderup/
   before installing anything.
+- Tooling: `npm run shot` takes before/after pictures of the kitchen, and `.mcp.json` gives
+  coding agents Chrome DevTools and library docs.
 
 ## [0.1.0] - 2026-09-27
 

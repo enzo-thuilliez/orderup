@@ -23,6 +23,7 @@
     "dev:web": "npm run dev -w orderup-web",
     "cli:sandbox": "node scripts/cli-sandbox.mjs",
     "demo:record": "npm run build && node scripts/record-demo.mjs",
+    "shot": "node scripts/shot.mjs",
     "build": "tsc -b && npm run build -w orderup-web && npm run build -w orderup-cli",
     "build:pages": "npm run build -w orderup-web -- --mode pages",
     "smoke": "node scripts/smoke-pack.mjs",

@@ -28,6 +28,7 @@ npm run dev      # server on http://127.0.0.1:7717, kitchen on http://localhost:
 | `npm run build`        | Compile Node packages, bundle the web app  |
 | `npm run smoke`        | Pack `orderup-cli`, install it, run it     |
 | `npm run demo:record`  | Record `docs/assets/demo.gif` from `?demo` |
+| `npm run shot`         | Screenshots of `?demo`, for before/after   |
 
 CI runs `lint`, `format:check`, `typecheck`, `test`, `build` and `smoke` on Node 22.13 and 24, on every push to `main` and every PR, then smoke-tests the packed CLI on macOS and Windows. The `ci-pass` check is green only if all of it is.
 
@@ -47,6 +48,40 @@ CI runs `lint`, `format:check`, `typecheck`, `test`, `build` and `smoke` on Node
 The repo ships project permissions in `.claude/settings.json`. Claude Code ignores their
 allow rules until you trust the workspace: run `claude` once in the repo and accept the
 trust dialog. Deny rules (no force pushes, no pushes to `main`) apply either way.
+
+### Seeing the kitchen
+
+`npm run shot -- --out <folder>` saves four pictures of the demo (overview, cook panel, phone,
+20 cooks) and prints their draw calls, in under a minute. Time is faked, so the same code gives
+the same pictures: run it before and after a change. It needs Chromium
+(`npx playwright install --only-shell chromium`); Claude Code cloud sessions have one.
+
+`.mcp.json` gives coding agents two MCP servers. Claude Code asks before it starts them:
+
+| Server            | For                                                | Notes                                         |
+| ----------------- | -------------------------------------------------- | --------------------------------------------- |
+| `chrome-devtools` | Open the kitchen, read the console, trace, measure | Headless, usage statistics off. Needs Chrome. |
+| `context7`        | Current docs of three.js and the other libraries   | Sends the question to `context7.com`.         |
+
+To look at the scene, an agent runs `npm run dev:web`, then opens
+`http://localhost:5173/?demo&fps`: the corner shows frame rate and draw calls. On Windows,
+`context7` needs `cmd /c npx …`: override it in your own config.
+
+Versions are pinned by hand, in `.mcp.json` and `scripts/mcp-chrome-devtools.mjs`: Dependabot
+doesn't read either.
+
+### Your own servers for 3D and sound
+
+These need an app, an account or credits, so they are yours to add, never to the repo. Install
+them with `--scope user` or `--scope local`, and keep their keys out of the checkout.
+
+| Server                                                 | For                      | Needs                         |
+| ------------------------------------------------------ | ------------------------ | ----------------------------- |
+| [Blender Lab](https://www.blender.org/lab/mcp-server/) | Model and clean up props | Blender open on your computer |
+| [Meshy](https://docs.meshy.ai/en/api/remote-mcp)       | Generate and rig models  | Meshy account, paid credits   |
+| ElevenLabs (`https://api.elevenlabs.io/v1/mcp`)        | Kitchen sounds           | ElevenLabs account, credits   |
+
+Check the licence of anything generated before it goes in the repo.
 
 ## Docs to keep in sync
 
