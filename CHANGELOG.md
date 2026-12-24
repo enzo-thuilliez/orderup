@@ -70,6 +70,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Stale and throwaway cooks leave the kitchen: an idle cook walks out after 10 minutes,
   sessions already stale when OrderUp starts never appear, and sessions under the temp dir
   are ignored.
+- Kitchen (web): readable in small windows and on phones. The overview starts with every cook
+  in view, labels stay inside the window, the help no longer covers the status, and a tap on a
+  cook opens its panel.
 - Server: the crew runner, finished. The head chef and its stations show up in the kitchen
   as crew cooks. Writing stations can edit and commit without a prompt they cannot answer
   (never push), denied tool calls and station branches are reported, a chef run keeps going
