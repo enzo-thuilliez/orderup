@@ -64,6 +64,12 @@ export async function newDemoPage(browser, { width, height, frameMs, reducedMoti
   return page;
 }
 
+/** Opens the kitchen and waits for its models, which load in real time. */
+export async function openKitchen(page, url) {
+  await page.goto(url);
+  await page.locator('#loading').waitFor({ state: 'detached' });
+}
+
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.jpg': 'image/jpeg' };
 
 /** Serves a built kitchen on 127.0.0.1, without the OrderUp server. */

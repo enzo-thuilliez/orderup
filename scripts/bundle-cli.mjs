@@ -76,6 +76,8 @@ const webPkg = JSON.parse(readFileSync(path.join(root, 'packages', 'web', 'packa
 for (const dep of Object.keys(webPkg.dependencies ?? {})) {
   if (!dep.startsWith('orderup-')) bundled.add(dep);
 }
+// Its decoder reaches the kitchen inside three.js, whose licence file doesn't mention it.
+bundled.add('meshoptimizer');
 const notices = [...bundled].sort().map((name) => {
   const dir = path.join(root, 'node_modules', name);
   const { version, license } = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));

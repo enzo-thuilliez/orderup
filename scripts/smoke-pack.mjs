@@ -70,6 +70,7 @@ function checkContents(pkgDir) {
     'dist/index.js',
     'dist/THIRD-PARTY-NOTICES.txt',
     'dist/web/index.html',
+    'dist/web/assets/stock-pot.glb',
   ]) {
     if (!files.includes(required)) fail(`tarball is missing ${required}`);
   }
@@ -134,6 +135,10 @@ async function startStop(bin, port) {
     const script = await fetch(`${base}${asset}`);
     if (script.status !== 200) fail(`${asset} answered ${script.status}`);
     await script.arrayBuffer();
+    const model = await fetch(`${base}/assets/stock-pot.glb`);
+    const type = model.headers.get('content-type');
+    if (type !== 'model/gltf-binary') fail(`the stock pot answered ${model.status}, ${type}`);
+    await model.arrayBuffer();
   } finally {
     child.kill('SIGTERM');
   }

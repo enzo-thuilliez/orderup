@@ -709,6 +709,11 @@ session's usage across its runs.
   renders the same frame every run. `npm run demo:record` (`scripts/record-demo.mjs`)
   relies on that to record `docs/assets/demo.gif`: headless Chromium on Playwright's paused
   fake clock, one warm-up loop, then one loop captured frame by frame (ADR-014).
+- **Models.** `npm run assets` turns `assets/src/*.glb` into `web/public/assets`: one mesh, one
+  material, compressed with meshopt, and no texture. Each part points at a colour of the palette
+  (`scene/atlas.json`), so `palette.ts` stays the only source of colours. `scene/props.ts` loads
+  them after the first frame; if that fails, the kitchen runs without them. `ASSETS.md` has the
+  licences.
 - **Public demo.** `npm run build:pages` builds the same kitchen with Vite's `pages` mode into
   `dist/pages`: relative asset paths, always the demo, no WebSocket, a card with the `npx` command
   to copy and a link preview (`docs/assets/og.jpg`). `.github/workflows/pages.yml` deploys it to

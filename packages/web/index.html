@@ -407,6 +407,24 @@
         outline-offset: -2px;
       }
 
+      #loading {
+        position: fixed;
+        inset: auto 0 50%;
+        width: fit-content;
+        margin: auto;
+        padding: 10px 16px;
+        border-radius: 10px;
+        background: rgb(43 29 20 / 0.8);
+        color: var(--cream);
+        /* Usually gone before anyone could read it. */
+        animation: loading-in 0.3s 0.4s backwards;
+      }
+      @keyframes loading-in {
+        from {
+          opacity: 0;
+        }
+      }
+
       /* Cook panel */
       .panel {
         position: absolute;
@@ -611,6 +629,7 @@
   <body>
     <div id="app"></div>
     <div id="overlay"></div>
+    <div id="loading" role="status">Warming up the stoves…</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -70,6 +70,12 @@ scene.fog = fog;
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 120);
 const kitchen = buildKitchen();
 scene.add(kitchen.group);
+// Loaded on the side: the kitchen already runs without its models, and keeps running if they fail.
+void import('./scene/props')
+  .then(({ fetchAsset, loadProps }) => loadProps(fetchAsset))
+  .then((props) => kitchen.addProps(props))
+  .catch((err: unknown) => console.warn('The kitchen could not load its models.', err))
+  .finally(() => document.getElementById('loading')?.remove());
 const cooks = new Cooks(scene, kitchen.rail);
 const rig = new CameraRig(camera, renderer.domElement);
 /** The page on GitHub Pages (`npm run build:pages`): always the demo, there is no server to reach. */

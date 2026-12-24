@@ -1,5 +1,5 @@
 // One picture of the ?demo kitchen at a given demo time, with what the page said about it.
-import { newDemoPage } from './demo-page.mjs';
+import { newDemoPage, openKitchen } from './demo-page.mjs';
 
 /** The kitchen moves at most 250 ms per frame (main.ts): longer steps would lose time. */
 const FRAME_MS = 200;
@@ -17,7 +17,7 @@ export async function shoot(browser, url, shot, { prepare, inspect } = {}) {
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await prepare?.(page);
-  await page.goto(`${url}?demo${cooks ? `=${cooks}` : ''}&fps`);
+  await openKitchen(page, `${url}?demo${cooks ? `=${cooks}` : ''}&fps`);
   await page.clock.runFor(at);
   if (key) {
     await page.keyboard.press(key);
