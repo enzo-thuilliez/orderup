@@ -71,6 +71,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stations, a run the CLI stops on its budget counts as reaching the daily cap, a run no
   longer starts with less than $0.10 of the cap left, and `assign` refuses a ticket repo that
   is not `owner/name`.
+- Repo: the PR title check runs again. GitHub now blocks its `pull_request_target` trigger by
+  default, which left every pull request unmergeable; it uses `pull_request` instead.
 
 ### Changed
 
