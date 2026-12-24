@@ -12,6 +12,7 @@ import {
 import { ReportCards } from './crew/cards.js';
 import { CrewCooks } from './crew/cooks.js';
 import { askPlanLimits, PlanLimitsWatch } from './crew/plan-limits.js';
+import { CrewSpend } from './crew/spend.js';
 import { recoverCrew, releaseCrewLock, takeCrewLock, type Recovery } from './crew/recovery.js';
 import { CrewRunner, type RunnerOptions } from './crew/runner.js';
 import { defaultTokenPath, generateToken, removeTokenFile, writeTokenFile } from './crew/token.js';
@@ -243,6 +244,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
   let cooks: CrewCooks | null = null;
   let cards: ReportCards | null = null;
   let limits: PlanLimitsWatch | null = null;
+  let spend: CrewSpend | null = null;
   let crewController: CrewController = new DisabledCrewController();
   if (crewToken !== null) {
     try {
@@ -258,6 +260,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     if (ownsCrew) recovery = await recoverCrew(repository, options.runner?.orderupDir);
     // The chef and its stations appear in the kitchen as crew cooks.
     const watch = (limits = new PlanLimitsWatch(() => askPlanLimits(options.runner)));
+    const crewSpend = (spend = new CrewSpend(repository, options.runner?.now ?? options.now));
     const reportCards = (cards = new ReportCards(repository));
     const crewCooks = (cooks = new CrewCooks(store, options.now, logs));
     const onEvent = options.runner?.onEvent;
@@ -268,6 +271,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
       onEvent: (event) => {
         crewCooks.onRunnerEvent(event);
         reportCards.onRunnerEvent(event);
+        if (event.type === 'run.usage') crewSpend.changed();
         onEvent?.(event);
       },
     });
@@ -299,6 +303,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     logs,
     cards,
     limits,
+    spend,
     crewWorkplace: (sessionId, subagentId) => cooks?.workplace(sessionId, subagentId),
   });
 

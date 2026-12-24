@@ -2,12 +2,13 @@
 import type { CookChangesRequest, CookLogOpen, ReportCard, SessionView } from 'orderup-shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoRecap } from '../src/demo/recap';
-import { demoCards, demoPulls } from '../src/demo/tickets';
+import { demoCards, demoLimits, demoPulls, demoSpend } from '../src/demo/tickets';
 import { issueBoard, pullBoard, reportBoard } from '../src/logic/boards';
 import { kitchenEntries } from '../src/logic/kitchens';
 import { DEFAULT_SETTINGS } from '../src/logic/settings';
 import type { CrewCommandDraft } from '../src/net/connection';
 import { CookDesk, type DeskRequest } from '../src/net/cookDesk';
+import { formatUsd, limitBars, loadSidebarOpen, spentToday } from '../src/logic/sidebar';
 import { cookLine } from '../src/ui/cookList';
 import { Overlay, type OverlayOptions } from '../src/ui/overlay';
 
@@ -425,11 +426,11 @@ describe('alert settings', () => {
 
 describe('list of cooks', () => {
   it('describes each cook in words', () => {
-    expect(cookLine(session())).toBe('app: cooking, Edit src/a.ts');
+    expect(cookLine(session())).toBe('cooking, Edit src/a.ts');
     const helper = { subagentId: 'x', type: null, state: 'working', activity: null };
     const helpers = [helper, helper] as SessionView['subagents'];
     expect(cookLine(session({ state: 'idle', activity: null, subagents: helpers }))).toBe(
-      'app: on a break, 2 helpers',
+      'on a break, 2 helpers',
     );
     expect(cookLine(session({ state: 'waiting', activity: null, failure: 'server' }))).toContain(
       'stopped',
@@ -442,10 +443,66 @@ describe('list of cooks', () => {
     await drawn();
     overlay.focusList();
     await drawn();
-    const button = find<HTMLButtonElement>('.cook-list button');
+    const button = find<HTMLButtonElement>('.cook-list li button');
     expect(document.activeElement).toBe(button);
     button.click();
     expect(onPick).toHaveBeenCalledWith('s1');
+  });
+});
+
+describe('sidebar', () => {
+  const NOW = new Date(2026, 9, 1, 12).getTime();
+
+  it('puts the head chef first, with their cost, and folds on demand', async () => {
+    const overlay = setup();
+    overlay.listOpen.value = true;
+    const chef = session({
+      sessionId: 'chef',
+      kind: 'crew',
+      station: 'head-chef',
+      costUsd: 0.4,
+      tokens: { input: 1500, output: 0, cacheRead: 0, cacheWrite: 0 },
+    });
+    show(overlay, session(), chef);
+    await drawn();
+    const names = [...root.querySelectorAll('.cook-list-name')].map((e) => e.textContent);
+    expect(names).toEqual(['Head chef', 'app']);
+    expect(find('.cook-list-tokens').textContent).toBe('$0.40 · 1.5k');
+    find('.cook-list-toggle').click();
+    await drawn();
+    expect(find('.cook-list-body').dataset.folded).toBeDefined();
+    expect(loadSidebarOpen(2000)).toBe(false);
+    localStorage.clear();
+  });
+
+  it('shows spend and plan limits only when there are some', async () => {
+    const overlay = setup();
+    overlay.now.value = NOW;
+    show(overlay, session());
+    await drawn();
+    expect(root.querySelector('.cook-list dl, .limits')).toBeNull();
+    overlay.spend.value = demoSpend(NOW);
+    overlay.limits.value = demoLimits(NOW).limits;
+    overlay.now.value = NOW;
+    await drawn();
+    expect(find('.cook-list dl').textContent).toContain('$3.42');
+    expect(find('.limits').textContent).toContain('42%resets at 14:00');
+  });
+
+  it('forgets yesterday, and a limit that has reset since', () => {
+    const spend = demoSpend(NOW);
+    expect(spentToday(spend, NOW)).toBe(spend.today);
+    expect(spentToday(spend, NOW + 24 * 3_600_000)).toBeNull();
+    const { limits } = demoLimits(NOW);
+    expect(limitBars(limits, NOW)[1]).toEqual({
+      name: 'Week',
+      usedPct: 63,
+      resets: 'resets Sun at 10:00',
+    });
+    expect(limitBars(limits, NOW + 3 * 3_600_000)[0]).toMatchObject({ usedPct: 0, resets: null });
+    expect(limitBars(null, NOW)).toEqual([]);
+    expect(formatUsd(0.001)).toBe('<$0.01');
+    expect(formatUsd(0)).toBe('$0.00');
   });
 });
 

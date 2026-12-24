@@ -452,6 +452,11 @@ export class Repository {
     return this.usageTotal('day = ?', day);
   }
 
+  /** Everything the crew ever used. */
+  usageTotalEver(): UsageTotal {
+    return this.usageTotal('day >= ?', '');
+  }
+
   private usageTotal(where: string, param: string): UsageTotal {
     const row = this.db
       .prepare(
