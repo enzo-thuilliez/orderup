@@ -617,6 +617,10 @@ session's usage across its runs.
   renders the same frame every run. `npm run demo:record` (`scripts/record-demo.mjs`)
   relies on that to record `docs/assets/demo.gif`: headless Chromium on Playwright's paused
   fake clock, one warm-up loop, then one loop captured frame by frame (ADR-014).
+- **Public demo.** `npm run build:pages` builds the same kitchen with Vite's `pages` mode into
+  `dist/pages`: relative asset paths, always the demo, no WebSocket, a card with the `npx` command
+  to copy and a link preview (`docs/assets/og.jpg`). `.github/workflows/pages.yml` deploys it to
+  GitHub Pages on every push to `main`. None of this is in the kitchen the CLI ships.
 
 ## Web controls
 
