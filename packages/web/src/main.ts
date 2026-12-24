@@ -308,7 +308,7 @@ function refresh(): void {
   cooks.sync(shown);
   updateOverlay();
   const lists = {
-    issues: issueBoard(state.tickets, kitchenId),
+    issues: issueBoard(state.tickets, kitchenId, state.cards),
     pulls: pullBoard(state.pulls, kitchenId),
     reports: reportBoard(state.cards, state.tickets?.repoId ?? undefined, kitchenId),
   };

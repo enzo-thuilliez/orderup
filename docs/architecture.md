@@ -668,8 +668,9 @@ with `--crew`: `startServer` then opens the database and a runner, and `close()`
   write the chef conversation. Active `assign` runs do not block it. Acks `runId`. The page never
   repeats one after a lost connection: it may have arrived, and a run costs tokens.
 - **`assign`.** A new task id and a new session. The stdin prompt names the ticket
-  (`owner/name#number`) and tells the chef to read it with `gh issue view`; the server does not
-  fetch the issue. Acks `runId` and `cardId` = the task id (one card per task, #31).
+  (`owner/name#number`) and tells the chef to read it with `gh issue view`, then to open a pull
+  request with `Closes #N`; the server does not fetch the issue. The Issues board sends it, after a
+  confirmation, and shows the state of the latest card next to the issue. Acks `runId` and `cardId` = the task id (one card per task, #31).
 - **`stop`.** Stops the most recently started active run (including one still setting up its
   worktree) and acks once its process is gone, with its `runId`, or `null` when nothing runs.
 - **`read-card`.** The user opened a card: `ready` becomes `read`, any other status stays.

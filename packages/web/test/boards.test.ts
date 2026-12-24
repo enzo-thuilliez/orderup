@@ -82,6 +82,22 @@ describe('reportBoard', () => {
   });
 });
 
+describe('issues in the hands of the chef', () => {
+  it('says so, until the work is approved', () => {
+    const tickets = demoTickets();
+    const { repo, number } = tickets.tickets[0]!;
+    const card = { ...demoCards().cards[0]!, ticket: { repo: repo.toUpperCase(), number } };
+    const first = (...cards: ReportCard[]) =>
+      issueBoard(tickets, undefined, new Map(cards.map((c) => [c.id, c]))).items[0]!;
+    expect(first()).toMatchObject({ ticket: { repo, number }, cardId: undefined, tone: null });
+    expect(first(card)).toMatchObject({ cardId: card.id, tone: 'busy' });
+    expect(first(card).tags[0]).toBe('chef: order up!');
+    const again: ReportCard = { ...card, id: 'again', createdAt: 9, status: 'cooking' };
+    expect(first(again, card).cardId).toBe('again');
+    expect(first({ ...card, status: 'approved' }).cardId).toBeUndefined();
+  });
+});
+
 describe('wrap', () => {
   const fits = (line: string) => line.length <= 10;
   it.each([

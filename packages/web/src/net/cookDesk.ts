@@ -13,6 +13,7 @@ import {
   type CookLogOpen,
   type CrewCommandReply,
   type ReportCard,
+  type TicketRef,
   type SessionView,
 } from 'orderup-shared';
 import type { CrewCommandDraft } from './connection';
@@ -85,6 +86,15 @@ export class CookDesk {
 
   talk(text: string): void {
     this.command({ type: 'talk', to: HEAD_CHEF, requestId: this.id(), text });
+  }
+
+  assign({ repo, number }: TicketRef): void {
+    this.command({
+      type: 'assign',
+      to: HEAD_CHEF,
+      requestId: this.id(),
+      ticket: { repo, number },
+    });
   }
 
   /** The user looks at a report: a new one becomes read. */

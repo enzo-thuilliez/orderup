@@ -155,7 +155,11 @@ export class Overlay {
         {board && !card && (
           <BoardPanel
             board={board}
-            onPick={(id) => (this.cardOpen.value = id)}
+            desk={this.options.desk}
+            onPick={(id) => {
+              this.boardOpen.value = 'reports';
+              this.cardOpen.value = id;
+            }}
             onClose={() => (this.boardOpen.value = null)}
           />
         )}

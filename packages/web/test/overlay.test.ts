@@ -2,7 +2,7 @@
 import type { CookChangesRequest, CookLogOpen, ReportCard, SessionView } from 'orderup-shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoRecap } from '../src/demo/recap';
-import { demoCards, demoLimits, demoPulls, demoSpend } from '../src/demo/tickets';
+import { demoCards, demoLimits, demoPulls, demoSpend, demoTickets } from '../src/demo/tickets';
 import { issueBoard, pullBoard, reportBoard } from '../src/logic/boards';
 import { kitchenEntries } from '../src/logic/kitchens';
 import { DEFAULT_SETTINGS } from '../src/logic/settings';
@@ -195,6 +195,60 @@ describe('report board', () => {
     overlay.cardOpen.value = 'demo-42';
     await drawn();
     expect(find('.report-card .talk')).toBeNull();
+  });
+
+  it('hands an issue to the chef after a second click', async () => {
+    const overlay = setup();
+    const tickets = demoTickets();
+    const show = (cards: ReadonlyMap<string, ReportCard> | null) => {
+      overlay.cards.value = cards;
+      overlay.boards.value = {
+        issues: issueBoard(tickets, undefined, cards),
+        pulls: pullBoard(null, undefined),
+        reports: reportBoard(cards, undefined, undefined),
+      };
+    };
+    show(null);
+    overlay.boardOpen.value = 'issues';
+    await drawn();
+    const { repo, number } = tickets.tickets[0]!;
+    find('.board-ticket button').click();
+    await drawn();
+    expect(ordered).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(find('.hand-go'));
+    find('.hand-go').click();
+    const order = ordered.mock.lastCall![0];
+    expect(order).toMatchObject({ type: 'assign', to: 'head-chef', ticket: { repo, number } });
+    desk.receive({
+      type: 'error',
+      requestId: order.requestId,
+      command: 'assign',
+      code: 'busy',
+      message: 'The kitchen is full.',
+    });
+    await drawn();
+    expect(find('.board-alert').textContent).toBe('The kitchen is full.');
+
+    const card = { ...cards.get('demo-47')!, ticket: { repo, number } };
+    show(new Map([[card.id, card]]));
+    await drawn();
+    expect(find('.board-ticket').textContent).toContain('chef: cooking');
+    find('.board-ticket button').click();
+    await drawn();
+    expect(find('.report-card h2').textContent).toBe(`Issue #${number}`);
+  });
+
+  it('offers nothing to hand over without a crew', async () => {
+    const watching = new CookDesk({ send: asked, sendCrew: ordered, crew: false });
+    const overlay = setup({ desk: watching });
+    overlay.boards.value = {
+      issues: issueBoard(demoTickets(), undefined),
+      pulls: pullBoard(null, undefined),
+      reports: reportBoard(null, undefined, undefined),
+    };
+    overlay.boardOpen.value = 'issues';
+    await drawn();
+    expect(find('.board-ticket button')).toBeNull();
   });
 
   it('links to the pull request only when it is a web page', async () => {
