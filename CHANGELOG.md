@@ -94,6 +94,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   before installing anything.
 - Tooling: `npm run shot` takes before/after pictures of the kitchen, and `.mcp.json` gives
   coding agents Chrome DevTools and library docs.
+- CI: `npm run test:visual` fails when the 3D scene changes without its reference pictures, or
+  when draw calls climb.
 
 ## [0.1.0] - 2026-09-27
 
