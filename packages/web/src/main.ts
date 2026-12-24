@@ -14,6 +14,7 @@ import {
 } from './logic/alerts';
 import { displayName, nearest } from './logic/cook';
 import { needsYou, nextWaiting, trackWaiting } from './logic/needsYou';
+import { frameDue, frameInterval } from './logic/pace';
 import { loadSettings, saveSettings } from './logic/settings';
 import { Connection, readCommandToken, socketUrl } from './net/connection';
 import { applyMessage, initialState, withStatus, type ConnectionStatus } from './net/store';
@@ -161,8 +162,17 @@ if (demo) {
   conn.start();
 }
 
+/** Draw at full rate for a moment: poses blend, labels pop, the camera eases out. */
+const AWAKE_MS = 400;
+let awakeUntil = 0;
+function wake(): void {
+  awakeUntil = performance.now() + AWAKE_MS;
+}
+rig.onMove(wake);
+
 function refresh(): void {
   dirty = false;
+  wake();
   cooks.sync(state.sessions);
   panel.update(state.sessions, Date.now());
   waitingList.update(needsYou(state.sessions, waitingSince), Date.now());
@@ -320,6 +330,7 @@ function resize(): void {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   rig.frame();
+  wake();
 }
 window.addEventListener('resize', resize);
 resize();
@@ -342,8 +353,17 @@ let perfCpu = 0;
 let perfAnim = 0;
 let perfSince = performance.now();
 
+let lastDrawn = -Infinity;
+
 renderer.setAnimationLoop((now) => {
   const frameStart = performance.now();
+  const interval = frameInterval({
+    moving: dirty || frameStart < awakeUntil || cooks.moving,
+    cooks: cooks.count,
+    reducedMotion,
+  });
+  if (!frameDue(frameStart, lastDrawn, interval)) return;
+  lastDrawn = frameStart;
   timer.update(now);
   const dt = Math.min(timer.getDelta(), 0.25);
   elapsed += dt;

@@ -32,6 +32,7 @@ export class CameraRig {
   mode: CameraMode = 'orbit';
   readonly orbit: OrbitControls;
   readonly look: PointerLockControls;
+  private moved: () => void = () => {};
   private readonly keys = new Set<string>();
   private readonly orbitPose = { position: new THREE.Vector3(), target: new THREE.Vector3() };
   /** Nobody has moved the camera yet: it follows the window's shape. */
@@ -87,6 +88,13 @@ export class CameraRig {
     this.camera.position.copy(position);
     this.orbit.target.copy(target);
     this.orbit.update();
+  }
+
+  /** Called whenever the camera moves or is about to. */
+  onMove(fn: () => void): void {
+    this.orbit.addEventListener('change', fn);
+    this.look.addEventListener('change', fn);
+    this.moved = fn;
   }
 
   onChange(fn: (mode: CameraMode) => void): void {
@@ -165,6 +173,7 @@ export class CameraRig {
 
   keyDown(code: string): void {
     this.keys.add(code);
+    this.moved();
   }
 
   keyUp(code: string): void {
@@ -217,6 +226,7 @@ export class CameraRig {
     const fwd =
       (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
     const side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+    if (turn || fwd || side) this.moved();
     if (!fwd && !side) return;
     const speed = WALK_SPEED * (k.has('ShiftLeft') || k.has('ShiftRight') ? RUN_FACTOR : 1) * dt;
     const len = Math.hypot(fwd, side);
@@ -235,6 +245,7 @@ export class CameraRig {
   }
 
   private emit(): void {
+    this.moved();
     for (const fn of this.listeners) fn(this.mode);
   }
 }
