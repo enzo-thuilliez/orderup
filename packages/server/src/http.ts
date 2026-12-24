@@ -7,6 +7,7 @@ import {
   PROTOCOL_VERSION,
   type HealthResponse,
   type RecapResponse,
+  type RepoSummary,
 } from 'orderup-shared';
 
 /** Hook payloads include tool inputs, which can hold whole files (Write). */
@@ -48,12 +49,15 @@ export interface HttpOptions {
   commandToken?: string | null;
   /** Today's figures, for `GET /recap`. Without it the route doesn't exist. */
   recap?: () => Promise<RecapResponse>;
+  /** The kitchens to pick from, for `GET /repos`. */
+  repos?: () => Promise<RepoSummary[]>;
 }
 
 export function createRequestHandler({
   guard,
   onHook,
   recap,
+  repos,
   webRoot,
   commandToken = null,
 }: HttpOptions): RequestListener {
@@ -72,11 +76,12 @@ export function createRequestHandler({
       const health: HealthResponse = { ok: true, protocol: PROTOCOL_VERSION, lastHookAt };
       return send(res, 200, JSON.stringify(health), 'application/json');
     }
-    if (pathname === '/recap' && recap && req.method === 'GET') {
+    const onDemand = pathname === '/recap' ? recap : pathname === '/repos' ? repos : undefined;
+    if (onDemand && req.method === 'GET') {
       res.setHeader('cache-control', 'no-store');
-      return void recap().then(
+      return void onDemand().then(
         (body) => send(res, 200, JSON.stringify(body), 'application/json'),
-        () => send(res, 500, 'recap failed'),
+        () => send(res, 500, `${pathname.slice(1)} failed`),
       );
     }
     if (pathname === '/hook') {

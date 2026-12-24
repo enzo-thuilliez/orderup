@@ -77,6 +77,7 @@ export default defineConfig(({ mode }) => ({
       // changeOrigin: the server only accepts its own Host (ADR-003).
       '/health': { target: api, changeOrigin: true },
       '/recap': { target: api, changeOrigin: true },
+      '/repos': { target: api, changeOrigin: true },
       '/ws': { target: api, ws: true, changeOrigin: true },
     },
   },

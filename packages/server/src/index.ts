@@ -15,9 +15,15 @@ import { defaultTokenPath, generateToken, removeTokenFile, writeTokenFile } from
 import { createGuard, createRequestHandler } from './http.js';
 import { openDatabase, Repository } from './persistence/index.js';
 import { recapOnDemand } from './recap.js';
-import { SessionStore, type StoreOptions, LEAVE_AFTER_MS } from './sessions/store.js';
+import {
+  isUnderTmpdir,
+  SessionStore,
+  type StoreOptions,
+  LEAVE_AFTER_MS,
+} from './sessions/store.js';
 import { RecentPayloads } from './sources/duplicates.js';
 import { normalizeHook } from './sources/hooks.js';
+import { listRepos } from './sources/repos.js';
 import { TranscriptTail } from './sources/transcripts.js';
 import { attachWebSocket } from './ws.js';
 
@@ -32,6 +38,7 @@ export {
   type TicketSourceOptions,
   type TicketsMessage,
 } from './sources/tickets.js';
+export { gitRepoRoot, listRepos } from './sources/repos.js';
 export { TranscriptParser, TranscriptTail } from './sources/transcripts.js';
 export * from './persistence/index.js';
 export { computeRecap, type RecapOptions } from './recap.js';
@@ -152,6 +159,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
   const tokenFile = options.commandTokenFile ?? defaultTokenPath();
 
   const projectsDir = options.projectsDir ?? defaultProjectsDir();
+  let crewRepo = (): string | null => null;
   const seen = new RecentPayloads();
   const server = createServer(
     createRequestHandler({
@@ -163,6 +171,13 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
               ignoreCwd: options.ignoreCwd,
               repoOf: options.repoOf,
             }),
+            repos: () =>
+              listRepos({
+                projectsDir,
+                ignoreCwd: options.ignoreCwd ?? isUnderTmpdir,
+                repoRootOf: options.repoRootOf,
+                extra: crewRepo(),
+              }),
           }
         : {}),
       webRoot: options.webRoot,
@@ -207,6 +222,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
       throw err;
     }
     const repository = new Repository(crewDb);
+    crewRepo = () => repository.getBrigadeConfig().repoPath;
     // The chef and its stations appear in the kitchen as crew cooks.
     const cooks = new CrewCooks(store);
     const onEvent = options.runner?.onEvent;

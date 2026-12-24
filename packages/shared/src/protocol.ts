@@ -40,6 +40,14 @@ export interface RecapResponse {
   longestTurn: { repo: string; ms: number } | null;
 }
 
+/** `GET /repos`: a kitchen to pick on arrival (ADR-017 point 1). */
+export interface RepoSummary {
+  /** `SessionView.repoId`, or null for the sessions outside any repo. */
+  id: string | null;
+  /** Epoch ms of its latest transcript, or null without one. */
+  lastUsedAt: number | null;
+}
+
 /**
  * - `observed`: any Claude Code session on this machine. Read-only, zero tokens.
  * - `crew`: the head chef run by the server as the user's headless `claude` CLI, or one of its
@@ -132,6 +140,11 @@ export interface SessionView {
   cwd: string;
   /** Git repository name for `cwd`, or null outside a repo. */
   repo: string | null;
+  /**
+   * Main checkout of the repo: the same for all its worktrees (ADR-017). Tells which kitchen the
+   * cook is in. Absent outside a repo.
+   */
+  repoId?: string;
   state: CookState;
   /** The last turn ended on an error (`state` is then `waiting`). Absent otherwise. */
   failure?: FailureReason;

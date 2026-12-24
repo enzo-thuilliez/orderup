@@ -12,7 +12,7 @@ export interface HudText {
 export function hudText(
   status: ConnectionStatus,
   cooks: number,
-  extra: { serverProtocol?: number | null } = {},
+  extra: { serverProtocol?: number | null; kitchen?: string; picking?: boolean } = {},
 ): HudText {
   const count = `${cooks} cook${cooks === 1 ? '' : 's'}`;
   switch (status) {
@@ -32,11 +32,12 @@ export function hudText(
           : 'Waiting for the OrderUp server on this machine.\nStart it with `npx orderup-cli`, or add ?demo to the URL.',
       };
     case 'open':
+      if (extra.picking) return { status: `Live · ${count}`, notice: null };
       return {
         status: `Live · ${count}`,
         notice: cooks
           ? null
-          : 'The kitchen is quiet.\nStart a Claude Code session and a cook will walk in.',
+          : `The kitchen is quiet.\nStart a Claude Code session${extra.kitchen ? ` in ${extra.kitchen}` : ''} and a cook will walk in.`,
       };
   }
 }

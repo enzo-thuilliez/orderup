@@ -2,6 +2,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { SessionView } from 'orderup-shared';
+import { gitRepoRoot } from '../sources/repos.js';
 import { reduce, type SessionEvent } from './machine.js';
 
 export type EventSource = 'hook' | 'transcript' | 'crew';
@@ -30,6 +31,8 @@ export interface StoreOptions {
    */
   ignoreCwd?: (cwd: string) => boolean;
   repoOf?: (cwd: string) => string | null;
+  /** Main checkout of the repo containing a cwd. */
+  repoRootOf?: (cwd: string) => string | null;
   now?: () => number;
 }
 
@@ -73,13 +76,14 @@ export class SessionStore {
   readonly #listeners = new Set<(change: StoreChange) => void>();
   /** During `applyAll`: each touched session as it was before the batch. */
   #batch: Map<string, SessionView | undefined> | null = null;
-  readonly #repoCache = new Map<string, string | null>();
+  readonly #repoCache = new Map<string, { repo: string | null; repoId: string | null }>();
   readonly #idleAfterMs: number;
   readonly #staleAfterMs: number;
   readonly #abandonedAfterMs: number;
   readonly #leaveAfterMs: number;
   readonly #ignoreCwd: (cwd: string) => boolean;
   readonly #repoOf: (cwd: string) => string | null;
+  readonly #repoRootOf: (cwd: string) => string | null;
   readonly #now: () => number;
 
   constructor(options: StoreOptions = {}) {
@@ -89,6 +93,7 @@ export class SessionStore {
     this.#leaveAfterMs = options.leaveAfterMs ?? LEAVE_AFTER_MS;
     this.#ignoreCwd = options.ignoreCwd ?? isUnderTmpdir;
     this.#repoOf = options.repoOf ?? gitRepoName;
+    this.#repoRootOf = options.repoRootOf ?? gitRepoRoot;
     this.#now = options.now ?? Date.now;
   }
 
@@ -160,10 +165,11 @@ export class SessionStore {
       this.#store(event.sessionId, prev, null);
       return;
     }
-    const withRepo =
-      event.cwd !== undefined && event.repo === undefined && !prev?.repo
-        ? { ...event, repo: this.#cachedRepo(event.cwd) }
-        : event;
+    let withRepo = event;
+    if (event.cwd && !(prev?.repo && prev.repoId)) {
+      const { repo, repoId } = this.#cachedRepo(event.cwd);
+      withRepo = { ...event, repo: event.repo === undefined ? repo : event.repo, repoId };
+    }
     const next = reduce(prev, withRepo);
     // Timers already due (a transcript replayed at startup) run before anyone sees the session,
     // so a long-gone cook is never broadcast.
@@ -222,14 +228,13 @@ export class SessionStore {
     }
   }
 
-  #cachedRepo(cwd: string): string | null {
-    if (!cwd) return null;
-    let repo = this.#repoCache.get(cwd);
-    if (repo === undefined) {
-      repo = this.#repoOf(cwd);
-      this.#repoCache.set(cwd, repo);
+  #cachedRepo(cwd: string): { repo: string | null; repoId: string | null } {
+    let found = this.#repoCache.get(cwd);
+    if (!found) {
+      found = { repo: this.#repoOf(cwd), repoId: this.#repoRootOf(cwd) };
+      this.#repoCache.set(cwd, found);
     }
-    return repo;
+    return found;
   }
 
   #emit(change: StoreChange): void {
