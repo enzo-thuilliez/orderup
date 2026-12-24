@@ -22,11 +22,13 @@ import {
   commisOffset,
   displayName,
   hashString,
+  nearest,
   stepToward,
   subagentBubble,
   targetSpot,
   turnToward,
 } from '../logic/cook';
+import { keepInside } from '../logic/framing';
 import { OFFSTAGE, headingTo, passSpot, route, type Point, type Spot } from '../logic/layout';
 import { palette } from '../palette';
 import { CookFigure, type Motion } from './figure';
@@ -45,6 +47,8 @@ interface Label {
   bubble: HTMLDivElement;
   tag: HTMLDivElement | null;
   key: string;
+  /** Size in pixels, measured once per text. */
+  size: { width: number; height: number } | null;
 }
 
 interface Commis {
@@ -218,6 +222,26 @@ export class Cooks {
     let o: THREE.Object3D | null = hit?.object ?? null;
     while (o && !o.userData.cookId) o = o.parent;
     return (o?.userData.cookId as string | undefined) ?? null;
+  }
+
+  /** Cook closest to a point of the window, for fingers: the figures are small on a phone. */
+  pickNear(at: { x: number; y: number }, view: View, maxPixels: number): string | null {
+    const spots = [...this.cooks.values()]
+      .filter((c) => !c.leaving)
+      .map((c) => {
+        const p = project(c.figure.root, 0.9, view);
+        return { id: c.id, x: p.x, z: p.visible ? p.y : Infinity };
+      });
+    return nearest({ x: at.x, z: at.y }, spots, maxPixels);
+  }
+
+  /** Slide the labels of cooks near an edge back into the window. Call after they are drawn. */
+  keepLabelsInside(view: View): void {
+    for (const cook of this.cooks.values()) {
+      if (cook.leaving) continue;
+      slideInside(cook.label, cook.figure.root, view);
+      for (const c of cook.commis.values()) slideInside(c.label, c.figure.root, view);
+    }
   }
 
   /** Highlight the cook the walker is facing. */
@@ -417,6 +441,44 @@ function apronColor(session: SessionView): THREE.Color {
   return new THREE.Color(aprons[hashString(session.sessionId) % aprons.length]!);
 }
 
+export interface View {
+  camera: THREE.Camera;
+  width: number;
+  height: number;
+}
+
+const projected = new THREE.Vector3();
+
+/** Where a point `height` metres above an object's origin lands in the window. */
+function project(o: THREE.Object3D, height: number, view: View) {
+  const p = projected.set(0, height, 0).applyMatrix4(o.matrixWorld).project(view.camera);
+  return {
+    x: ((p.x + 1) / 2) * view.width,
+    y: ((1 - p.y) / 2) * view.height,
+    visible: Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && p.z < 1,
+  };
+}
+
+function slideInside(label: Label, figure: THREE.Object3D, view: View): void {
+  const el = label.object.element;
+  const at = project(figure, label.object.position.y, view);
+  // A cook outside the view keeps its label outside too.
+  if (!at.visible) {
+    el.style.translate = '';
+    return;
+  }
+  if (!label.size) {
+    const size = { width: el.offsetWidth, height: el.offsetHeight };
+    if (!size.width) return; // Not laid out yet.
+    label.size = size;
+  }
+  const { width, height } = label.size;
+  const dx = keepInside(at.x, width, view.width);
+  const dy = Math.max(0, keepInside(at.y - height / 2, height, view.height));
+  // `translate` adds to the `transform` that CSS2DRenderer sets.
+  el.style.translate = dx || dy ? `${dx}px ${dy}px` : '';
+}
+
 function makeLabel(commis: boolean): Label {
   const el = document.createElement('div');
   el.className = commis ? 'cook-label commis' : 'cook-label';
@@ -440,7 +502,7 @@ function makeLabel(commis: boolean): Label {
   const object = new CSS2DObject(el);
   object.position.set(0, commis ? 2.3 : 2.15, 0);
   object.center.set(0.5, 1);
-  return { object, alert, bubble, tag, key: '' };
+  return { object, alert, bubble, tag, key: '', size: null };
 }
 
 function updateLabel(
@@ -454,6 +516,7 @@ function updateLabel(
   const key = `${text}|${state}|${name}|${kind}|${alert}`;
   if (label.key === key) return;
   label.key = key;
+  label.size = null;
   if (label.alert) label.alert.hidden = !alert;
   label.bubble.textContent = text ?? '';
   label.bubble.style.display = text ? '' : 'none';

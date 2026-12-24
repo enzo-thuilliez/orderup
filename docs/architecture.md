@@ -595,6 +595,11 @@ session's usage across its runs.
   only start after a click or a key press, as browsers require. Browser notifications are
   opt-in, show when the page is not focused, and carry the cook's name and tool only. Settings
   live in `localStorage`.
+- **Window size.** The overview starts where every spot a cook can stop at is visible, whatever
+  the window's shape (`logic/framing.ts`), and follows it until someone moves the camera. Tall
+  windows look along the room. Labels of cooks near an edge slide back into the window. Under
+  760 px the help stacks above the status, and in portrait the cook panel is a bottom sheet. On
+  touch screens a tap near a cook opens its panel, and the keyboard help is hidden.
 - **Needs you.** Waiting cooks are listed top left, longest wait first (`logic/needsYou.ts`). A
   wait starts at the `updatedAt` first seen for it. Going to a cook flies the overview camera
   there (it jumps with `prefers-reduced-motion`) and opens its panel. The panel copies the

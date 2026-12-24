@@ -61,7 +61,9 @@ container.appendChild(labels.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(palette.night);
-scene.fog = new THREE.Fog(palette.night, 28, 60);
+/** Hides the edge of the ground. Starts past the kitchen, however far the camera stands. */
+const fog = new THREE.Fog(palette.night, 28, 60);
+scene.fog = fog;
 
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 120);
 const kitchen = buildKitchen();
@@ -218,8 +220,11 @@ overlay.addEventListener('click', (e) => {
   if (inOverlay()) (focused as HTMLElement).blur();
 });
 
-rig.onChange((mode) => hud.setMode(mode, rig.locked));
-hud.setMode(rig.mode, false);
+const touchQuery = window.matchMedia('(hover: none) and (pointer: coarse)');
+const updateHelp = () => hud.setMode(rig.mode, rig.locked, touchQuery.matches);
+rig.onChange(updateHelp);
+touchQuery.addEventListener('change', updateHelp);
+updateHelp();
 
 window.addEventListener('keydown', (e) => {
   const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
@@ -283,7 +288,12 @@ window.addEventListener('blur', () => rig.releaseKeys());
 const down = new THREE.Vector2();
 renderer.domElement.addEventListener('pointerdown', (e) => down.set(e.clientX, e.clientY));
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (rig.mode !== 'orbit' || down.distanceTo(new THREE.Vector2(e.clientX, e.clientY)) > 5) return;
+  const touch = e.pointerType === 'touch';
+  // A finger is less steady than a mouse.
+  const slack = touch ? 12 : 5;
+  if (rig.mode !== 'orbit' || down.distanceTo(new THREE.Vector2(e.clientX, e.clientY)) > slack) {
+    return;
+  }
   const rect = renderer.domElement.getBoundingClientRect();
   const ndc = new THREE.Vector2(
     ((e.clientX - rect.left) / rect.width) * 2 - 1,
@@ -291,12 +301,17 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   );
   const ray = new THREE.Raycaster();
   ray.setFromCamera(ndc, camera);
-  const id = cooks.pick(ray);
+  const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  const id = cooks.pick(ray) ?? (touch ? cooks.pickNear(at, view(), 28) : null);
   if (id) openPanel(id);
   else panel.close();
 });
 
 // --- Loop --------------------------------------------------------------------------------------
+
+function view() {
+  return { camera, width: container.clientWidth, height: container.clientHeight };
+}
 
 function resize(): void {
   const { clientWidth: w, clientHeight: h } = container;
@@ -304,6 +319,7 @@ function resize(): void {
   labels.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  rig.frame();
 }
 window.addEventListener('resize', resize);
 resize();
@@ -341,6 +357,8 @@ renderer.setAnimationLoop((now) => {
   }
 
   rig.update(dt);
+  fog.near = Math.max(28, rig.distance + 10);
+  fog.far = fog.near + 32;
   const animStart = performance.now();
   cooks.update(dt);
   perfAnim += performance.now() - animStart;
@@ -360,6 +378,7 @@ renderer.setAnimationLoop((now) => {
 
   renderer.render(scene, camera);
   labels.render(scene, camera);
+  cooks.keepLabelsInside(view());
 
   if (perf) {
     perfFrames++;
