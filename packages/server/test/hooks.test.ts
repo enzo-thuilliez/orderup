@@ -18,6 +18,39 @@ describe('normalizeHook', () => {
     expect(hook('SessionEnd', { reason: 'exit' })?.type).toBe('end');
   });
 
+  it('keeps the category of a failed turn, never its message', () => {
+    // Recorded on Claude Code 2.1.358, with an API that answers 429.
+    const event = hook('StopFailure', {
+      prompt_id: '40233e5a-88da-43e9-9b73-422fa66d9210',
+      error: 'rate_limit',
+      last_assistant_message: 'API Error: Request rejected (429) · secret',
+    });
+    expect(event).toEqual({
+      sessionId: 's1',
+      at: 1000,
+      cwd: '/code/app',
+      type: 'failure',
+      reason: 'rate_limit',
+    });
+    const reason = (error?: unknown) => {
+      const e = hook('StopFailure', { error });
+      return e?.type === 'failure' ? e.reason : null;
+    };
+    expect(reason('authentication_failed')).toBe('auth');
+    expect(reason('billing_error')).toBe('billing');
+    expect(reason('server_error')).toBe('server');
+    for (const other of ['unknown', 'toString', 42, undefined]) expect(reason(other)).toBe('other');
+    // A subagent's failure is not the chef's.
+    expect(hook('StopFailure', { error: 'server_error', agent_id: 'a1' })).toBeNull();
+  });
+
+  it('tells a failed tool call from one the user stopped', () => {
+    const end = (extra: object) => hook('PostToolUseFailure', { tool_name: 'Bash', ...extra });
+    expect(end({ error: 'Exit code 1', is_interrupt: false })).toMatchObject({ failed: true });
+    expect(end({ is_interrupt: true })).not.toHaveProperty('failed');
+    expect(hook('PostToolUse', { tool_name: 'Bash' })).not.toHaveProperty('failed');
+  });
+
   it('never carries prompt text', () => {
     const event = hook('UserPromptSubmit', { prompt: 'my secret plan' });
     expect(event).toEqual({ sessionId: 's1', at: 1000, cwd: '/code/app', type: 'prompt' });

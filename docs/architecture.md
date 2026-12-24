@@ -46,22 +46,24 @@ idle for 10 min ──▶ walks out (removed)
 
 ### Hook → state
 
-| Hook event                           | State / effect                                                                 | In the kitchen                        |
-| ------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------- |
-| `SessionStart`                       | create session, `idle`                                                         | A cook arrives                        |
-| `UserPromptSubmit`                   | `working`                                                                      | New ticket, cook heads to the station |
-| `PreToolUse`                         | `working`, activity = tool + target                                            | Cooking; bubble shows file or command |
-| `PostToolUse`, `PostToolUseFailure`  | `working`, activity kept until the next                                        | Keeps cooking                         |
-| `PreToolUse` for `Task`/`Agent`      | add subagent, keyed by `tool_use_id`                                           | A commis appears next to the chef     |
-| `PostToolUse` for `Task`/`Agent`     | remove that subagent, unless it was only launched in the background            | The commis leaves, or keeps working   |
-| `SubagentStart`                      | link the subagent to its `agent_id`, or add it                                 | The commis is there                   |
-| Tool hooks with a linked `agent_id`  | activity of that subagent, not the chef's                                      | The commis cooks                      |
-| `SubagentStop`                       | remove that subagent; unknown ids ignored                                      | The commis leaves                     |
-| `PermissionRequest`, `Notification`  | `waiting`                                                                      | The bell rings at the pass            |
-| `Notification` of type `idle_prompt` | ignored (the turn is already `done`)                                           |                                       |
-| `Stop`                               | `done`, subagents cleared except linked ones still running                     | Plate at the pass, "Order up!"        |
-| `Interrupt`                          | `idle`: the user pressed Esc or denied a permission; linked subagents carry on | Back from the pass, coffee break      |
-| `SessionEnd`                         | remove session                                                                 | Cook leaves by the back door          |
+| Hook event                           | State / effect                                                                 | In the kitchen                                |
+| ------------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------- |
+| `SessionStart`                       | create session, `idle`                                                         | A cook arrives                                |
+| `UserPromptSubmit`                   | `working`                                                                      | New ticket, cook heads to the station         |
+| `PreToolUse`                         | `working`, activity = tool + target                                            | Cooking; bubble shows file or command         |
+| `PostToolUse`                        | `working`, activity kept until the next                                        | Keeps cooking                                 |
+| `PostToolUseFailure`                 | same, activity marked `failed` unless the user stopped it                      | A short stumble                               |
+| `PreToolUse` for `Task`/`Agent`      | add subagent, keyed by `tool_use_id`                                           | A commis appears next to the chef             |
+| `PostToolUse` for `Task`/`Agent`     | remove that subagent, unless it was only launched in the background            | The commis leaves, or keeps working           |
+| `SubagentStart`                      | link the subagent to its `agent_id`, or add it                                 | The commis is there                           |
+| Tool hooks with a linked `agent_id`  | activity of that subagent, not the chef's                                      | The commis cooks                              |
+| `SubagentStop`                       | remove that subagent; unknown ids ignored                                      | The commis leaves                             |
+| `PermissionRequest`, `Notification`  | `waiting`                                                                      | The bell rings at the pass                    |
+| `Notification` of type `idle_prompt` | ignored (the turn is already `done`)                                           |                                               |
+| `Stop`                               | `done`, subagents cleared except linked ones still running                     | Plate at the pass, "Order up!"                |
+| `Interrupt`                          | `idle`: the user pressed Esc or denied a permission; linked subagents carry on | Back from the pass, coffee break              |
+| `StopFailure`                        | `waiting` with `failure` = the category of the error                           | Smoke at the station, on the "Needs you" list |
+| `SessionEnd`                         | remove session                                                                 | Cook leaves by the back door                  |
 
 #### Subagents
 
@@ -123,13 +125,14 @@ transcript never flashes its intermediate states.
   count towards their session's ticket.
 - **State**, only for sessions that never sent a hook (ADR-001):
 
-| Transcript line                                   | Event                                              |
-| ------------------------------------------------- | -------------------------------------------------- |
-| User message (not meta, not a slash-command echo) | `prompt` → `working`                               |
-| Assistant `tool_use`                              | `tool.start` → `working`                           |
-| User `tool_result`                                | `tool.end`                                         |
-| Assistant with `stop_reason: end_turn`, no tool   | `stop` → `done`                                    |
-| User text `[Request interrupted by user…`         | `interrupt` → `idle`, also for sessions with hooks |
+| Transcript line                                   | Event                                               |
+| ------------------------------------------------- | --------------------------------------------------- |
+| User message (not meta, not a slash-command echo) | `prompt` → `working`                                |
+| Assistant `tool_use`                              | `tool.start` → `working`                            |
+| User `tool_result`                                | `tool.end`                                          |
+| Assistant with `stop_reason: end_turn`, no tool   | `stop` → `done`                                     |
+| User text `[Request interrupted by user…`         | `interrupt` → `idle`, also for sessions with hooks  |
+| Assistant with `isApiErrorMessage`                | `failure` → `waiting`, also for sessions with hooks |
 
 `waiting` is not detectable from transcripts (permission prompts aren't written there).
 
@@ -152,23 +155,42 @@ Claude Code ignore the whole file, so OrderUp only installs it when the version 
 it. Older versions, and hooks installed earlier, rely on the transcript line; it is ignored when
 older than the session's last hook.
 
+### Turns that fail
+
+`StopFailure` fires instead of `Stop` when a turn ends on an API error (since 2.1.78, installed only
+from there on). Checked on Claude Code 2.1.358 against a local server that answers with errors:
+
+| The API answers             | `error`                 | `failure`    |
+| --------------------------- | ----------------------- | ------------ |
+| 429                         | `rate_limit`            | `rate_limit` |
+| 401                         | `authentication_failed` | `auth`       |
+| 400, credit balance too low | `billing_error`         | `billing`    |
+| 500, 529                    | `server_error`          | `server`     |
+| 400, other                  | `unknown`               | `other`      |
+
+The payload also has `last_assistant_message`, the error text, which can quote the API's answer:
+OrderUp never reads it. The transcript gets an assistant line with `isApiErrorMessage: true` and the
+same `error`. Nothing goes on without the user, so the state is `waiting`: an older page rings the
+bell. The next prompt, tool call, stop or interrupt clears `failure`.
+
 ## Hook events
 
 All hook payloads share `session_id`, `transcript_path`, `cwd`, `hook_event_name` and usually
 `permission_mode`. Event-specific fields OrderUp uses:
 
-| Event                               | Fields used                                                       |
-| ----------------------------------- | ----------------------------------------------------------------- |
-| `SessionStart`                      | none beyond the common ones                                       |
-| `UserPromptSubmit`                  | none (`prompt` is never read)                                     |
-| `PreToolUse`                        | `tool_name`, `tool_input`, `tool_use_id`                          |
-| `PostToolUse`, `PostToolUseFailure` | `tool_name`, `tool_use_id`, `tool_response.agentId` and `.status` |
-| `PermissionRequest`                 | none beyond the common ones                                       |
-| `Notification`                      | `notification_type`, `message`                                    |
-| `SubagentStart`                     | `agent_id`, `agent_type`                                          |
-| `SubagentStop`                      | `agent_id`                                                        |
-| `Stop`                              | `background_tasks[].id`                                           |
-| `Interrupt`, `SessionEnd`           | none beyond the common ones                                       |
+| Event                               | Fields used                                                                       |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| `SessionStart`                      | none beyond the common ones                                                       |
+| `UserPromptSubmit`                  | none (`prompt` is never read)                                                     |
+| `PreToolUse`                        | `tool_name`, `tool_input`, `tool_use_id`                                          |
+| `PostToolUse`, `PostToolUseFailure` | `tool_name`, `tool_use_id`, `tool_response.agentId` and `.status`, `is_interrupt` |
+| `StopFailure`                       | `error` (its category)                                                            |
+| `PermissionRequest`                 | none beyond the common ones                                                       |
+| `Notification`                      | `notification_type`, `message`                                                    |
+| `SubagentStart`                     | `agent_id`, `agent_type`                                                          |
+| `SubagentStop`                      | `agent_id`                                                                        |
+| `Stop`                              | `background_tasks[].id`                                                           |
+| `Interrupt`, `SessionEnd`           | none beyond the common ones                                                       |
 
 Tool, permission and notification hooks also use `agent_id` when they fire inside a subagent.
 Other events (`PreCompact`, …) are accepted and ignored.

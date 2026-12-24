@@ -44,6 +44,42 @@ describe('reduce', () => {
     expect(states).toEqual(['working', 'working', 'waiting', 'working', 'done']);
   });
 
+  it('shows a turn that failed until the chef goes on', () => {
+    const failure = { type: 'failure', reason: 'rate_limit' } as const;
+    const views = run(
+      { type: 'prompt' },
+      { type: 'tool.start', tool: 'Bash', target: 'npm test' },
+      failure,
+      { type: 'usage', tokens: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 } },
+      { type: 'waiting' },
+      { type: 'prompt' },
+    );
+    expect(views[2]).toMatchObject({ state: 'waiting', failure: 'rate_limit', activity: null });
+    expect(views[4]).toMatchObject({ state: 'waiting', failure: 'rate_limit' });
+    expect(views[5]?.state).toBe('working');
+    expect(views[5]).not.toHaveProperty('failure');
+    for (const type of ['tool.end', 'stop', 'interrupt', 'idle'] as const) {
+      expect(run({ type: 'prompt' }, failure, { type }).at(-1)).not.toHaveProperty('failure');
+    }
+  });
+
+  it('keeps background subagents through a failure: only the chef stopped', () => {
+    const last = run(
+      { type: 'prompt' },
+      { type: 'subagent.start', agentId: 'a1', agentType: 'Explore' },
+      { type: 'tool.start', tool: 'Agent', target: null, subagent: { id: 't2', type: 'Plan' } },
+      { type: 'failure', reason: 'server' },
+    ).at(-1);
+    expect(last?.subagents.map((a) => a.subagentId)).toEqual(['a1']);
+  });
+
+  it('marks a failed tool call until the next one, without leaving the station', () => {
+    const start = { type: 'tool.start', tool: 'Bash', target: 'npm test' } as const;
+    const [, failed, next] = run(start, { type: 'tool.end', failed: true }, start);
+    expect(failed).toMatchObject({ state: 'working', activity: { tool: 'Bash', failed: true } });
+    expect(next?.activity).not.toHaveProperty('failed');
+  });
+
   it('shows the current tool and clears it when the turn ends', () => {
     const [, cooking, done] = run(
       { type: 'prompt' },

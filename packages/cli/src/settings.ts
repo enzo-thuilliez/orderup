@@ -35,11 +35,17 @@ export const HOOK_EVENTS = [
 ] as const;
 
 /**
- * Events for these options. `Interrupt` is only added when Claude Code is known to have it:
+ * Events for these options. Newer ones are only added when Claude Code is known to have them:
  * before 2.1.101 one unknown event name made it ignore the whole settings file.
  */
-export function hookEvents(options: Pick<HookOptions, 'interrupt'>): readonly string[] {
-  return options.interrupt ? [...HOOK_EVENTS, 'Interrupt'] : HOOK_EVENTS;
+export function hookEvents(
+  options: Pick<HookOptions, 'interrupt' | 'stopFailure'>,
+): readonly string[] {
+  return [
+    ...HOOK_EVENTS,
+    ...(options.stopFailure ? ['StopFailure'] : []),
+    ...(options.interrupt ? ['Interrupt'] : []),
+  ];
 }
 
 /** Claude Code may exit right after SessionEnd, which would cancel a background hook. */
@@ -57,6 +63,8 @@ export interface HookOptions extends ForwarderOptions {
   async: boolean;
   /** Also listen to `Interrupt` (the user pressed Esc or denied a permission). */
   interrupt?: boolean;
+  /** Also listen to `StopFailure` (the turn ended on an API error). */
+  stopFailure?: boolean;
 }
 
 export interface HookStatus {
@@ -89,7 +97,7 @@ function isObject(value: unknown): value is Json {
 /** The hook entry OrderUp installs for one event. */
 export function ourHookEntry(
   event: string,
-  { async, interrupt: _interrupt, ...forwarder }: HookOptions,
+  { async, interrupt: _interrupt, stopFailure: _stopFailure, ...forwarder }: HookOptions,
 ): Json {
   return {
     type: 'command',

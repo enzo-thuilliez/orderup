@@ -38,6 +38,32 @@ describe('TranscriptParser', () => {
     ]);
   });
 
+  it('reads the category of an API error, not its text', () => {
+    const events = new TranscriptParser().parse(
+      line({
+        type: 'assistant',
+        isApiErrorMessage: true,
+        error: 'rate_limit',
+        message: {
+          id: 'm1',
+          model: '<synthetic>',
+          stop_reason: 'stop_sequence',
+          content: [{ type: 'text', text: 'API Error: secret' }],
+        },
+      }),
+      'f',
+    );
+    expect(events).toEqual([
+      {
+        sessionId: 's1',
+        at: Date.parse(T),
+        cwd: '/code/app',
+        type: 'failure',
+        reason: 'rate_limit',
+      },
+    ]);
+  });
+
   it('tells an interrupt from a prompt', () => {
     const parse = (content: unknown) =>
       new TranscriptParser().parse(line({ type: 'user', message: { content } }), 'f')[0]?.type;

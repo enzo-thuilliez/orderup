@@ -51,7 +51,8 @@ export class Ticket {
     const name = displayName(session);
     const tokens = formatTokens(totalTokens(session.tokens));
     const role = session.agent ? `CREW · ${session.agent.role}` : 'OBSERVED';
-    const key = `${name}|${session.state}|${tokens}|${role}`;
+    const label = session.failure ? 'STOPPED' : STATE_LABEL[session.state];
+    const key = `${name}|${label}|${tokens}|${role}`;
     if (key === this.key) return;
     this.key = key;
 
@@ -70,7 +71,7 @@ export class Ticket {
     g.textBaseline = 'middle';
     g.fillStyle = css(palette.ticket);
     g.font = 'bold 17px ui-monospace, Menlo, Consolas, monospace';
-    g.fillText(STATE_LABEL[session.state], W / 2, 18);
+    g.fillText(label, W / 2, 18);
 
     g.fillStyle = css(palette.ticketInk);
     g.font = 'bold 20px system-ui, sans-serif';

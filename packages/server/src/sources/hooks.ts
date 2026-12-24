@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { FailureReason } from 'orderup-shared';
 import type { SessionEvent } from '../sessions/machine.js';
 
 type Json = Record<string, unknown>;
@@ -54,6 +55,7 @@ export function normalizeHook(payload: unknown, now = Date.now()): SessionEvent 
         ...base,
         type: 'tool.end',
         ...(subagentId ? { subagentId, ...launched(obj(payload.tool_response)) } : {}),
+        ...(name === 'PostToolUseFailure' && payload.is_interrupt !== true ? { failed: true } : {}),
         ...by,
       };
     }
@@ -70,6 +72,9 @@ export function normalizeHook(payload: unknown, now = Date.now()): SessionEvent 
       return agentId ? { ...base, type: 'subagent.stop', agentId } : null;
     case 'Stop':
       return { ...base, type: 'stop', ...stillRunning(payload.background_tasks) };
+    case 'StopFailure':
+      // A subagent that failed reports to its chef, whose turn goes on.
+      return agentId ? null : { ...base, type: 'failure', reason: failureReason(payload.error) };
     case 'Interrupt':
       return { ...base, type: 'interrupt' };
     case 'SessionEnd':
@@ -77,6 +82,22 @@ export function normalizeHook(payload: unknown, now = Date.now()): SessionEvent 
     default:
       return null;
   }
+}
+
+const FAILURES: Record<string, FailureReason> = {
+  rate_limit: 'rate_limit',
+  authentication_failed: 'auth',
+  oauth_org_not_allowed: 'auth',
+  cloud_credential_error: 'auth',
+  billing_error: 'billing',
+  account_on_hold: 'billing',
+  server_error: 'server',
+};
+
+/** The category Claude Code gives. Its message is never read: it can quote the API's answer. */
+export function failureReason(error: unknown): FailureReason {
+  const key = str(error);
+  return key !== null && Object.hasOwn(FAILURES, key) ? FAILURES[key]! : 'other';
 }
 
 /** What the result of an `Agent` call says about the subagent it launched. */

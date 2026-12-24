@@ -69,6 +69,15 @@ describe('state → animation', () => {
   });
 });
 
+describe('a turn that failed', () => {
+  it('keeps the cook at its station and says why', () => {
+    expect(targetSpot('waiting', 3, true)).toEqual(stationSpot(3));
+    expect(bubbleText('waiting', null, 'rate_limit')).toBe('Rate limit reached');
+    // From a newer server.
+    expect(bubbleText('waiting', null, 'meteor' as 'other')).toBe('Stopped by an error');
+  });
+});
+
 describe('bubbles and labels', () => {
   it('shows the file or command while working', () => {
     expect(bubbleText('working', { tool: 'Edit', target: 'src/a.ts', since: 0 })).toBe(

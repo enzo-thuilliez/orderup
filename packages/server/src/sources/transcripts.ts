@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline';
 import { StringDecoder } from 'node:string_decoder';
 import type { TokenUsage } from 'orderup-shared';
 import type { SessionEvent } from '../sessions/machine.js';
-import { isObject, isSubagentTool, obj, str, toolTarget } from './hooks.js';
+import { failureReason, isObject, isSubagentTool, obj, str, toolTarget } from './hooks.js';
 
 type Json = Record<string, unknown>;
 
@@ -55,6 +55,10 @@ export class TranscriptParser {
       const tokens = this.#addUsage(sessionId, message);
       if (tokens) events.push({ ...base, type: 'usage', tokens });
       if (sidechain) return events;
+      if (entry.isApiErrorMessage === true) {
+        events.push({ ...base, type: 'failure', reason: failureReason(entry.error) });
+        return events;
+      }
 
       const toolUses = blocks(message.content).filter((b) => b.type === 'tool_use');
       for (const block of toolUses) {

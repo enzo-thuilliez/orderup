@@ -12,6 +12,8 @@ import {
   commisScale,
   planFor,
   stepTrack,
+  STUMBLE_SECONDS,
+  stumbleTilt,
   type Cue,
   type Track,
 } from '../logic/anim';
@@ -32,7 +34,7 @@ import { keepInside } from '../logic/framing';
 import { OFFSTAGE, headingTo, passSpot, route, type Point, type Spot } from '../logic/layout';
 import { palette } from '../palette';
 import { CookFigure, type Motion } from './figure';
-import { Steam } from './steam';
+import { SMOKE, Steam } from './steam';
 import { Ticket } from './ticket';
 
 const WALK_SPEED = 2.3;
@@ -77,6 +79,8 @@ interface Cook {
   leaving: boolean;
   waveUntil: number;
   waveAt: Point | null;
+  /** Scene time of its last failed tool call. */
+  stumbledAt: number;
   commis: Map<string, Commis>;
   phase: number;
   seed: number;
@@ -97,12 +101,13 @@ export class Cooks {
   /** prefers-reduced-motion: cooks jump to their spot and hold still poses, no pops or steam. */
   private reduced = false;
   private readonly steam = new Steam();
+  private readonly smoke = new Steam(SMOKE);
 
   constructor(
     private readonly parent: THREE.Object3D,
     private readonly rail: THREE.Object3D,
   ) {
-    parent.add(this.steam.mesh);
+    parent.add(this.steam.mesh, this.smoke.mesh);
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -121,6 +126,7 @@ export class Cooks {
       } else if (cook.leaving) {
         this.comeBack(cook);
       }
+      if (session.activity?.failed && !cook.session.activity?.failed) cook.stumbledAt = this.time;
       cook.session = session;
       cook.slot = this.slots.get(id)!;
       cook.ticket?.draw(session);
@@ -139,6 +145,7 @@ export class Cooks {
     const t = this.time;
     const reduced = this.reduced;
     this.steam.begin();
+    this.smoke.begin();
     for (const cook of [...this.cooks.values()]) {
       const walking = this.move(cook, dt);
       if (!walking && cook.leaving) {
@@ -158,6 +165,7 @@ export class Cooks {
       const plan = planFor({
         state: s.state,
         activity: s.activity,
+        failed: s.failure !== undefined,
         walking,
         arrivedFor: track.arrivedAt === null ? null : t - track.arrivedAt,
         seed: cook.seed,
@@ -168,10 +176,15 @@ export class Cooks {
       cook.figure.animate(plan.motion, reduced ? 0 : t + cook.phase, waving, reduced ? 0 : dt);
       cook.figure.root.position.set(cook.pos.x, plan.hop, cook.pos.z);
       cook.figure.root.rotation.y = cook.heading;
+      cook.figure.root.rotation.z = reduced ? 0 : stumbleTilt(t - cook.stumbledAt);
       if (plan.steam && !cook.leaving) this.steam.add(cook.pos, cook.heading, t, cook.seed);
+      // With reduced motion the smoke stays, still: it is information, not decoration.
+      if (plan.smoke && !cook.leaving) {
+        this.smoke.add(cook.pos, cook.heading, reduced ? 0 : t, cook.seed);
+      }
 
       if (!cook.leaving) {
-        const text = plan.bubble ? bubbleText(s.state, s.activity) : null;
+        const text = plan.bubble ? bubbleText(s.state, s.activity, s.failure) : null;
         updateLabel(cook.label, text, s.state, displayName(s), s.kind, plan.alert);
         for (const cue of cues) playCue(cook.label, cue, reduced);
       }
@@ -179,6 +192,7 @@ export class Cooks {
       this.updateCommis(cook, dt, t);
     }
     this.steam.end();
+    this.smoke.end();
   }
 
   /** Cooks you can walk up to (not the ones heading out). */
@@ -204,6 +218,7 @@ export class Cooks {
   get moving(): boolean {
     for (const c of this.cooks.values()) {
       if (c.path.length || c.leaving || this.time < c.waveUntil) return true;
+      if (this.time - c.stumbledAt < STUMBLE_SECONDS) return true;
       for (const s of c.commis.values()) if (s.age < 1 || s.leftFor !== null) return true;
     }
     return false;
@@ -261,7 +276,9 @@ export class Cooks {
   }
 
   private spawn(session: SessionView, slot: number, inPlace: boolean): Cook {
-    const start = inPlace ? targetSpot(session.state, slot) : { ...OFFSTAGE, facing: -Math.PI / 2 };
+    const start = inPlace
+      ? targetSpot(session.state, slot, session.failure !== undefined)
+      : { ...OFFSTAGE, facing: -Math.PI / 2 };
     const figure = new CookFigure(apronColor(session));
     figure.root.userData.cookId = session.sessionId;
     const label = makeLabel(false);
@@ -283,6 +300,7 @@ export class Cooks {
       leaving: false,
       waveUntil: 0,
       waveAt: null,
+      stumbledAt: -Infinity,
       commis: new Map(),
       phase: (hashString(session.sessionId) % 1000) / 100,
       seed: hashString(session.sessionId),
@@ -322,7 +340,7 @@ export class Cooks {
   private spot(cook: Cook): Spot {
     return cook.leaving
       ? { ...OFFSTAGE, facing: Math.PI / 2 }
-      : targetSpot(cook.session.state, cook.slot);
+      : targetSpot(cook.session.state, cook.slot, cook.session.failure !== undefined);
   }
 
   private retarget(cook: Cook): void {

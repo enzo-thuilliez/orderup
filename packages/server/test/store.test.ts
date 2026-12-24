@@ -191,6 +191,15 @@ describe('SessionStore', () => {
     }
   });
 
+  it('takes a failure from the transcript when the installed hooks lack StopFailure', () => {
+    const { store } = setup();
+    store.apply({ sessionId: 's1', at: 10, type: 'prompt' }, 'hook');
+    store.apply({ sessionId: 's1', at: 5, type: 'failure', reason: 'server' }, 'transcript');
+    expect(store.get('s1')?.state).toBe('working');
+    store.apply({ sessionId: 's1', at: 20, type: 'failure', reason: 'server' }, 'transcript');
+    expect(store.get('s1')).toMatchObject({ state: 'waiting', failure: 'server' });
+  });
+
   it('ignores a transcript interrupt older than the last hook, or for nobody', () => {
     const { store } = setup();
     store.apply({ sessionId: 's1', at: 10, type: 'prompt' }, 'hook');

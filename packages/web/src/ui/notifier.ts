@@ -1,11 +1,15 @@
 /** Browser notifications for cooks that need you. Cook name and tool only, never prompt text. */
 import type { SessionView } from 'orderup-shared';
-import { displayName } from '../logic/cook';
+import { displayName, failureText } from '../logic/cook';
 
 export function notificationText(s: SessionView): { title: string; body: string } {
   return {
     title: `${displayName(s)} needs you`,
-    body: s.activity ? `Waiting at the pass: ${s.activity.tool}` : 'Waiting at the pass',
+    body: s.failure
+      ? `The turn stopped: ${failureText(s.failure).toLowerCase()}`
+      : s.activity
+        ? `Waiting at the pass: ${s.activity.tool}`
+        : 'Waiting at the pass',
   };
 }
 

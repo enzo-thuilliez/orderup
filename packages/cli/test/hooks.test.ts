@@ -171,6 +171,7 @@ describe('Claude Code version gate', () => {
       async: true,
       execForm: true,
       interrupt: false,
+      stopFailure: true,
     });
     expect(hookOptions(7717, '2.1.119', node)).toMatchObject({ async: true, execForm: false });
     expect(hookOptions(7717, '2.1.75', node)).toMatchObject({ async: false, execForm: false });
@@ -178,11 +179,19 @@ describe('Claude Code version gate', () => {
   });
 });
 
-describe('Interrupt hook', () => {
+describe('Interrupt and StopFailure hooks', () => {
   const events = (file: string) =>
     Object.keys((JSON.parse(readFileSync(file, 'utf8')) as { hooks: object }).hooks);
 
-  it('is installed only on versions that have it, and uninstalled cleanly', async () => {
+  it('installs StopFailure from 2.1.78 on', async () => {
+    const file = settingsFile();
+    await installHooks({ file, port: 7717, claude: '2.1.77', io: fakeIo(true) });
+    expect(events(file)).not.toContain('StopFailure');
+    await installHooks({ file, port: 7717, claude: '2.1.78', io: fakeIo(true) });
+    expect(events(file)).toContain('StopFailure');
+  });
+
+  it('installs Interrupt only on versions that have it, and uninstalls it cleanly', async () => {
     const file = settingsFile();
     const install = (claude: string | null) =>
       installHooks({ file, port: 7717, claude, io: fakeIo(true) });

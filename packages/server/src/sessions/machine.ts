@@ -2,6 +2,7 @@ import type {
   CookState,
   CrewCookState,
   CrewRunStatus,
+  FailureReason,
   SessionView,
   SubagentView,
   TokenUsage,
@@ -39,12 +40,16 @@ export type SessionEvent = {
       agentId?: string;
       /** The call only launched the subagent, which keeps running: its commis stays. */
       background?: boolean;
+      /** The call failed (not stopped by the user). */
+      failed?: boolean;
       /** `agent_id` of the subagent making the call; absent for the chef's own. */
       by?: string;
     }
   | { type: 'waiting'; by?: string }
   /** `running`: `agent_id`s of the subagents still at work, when the hook lists them. */
   | { type: 'stop'; running?: string[] }
+  /** The turn ended on an API error: rate limit, login, billing, server. */
+  | { type: 'failure'; reason: FailureReason }
   /** `SubagentStart` / `SubagentStop` hooks. */
   | { type: 'subagent.start'; agentId: string; agentType: string }
   | { type: 'subagent.stop'; agentId: string }
@@ -185,12 +190,22 @@ function endSubagentCall(
   return s.subagents.filter((a) => (a === linked ? background : a !== called));
 }
 
+/** Events that say nothing about the chef's own turn: a failure stays on display. */
+const KEEPS_FAILURE: ReadonlySet<SessionEvent['type']> = new Set([
+  'session.start',
+  'waiting',
+  'subagent.start',
+  'subagent.stop',
+  'usage',
+]);
+
 function reduceState(prev: SessionView | undefined, event: SessionEvent): SessionView | null {
   if (event.type === 'end') return null;
 
-  const base = prev ?? createSession(event);
+  const { failure, ...base } = prev ?? createSession(event);
   const s: SessionView = {
     ...base,
+    ...(failure && KEEPS_FAILURE.has(event.type) ? { failure } : {}),
     cwd: base.cwd || (event.cwd ?? ''),
     repo: base.repo ?? event.repo ?? null,
     updatedAt: Math.max(base.updatedAt, event.at),
@@ -231,7 +246,9 @@ function reduceState(prev: SessionView | undefined, event: SessionEvent): Sessio
       const by = commisOf(s, event.by);
       if (by) return withCommis(s, by, { state: 'working' });
       const subagents = event.subagentId ? endSubagentCall(s, event) : s.subagents;
-      return { ...s, state: 'working', subagents };
+      const activity =
+        s.activity && event.failed ? { ...s.activity, failed: true as const } : s.activity;
+      return { ...s, state: 'working', activity, subagents };
     }
     case 'waiting': {
       // Whoever asks, the user answers in the chef's terminal: the bell rings for the chef.
@@ -244,6 +261,11 @@ function reduceState(prev: SessionView | undefined, event: SessionEvent): Sessio
         ({ agentId }) => agentId !== undefined && (running?.includes(agentId) ?? true),
       );
       return { ...s, state: 'done', activity: null, subagents };
+    }
+    case 'failure': {
+      // Nothing goes on without the user, so it rings like any other cook who needs them.
+      const subagents = s.subagents.filter((a) => a.agentId !== undefined);
+      return { ...s, state: 'waiting', failure: event.reason, activity: null, subagents };
     }
     case 'subagent.start':
       return startSubagent(s, event.agentId, event.agentType);

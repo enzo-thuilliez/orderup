@@ -121,9 +121,10 @@ export class SessionStore {
         event = { ...event, background: false };
       }
     } else if (this.#hooked.has(event.sessionId) && event.type !== 'usage') {
-      // An interrupt older than the last hook (a transcript read late) is already over.
+      // An interrupt or a failure older than the last hook (a transcript read late) is already
+      // over. Hooks installed by an older OrderUp have neither event.
       const last = this.#sessions.get(event.sessionId)?.updatedAt ?? Infinity;
-      if (event.type !== 'interrupt' || event.at < last) return;
+      if ((event.type !== 'interrupt' && event.type !== 'failure') || event.at < last) return;
     }
     this.#commit(event);
   }
