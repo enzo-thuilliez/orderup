@@ -3,12 +3,16 @@ import {
   PROTOCOL_VERSION,
   type ClientMessage,
   type CommandError,
+  type CookChangesError,
+  type CookChangesReply,
   type CrewCommandReply,
   type ServerMessage,
 } from 'orderup-shared';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { createCrewChannel, isCrewCommandMessage } from './crew/channel.js';
+import { cookChanges } from './crew/changes.js';
 import type { CrewController } from './crew/controller.js';
+import type { CrewCooks } from './crew/cooks.js';
 import type { Guard } from './http.js';
 import type { SessionStore } from './sessions/store.js';
 
@@ -19,6 +23,8 @@ export interface KitchenSocketOptions {
   /** The command token, or `null` without `--crew`: crew commands then get `crew_disabled`. */
   crewToken: string | null;
   crewController: CrewController;
+  /** Where a crew cook works; undefined for an observed session. */
+  crewWorkplace?: CrewCooks['workplace'];
 }
 
 /**
@@ -28,7 +34,7 @@ export interface KitchenSocketOptions {
  */
 export function attachWebSocket(
   server: Server,
-  { store, guard, serverVersion, crewToken, crewController }: KitchenSocketOptions,
+  { store, guard, serverVersion, crewToken, crewController, crewWorkplace }: KitchenSocketOptions,
 ): { close(): void } {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
@@ -50,6 +56,7 @@ export function attachWebSocket(
     send(ws, { type: 'hello', protocol: PROTOCOL_VERSION, serverVersion });
     send(ws, { type: 'snapshot', sessions: store.snapshot() });
     const crew = createCrewChannel({ token: crewToken, controller: crewController });
+    let reading = false;
     ws.on('message', (data) => {
       const message = parseClientMessage(data);
       if (!message) return;
@@ -57,10 +64,34 @@ export function attachWebSocket(
         void crew(message).then((reply) => send(ws, reply));
         return;
       }
+      if (message.type === 'cook.changes' && typeof message.id === 'string') {
+        const { type, id } = { type: message.type, id: message.id } as const;
+        if (reading) return send(ws, { type, id, ok: false, error: 'busy' });
+        reading = true;
+        void changesOf(message).then((result) => {
+          reading = false;
+          send(ws, { type, id, ...result });
+        });
+        return;
+      }
       const reply = handleLegacyCommand(message);
       if (reply) send(ws, reply);
     });
   });
+
+  /** The client names a cook; the path is always the server's (ADR-017 point 4). */
+  async function changesOf({ sessionId, subagentId }: Record<string, unknown>) {
+    const fail = (error: CookChangesError) => ({ ok: false, error }) as const;
+    if (typeof sessionId !== 'string') return fail('invalid');
+    if (subagentId !== null && typeof subagentId !== 'string') return fail('invalid');
+    const crew = crewWorkplace?.(sessionId, subagentId);
+    if (crew === 'no_worktree') return fail(crew);
+    if (crew) return cookChanges(crew);
+    const session = store.snapshot().find((s) => s.sessionId === sessionId);
+    if (!session) return fail('unknown_cook');
+    if (subagentId !== null) return fail('no_worktree');
+    return cookChanges({ cwd: session.cwd, against: { kind: 'head' } });
+  }
 
   const unsubscribe = store.subscribe((change) => {
     const message: ServerMessage =
@@ -103,6 +134,6 @@ function handleLegacyCommand(message: Record<string, unknown>): ServerMessage | 
   return { type: 'command.result', id, ok: false, error };
 }
 
-function send(ws: WebSocket, message: ServerMessage | CrewCommandReply): void {
+function send(ws: WebSocket, message: ServerMessage | CrewCommandReply | CookChangesReply): void {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
 }
