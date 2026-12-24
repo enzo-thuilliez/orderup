@@ -63,7 +63,10 @@ export interface TokenUsage {
 
 /** A commis cook: a subagent working for its chef. */
 export interface SubagentView {
+  /** Stable for as long as the commis is there. */
   subagentId: string;
+  /** Claude Code's `agent_id`, once its `SubagentStart` hook linked it. Observed only. */
+  agentId?: string;
   /** Subagent type, e.g. "Explore", when known. */
   type: string | null;
   state: CookState;
