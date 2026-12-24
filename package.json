@@ -25,6 +25,7 @@
     "demo:record": "npm run build && node scripts/record-demo.mjs",
     "test:visual": "node scripts/visual.mjs",
     "shot": "node scripts/shot.mjs",
+    "plugin": "tsx --conditions=source scripts/plugin.ts",
     "assets": "node scripts/assets.mjs",
     "build": "tsc -b && npm run build -w orderup-web && npm run build -w orderup-cli",
     "build:pages": "npm run build -w orderup-web -- --mode pages",

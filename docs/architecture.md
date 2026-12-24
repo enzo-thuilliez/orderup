@@ -224,6 +224,12 @@ to `cwd` when inside it), else the first line of `command`, `pattern`, `url`, `q
 - Response: `204 No Content`, even if OrderUp ignores the event.
 - Any well-formed JSON payload, even an ignored event, sets `lastHookAt`.
 
+### Hooks from the plugin
+
+`plugin/` is a Claude Code plugin with the same hooks (ADR-020), written by `npm run plugin`. When it
+is on together with the hooks in `settings.json`, each event arrives twice: the server drops a payload
+identical to one of the last 5 seconds (`sources/duplicates.ts`).
+
 ### `GET /health`
 
 `HealthResponse` in `orderup-shared`: `{ "ok": true, "protocol": 1, "lastHookAt": <epoch ms> | null }`.

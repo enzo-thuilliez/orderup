@@ -753,3 +753,26 @@ ones, supersede them instead.
     rebuild by hand what a library already does.
 - **Consequences:** Two runtime dependencies in the web package, bundled: the npm package gets no
   dependency. The page grows by about 9 kB gzip.
+
+## ADR-020: The plugin runs Node from PATH
+
+- **Status:** proposed (2026-12-24)
+- **Context:** A Claude Code plugin can bring OrderUp's hooks without any edit to `settings.json`.
+  But its files are the same for everybody, so it can't pin the Node binary as ADR-011 does.
+- **Decision:**
+  - **1. Same forwarder, from PATH.** Each hook runs `node "<plugin>/scripts/forward.cjs"; exit 0`.
+    The line is valid in sh, Git Bash and PowerShell, and `exit 0` keeps a missing Node silent.
+  - **2. The settings installer stays** and is the one to use when Node only exists in interactive
+    shells (nvm, fnm...), or with another port. `orderup --doctor` tells which one is on.
+  - **3. Generated files.** `npm run plugin` writes the hooks from `hookEvents()`; a test fails when
+    they are out of date.
+  - **4. `Interrupt` in a file of its own.** Claude Code drops a whole hooks file for one event it
+    doesn't know. Checked on 2.1.150: it loads the other 12 and skips that file.
+  - **5. Two installs, one event.** With both, each payload arrives twice, byte for byte the same
+    (checked on 2.1.358). The server drops a payload it saw in the last 5 seconds, by hash.
+- **Alternatives considered:**
+  - A shell script that looks for Node in the usual places: does not run in PowerShell, and guesses.
+  - Native `http` hooks: no Node needed, but an error notice on every event when OrderUp is off
+    (ADR-011).
+- **Consequences:** The plugin has no `version`, so each commit on `main` is an update for its users.
+  Not checked on macOS and Windows yet.

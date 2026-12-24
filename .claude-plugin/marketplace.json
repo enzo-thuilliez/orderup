@@ -1,0 +1,12 @@
+{
+  "name": "orderup",
+  "description": "OrderUp, the 3D kitchen for your Claude Code sessions.",
+  "owner": { "name": "Enzo Thuilliez" },
+  "plugins": [
+    {
+      "name": "orderup",
+      "source": "./plugin",
+      "description": "Watch your Claude Code sessions as cooks in a cozy 3D kitchen, on your machine only."
+    }
+  ]
+}

@@ -48,6 +48,22 @@ const level = (checks: Check[], name: string) =>
   checks.filter((c) => c.name === name).map((c) => c.level);
 
 describe.skipIf(process.platform === 'win32')('orderup --doctor (temporary HOME)', () => {
+  it('accepts the plugin instead of settings hooks, and warns about both', async () => {
+    const f = file();
+    writeFileSync(f, JSON.stringify({ enabledPlugins: { 'orderup@orderup': true } }));
+    server = await startServer({ port: 0, projectsDir: false });
+    const options = { file: f, port: server.port, claude: CLAUDE };
+    const alone = await runDoctor(options);
+    expect(alone.ok).toBe(true);
+    expect(level(alone.checks, 'delivery')).toEqual(['ok']);
+    expect(level(alone.checks, 'plugin')).toEqual([]);
+
+    await installHooks({ ...options, io: quiet });
+    const both = await runDoctor(options);
+    expect(both.ok).toBe(true);
+    expect(level(both.checks, 'plugin')).toEqual(['warn']);
+  });
+
   it('fails without hooks and says how to fix it', async () => {
     const report = await runDoctor({ file: file(), port: await freePort(), claude: CLAUDE });
     expect(report.ok).toBe(false);
