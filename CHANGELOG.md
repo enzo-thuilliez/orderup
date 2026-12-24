@@ -60,6 +60,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Kitchen (web): a "Needs you" list of waiting cooks, longest wait first. Click one, or press
   `N`, to fly to it and open its panel, which copies its directory or the command that resumes
   the session.
+- A session stopped by a rate limit, a login, billing or server error now shows it: smoke at
+  the station and the reason in the "Needs you" list. Run `orderup --install-hooks` again to
+  add the new hook.
 - ADR-017: one kitchen per repo, picked on arrival from local checkouts, with a HUD (cooks,
   cost, tokens, spend, plan limits), a cook panel with a live terminal and a Changes tab, and
   Issues, Pull requests and reports boards on the walls. Prompt text may show in the terminal
