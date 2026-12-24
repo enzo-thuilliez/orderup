@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { FailureReason } from 'orderup-shared';
 import type { SessionEvent } from '../sessions/machine.js';
 
 type Json = Record<string, unknown>;
@@ -21,6 +22,9 @@ export function normalizeHook(payload: unknown, now = Date.now()): SessionEvent 
 
   const cwd = str(payload.cwd);
   const base = { sessionId, at: now, ...(cwd ? { cwd } : {}) };
+  // Set on every hook that fires inside a subagent (Claude Code 2.1.69+).
+  const agentId = str(payload.agent_id);
+  const by = agentId ? { by: agentId } : {};
 
   switch (name) {
     case 'SessionStart':
@@ -39,6 +43,7 @@ export function normalizeHook(payload: unknown, now = Date.now()): SessionEvent 
         tool,
         target: toolTarget(input, cwd),
         ...(subagent ? { subagent } : {}),
+        ...by,
       };
     }
     case 'PostToolUse':
@@ -46,19 +51,66 @@ export function normalizeHook(payload: unknown, now = Date.now()): SessionEvent 
       const tool = str(payload.tool_name);
       const toolUseId = str(payload.tool_use_id);
       const subagentId = tool && SUBAGENT_TOOLS.has(tool) && toolUseId ? toolUseId : undefined;
-      return { ...base, type: 'tool.end', ...(subagentId ? { subagentId } : {}) };
+      return {
+        ...base,
+        type: 'tool.end',
+        ...(subagentId ? { subagentId, ...launched(obj(payload.tool_response)) } : {}),
+        ...(name === 'PostToolUseFailure' && payload.is_interrupt !== true ? { failed: true } : {}),
+        ...by,
+      };
     }
     case 'PermissionRequest':
-      return { ...base, type: 'waiting' };
+      return { ...base, type: 'waiting', ...by };
     case 'Notification':
-      return isIdlePrompt(payload) ? null : { ...base, type: 'waiting' };
+      return isIdlePrompt(payload) ? null : { ...base, type: 'waiting', ...by };
+    case 'SubagentStart': {
+      // Claude Code's internal agents have no type: they never get a commis.
+      const agentType = str(payload.agent_type);
+      return agentId && agentType ? { ...base, type: 'subagent.start', agentId, agentType } : null;
+    }
+    case 'SubagentStop':
+      return agentId ? { ...base, type: 'subagent.stop', agentId } : null;
     case 'Stop':
-      return { ...base, type: 'stop' };
+      return { ...base, type: 'stop', ...stillRunning(payload.background_tasks) };
+    case 'StopFailure':
+      // A subagent that failed reports to its chef, whose turn goes on.
+      return agentId ? null : { ...base, type: 'failure', reason: failureReason(payload.error) };
+    case 'Interrupt':
+      return { ...base, type: 'interrupt' };
     case 'SessionEnd':
       return { ...base, type: 'end' };
     default:
       return null;
   }
+}
+
+const FAILURES: Record<string, FailureReason> = {
+  rate_limit: 'rate_limit',
+  authentication_failed: 'auth',
+  oauth_org_not_allowed: 'auth',
+  cloud_credential_error: 'auth',
+  billing_error: 'billing',
+  account_on_hold: 'billing',
+  server_error: 'server',
+};
+
+/** The category Claude Code gives. Its message is never read: it can quote the API's answer. */
+export function failureReason(error: unknown): FailureReason {
+  const key = str(error);
+  return key !== null && Object.hasOwn(FAILURES, key) ? FAILURES[key]! : 'other';
+}
+
+/** What the result of an `Agent` call says about the subagent it launched. */
+function launched(response: Json | null): { agentId?: string; background?: true } {
+  const agentId = str(response?.agentId);
+  if (!agentId) return {};
+  return response?.status === 'async_launched' ? { agentId, background: true } : { agentId };
+}
+
+/** Ids of the background tasks `Stop` lists (2.1.145+); a subagent's is its `agent_id`. */
+function stillRunning(tasks: unknown): { running?: string[] } {
+  if (!Array.isArray(tasks)) return {};
+  return { running: tasks.flatMap((task) => str(obj(task)?.id) ?? []) };
 }
 
 /** "Claude is waiting for your input" after a finished turn: the plate is already at the pass. */

@@ -52,7 +52,12 @@ export interface Activity {
   target: string | null;
   /** Epoch ms. */
   since: number;
+  /** The call failed. Normal work, not a state: the turn goes on. Absent otherwise. */
+  failed?: true;
 }
+
+/** Why a turn stopped on an error. The category only: the message is never read. */
+export type FailureReason = 'rate_limit' | 'auth' | 'billing' | 'server' | 'other';
 
 export interface TokenUsage {
   input: number;
@@ -63,7 +68,10 @@ export interface TokenUsage {
 
 /** A commis cook: a subagent working for its chef. */
 export interface SubagentView {
+  /** Stable for as long as the commis is there. */
   subagentId: string;
+  /** Claude Code's `agent_id`, once its `SubagentStart` hook linked it. Observed only. */
+  agentId?: string;
   /** Subagent type, e.g. "Explore", when known. */
   type: string | null;
   state: CookState;
@@ -92,6 +100,8 @@ export interface SessionView {
   /** Git repository name for `cwd`, or null outside a repo. */
   repo: string | null;
   state: CookState;
+  /** The last turn ended on an error (`state` is then `waiting`). Absent otherwise. */
+  failure?: FailureReason;
   activity: Activity | null;
   tokens: TokenUsage;
   subagents: SubagentView[];

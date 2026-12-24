@@ -4,7 +4,7 @@
  */
 import type { SessionView } from 'orderup-shared';
 import { resumeCommand } from '../logic/resume';
-import { displayName, formatTokens, shortTarget, totalTokens } from '../logic/cook';
+import { displayName, failureText, formatTokens, shortTarget, totalTokens } from '../logic/cook';
 import { copyButton } from './copyButton';
 
 const STATE_TEXT: Record<SessionView['state'], string> = {
@@ -33,10 +33,10 @@ export function panelModel(s: SessionView, now: number): PanelModel {
     subtitle: s.agent ? `Crew · ${s.agent.role}` : s.repo ? `Observed · ${s.repo}` : 'Observed',
     kind: s.kind,
     state: s.state,
-    stateText: STATE_TEXT[s.state],
+    stateText: s.failure ? `${failureText(s.failure)}: the turn stopped` : STATE_TEXT[s.state],
     activity: s.activity
       ? {
-          tool: s.activity.tool,
+          tool: s.activity.failed ? `${s.activity.tool} failed` : s.activity.tool,
           target: s.activity.target,
           for: duration(now - s.activity.since),
         }

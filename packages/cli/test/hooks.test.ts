@@ -170,10 +170,46 @@ describe('Claude Code version gate', () => {
       node,
       async: true,
       execForm: true,
+      interrupt: false,
+      stopFailure: true,
     });
     expect(hookOptions(7717, '2.1.119', node)).toMatchObject({ async: true, execForm: false });
     expect(hookOptions(7717, '2.1.75', node)).toMatchObject({ async: false, execForm: false });
     expect(hookOptions(7717, null, node)).toMatchObject({ async: false, execForm: false });
+  });
+});
+
+describe('Interrupt and StopFailure hooks', () => {
+  const events = (file: string) =>
+    Object.keys((JSON.parse(readFileSync(file, 'utf8')) as { hooks: object }).hooks);
+
+  it('installs StopFailure from 2.1.78 on', async () => {
+    const file = settingsFile();
+    await installHooks({ file, port: 7717, claude: '2.1.77', io: fakeIo(true) });
+    expect(events(file)).not.toContain('StopFailure');
+    await installHooks({ file, port: 7717, claude: '2.1.78', io: fakeIo(true) });
+    expect(events(file)).toContain('StopFailure');
+  });
+
+  it('installs Interrupt only on versions that have it, and uninstalls it cleanly', async () => {
+    const file = settingsFile();
+    const install = (claude: string | null) =>
+      installHooks({ file, port: 7717, claude, io: fakeIo(true) });
+    // Before 2.1.101, one unknown event made Claude Code ignore the whole settings file.
+    for (const claude of [null, '2.1.100', '2.1.334']) {
+      await install(claude);
+      expect(events(file)).not.toContain('Interrupt');
+    }
+    expect(await install('2.1.335')).toBe('installed');
+    expect(events(file)).toContain('Interrupt');
+    expect(await install('2.1.335')).toBe('unchanged');
+    // Back to an older Claude Code: it must go.
+    expect(await install('2.1.100')).toBe('installed');
+    expect(events(file)).not.toContain('Interrupt');
+
+    await install('2.1.335');
+    await uninstallHooks({ file, io: fakeIo(true) });
+    expect(readFileSync(file, 'utf8')).not.toContain('Interrupt');
   });
 });
 

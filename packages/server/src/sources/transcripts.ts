@@ -1,10 +1,11 @@
-import { watch, type FSWatcher } from 'node:fs';
+import { createReadStream, watch, type FSWatcher } from 'node:fs';
 import { open, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { StringDecoder } from 'node:string_decoder';
 import type { TokenUsage } from 'orderup-shared';
 import type { SessionEvent } from '../sessions/machine.js';
-import { isObject, isSubagentTool, obj, str, toolTarget } from './hooks.js';
+import { failureReason, isObject, isSubagentTool, obj, str, toolTarget } from './hooks.js';
 
 type Json = Record<string, unknown>;
 
@@ -23,6 +24,12 @@ export class TranscriptParser {
   readonly #usage = new Map<string, SessionUsage>();
   /** Open Task/Agent tool_use ids per session, to match their tool_result. */
   readonly #pendingSubagents = new Map<string, Set<string>>();
+
+  /** Frees what is kept for a session. Parsing its lines again restores it. */
+  forget(sessionId: string): void {
+    this.#usage.delete(sessionId);
+    this.#pendingSubagents.delete(sessionId);
+  }
 
   parse(line: string, fallbackSessionId: string): SessionEvent[] {
     let entry: unknown;
@@ -48,6 +55,10 @@ export class TranscriptParser {
       const tokens = this.#addUsage(sessionId, message);
       if (tokens) events.push({ ...base, type: 'usage', tokens });
       if (sidechain) return events;
+      if (entry.isApiErrorMessage === true) {
+        events.push({ ...base, type: 'failure', reason: failureReason(entry.error) });
+        return events;
+      }
 
       const toolUses = blocks(message.content).filter((b) => b.type === 'tool_use');
       for (const block of toolUses) {
@@ -76,12 +87,14 @@ export class TranscriptParser {
     if (sidechain || entry.isMeta === true) return events;
     const content = message.content;
     if (typeof content === 'string') {
-      if (!isLocalCommand(content)) events.push({ ...base, type: 'prompt' });
+      if (isInterrupt(content)) events.push({ ...base, type: 'interrupt' });
+      else if (!isLocalCommand(content)) events.push({ ...base, type: 'prompt' });
       return events;
     }
     const results = blocks(content).filter((b) => b.type === 'tool_result');
     if (results.length === 0) {
-      events.push({ ...base, type: 'prompt' });
+      const interrupted = blocks(content).some((b) => isInterrupt(str(b.text) ?? ''));
+      events.push({ ...base, type: interrupted ? 'interrupt' : 'prompt' });
       return events;
     }
     for (const result of results) {
@@ -149,11 +162,25 @@ export interface TranscriptTailOptions {
 
 interface TailedFile {
   offset: number;
+  /** End of the last complete line: where reading resumes after `release`. */
+  lineEnd: number;
+  group: TailedSession;
   rest: string;
   decoder: StringDecoder;
   sessionId: string;
   reading: Promise<void> | null;
   again: boolean;
+}
+
+/** A session's transcript and those of its subagents (`<id>.jsonl`, `<id>/subagents/*.jsonl`). */
+interface TailedSession {
+  files: Map<string, TailedFile>;
+  /** Session ids its lines carry. */
+  ids: Set<string>;
+  lastReadAt: number;
+  /** Its parser state was freed: read the files again, up to their offset, before going on. */
+  released: boolean;
+  restoring: Promise<void> | null;
 }
 
 /**
@@ -164,6 +191,7 @@ export class TranscriptTail {
   readonly #options: Required<TranscriptTailOptions>;
   readonly #parser = new TranscriptParser();
   readonly #files = new Map<string, TailedFile>();
+  readonly #sessions = new Map<string, TailedSession>();
   #watcher: FSWatcher | null = null;
   #retry: NodeJS.Timeout | null = null;
   #stopped = false;
@@ -204,12 +232,42 @@ export class TranscriptTail {
     if (this.#retry) clearTimeout(this.#retry);
   }
 
+  /**
+   * Frees the token bookkeeping of sessions that are not in the kitchen (`isLive`) and whose
+   * files have been quiet for `quietMs`. Only a byte offset per file is kept, so lines already
+   * seen never bring a cook back; if the session goes on, its totals are rebuilt first.
+   */
+  release(isLive: (sessionId: string) => boolean, quietMs: number, now = Date.now()): void {
+    const busy = new Set<string>();
+    const quiet: TailedSession[] = [];
+    for (const s of this.#sessions.values()) {
+      if (s.released) continue;
+      const reading = s.restoring !== null || [...s.files.values()].some((t) => t.reading);
+      if (!reading && now - s.lastReadAt >= quietMs && ![...s.ids].some(isLive)) quiet.push(s);
+      else for (const id of s.ids) busy.add(id);
+    }
+    for (const s of quiet) {
+      if ([...s.ids].some((id) => busy.has(id))) continue;
+      for (const id of s.ids) this.#parser.forget(id);
+      s.ids.clear();
+      for (const t of s.files.values()) {
+        t.offset = t.lineEnd;
+        t.rest = '';
+        t.decoder = new StringDecoder('utf8');
+      }
+      s.released = true;
+    }
+  }
+
   /** Resolves once the file has been read up to its current end. */
   #read(file: string): Promise<void> {
     let tailed = this.#files.get(file);
     if (!tailed) {
+      const group = this.#sessionOf(file);
       tailed = {
         offset: 0,
+        lineEnd: 0,
+        group,
         rest: '',
         decoder: new StringDecoder('utf8'),
         sessionId: path.basename(file, '.jsonl'),
@@ -217,6 +275,7 @@ export class TranscriptTail {
         again: false,
       };
       this.#files.set(file, tailed);
+      group.files.set(file, tailed);
     }
     const t = tailed;
     if (t.reading) {
@@ -234,14 +293,58 @@ export class TranscriptTail {
     return t.reading;
   }
 
+  #sessionOf(file: string): TailedSession {
+    const [project = '', name = ''] = path
+      .relative(this.#options.projectsDir, file)
+      .split(path.sep);
+    const key = path.join(project, path.basename(name, '.jsonl'));
+    let session = this.#sessions.get(key);
+    if (!session) {
+      session = {
+        files: new Map(),
+        ids: new Set(),
+        lastReadAt: 0,
+        released: false,
+        restoring: null,
+      };
+      this.#sessions.set(key, session);
+    }
+    return session;
+  }
+
+  /** Rebuilds the parser state of a released session. The events are old news: dropped. */
+  #restore(s: TailedSession): Promise<void> {
+    s.restoring ??= (async () => {
+      for (const [file, t] of s.files) {
+        if (t.offset === 0) continue;
+        const seen = createReadStream(file, { end: t.offset - 1 });
+        try {
+          for await (const line of createInterface({ input: seen, crlfDelay: Infinity })) {
+            for (const event of this.#parser.parse(line, t.sessionId)) s.ids.add(event.sessionId);
+          }
+        } catch {
+          // Deleted since: its tokens are gone with it.
+        }
+      }
+      s.released = false;
+    })().finally(() => {
+      s.restoring = null;
+    });
+    return s.restoring;
+  }
+
   async #drain(file: string, t: TailedFile): Promise<void> {
     const handle = await open(file, 'r').catch(() => null);
     if (!handle) return;
     try {
       const { size } = await handle.stat();
+      if (size === t.offset) return;
+      if (t.group.released) await this.#restore(t.group);
+      t.group.lastReadAt = Date.now();
       if (size < t.offset) {
         // Truncated or replaced: start over.
         t.offset = 0;
+        t.lineEnd = 0;
         t.rest = '';
         t.decoder = new StringDecoder('utf8');
       }
@@ -255,6 +358,8 @@ export class TranscriptTail {
           t.offset,
         );
         if (bytesRead === 0) break;
+        const newline = chunk.subarray(0, bytesRead).lastIndexOf(0x0a);
+        if (newline >= 0) t.lineEnd = t.offset + newline + 1;
         t.offset += bytesRead;
         const lines = (t.rest + t.decoder.write(chunk.subarray(0, bytesRead))).split('\n');
         t.rest = lines.pop() ?? '';
@@ -262,6 +367,7 @@ export class TranscriptTail {
           if (line.trim()) events.push(...this.#parser.parse(line, t.sessionId));
         }
       }
+      for (const event of events) t.group.ids.add(event.sessionId);
       this.#emit(events);
     } finally {
       await handle.close();
@@ -300,6 +406,11 @@ function isLocalCommand(content: string): boolean {
   return /^\s*<(command-name|command-message|local-command-stdout|local-command-stderr)>/.test(
     content,
   );
+}
+
+/** The line Claude Code writes when the user presses Esc or denies a permission. */
+function isInterrupt(text: string): boolean {
+  return text.startsWith('[Request interrupted by user');
 }
 
 function num(value: unknown): number {

@@ -7,6 +7,7 @@ import {
   type AgentRef,
   type CookKind,
   type CookState,
+  type FailureReason,
   type ServerMessage,
   type SessionView,
   type SubagentView,
@@ -19,6 +20,10 @@ interface Segment {
   state: CookState;
   tool?: string;
   target?: string;
+  /** That tool call failed. */
+  failed?: true;
+  /** The turn stopped on an error. */
+  failure?: FailureReason;
 }
 
 interface CommisScript {
@@ -57,6 +62,7 @@ const SCRIPT: readonly CookScript[] = [
     segments: [
       { at: 0, state: 'working', tool: 'Edit', target: 'packages/web/src/scene/cook.ts' },
       { at: 2_000, state: 'working', tool: 'Bash', target: 'npm test' },
+      { at: 3_200, state: 'working', tool: 'Bash', target: 'npm test', failed: true },
       { at: 4_000, state: 'working', tool: 'Read', target: 'docs/architecture.md' },
       { at: 5_000, state: 'waiting', tool: 'Bash', target: 'git push -u origin feat/web' },
       { at: 8_000, state: 'working', tool: 'Write', target: 'packages/web/src/demo/script.ts' },
@@ -87,8 +93,8 @@ const SCRIPT: readonly CookScript[] = [
       { at: 0, state: 'idle' },
       { at: 4_000, state: 'working', tool: 'Bash', target: 'cargo build --release' },
       { at: 6_500, state: 'working', tool: 'Edit', target: 'src/routes/inventory.rs' },
-      { at: 9_000, state: 'done' },
-      { at: 12_500, state: 'idle' },
+      { at: 9_000, state: 'waiting', failure: 'rate_limit' },
+      { at: 14_000, state: 'idle' },
     ],
   },
   {
@@ -213,6 +219,7 @@ function cookFrame(cook: CookScript, t: number, base: number): SessionView | nul
     cwd: cook.cwd,
     repo: cook.repo,
     state: seg.state,
+    ...(seg.failure ? { failure: seg.failure } : {}),
     activity: activityOf(seg, base),
     tokens: {
       input: Math.round(total * 0.3),
@@ -244,7 +251,8 @@ function workingMs(segments: readonly Segment[], t: number): number {
 
 function activityOf(seg: Segment, base: number): SessionView['activity'] {
   if (!seg.tool || (seg.state !== 'working' && seg.state !== 'waiting')) return null;
-  return { tool: seg.tool, target: seg.target ?? null, since: base + seg.at };
+  const failed = seg.failed ? { failed: seg.failed } : {};
+  return { tool: seg.tool, target: seg.target ?? null, since: base + seg.at, ...failed };
 }
 
 /** The upserts and removes that turn `prev` into `next`. */

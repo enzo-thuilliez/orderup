@@ -1,7 +1,14 @@
 /**
  * Session → cook mapping: where a cook stands, how it moves and what it says. Pure, no three.js.
  */
-import type { Activity, CookState, SessionView, SubagentView, TokenUsage } from 'orderup-shared';
+import type {
+  Activity,
+  CookState,
+  FailureReason,
+  SessionView,
+  SubagentView,
+  TokenUsage,
+} from 'orderup-shared';
 import { coffeeSpot, passSpot, stationSpot, type Point, type Spot } from './layout';
 
 /** What the cook's arms are doing once it has arrived. */
@@ -51,8 +58,12 @@ export function poseFor(state: CookState, activity: Activity | null): Pose {
   }
 }
 
-/** Where a cook in `state` goes: its station, the pass, or the coffee table out back. */
-export function targetSpot(state: CookState, slot: number): Spot {
+/**
+ * Where a cook in `state` goes: its station, the pass, or the coffee table out back. A cook whose
+ * turn failed stays at its smoking station.
+ */
+export function targetSpot(state: CookState, slot: number, failed = false): Spot {
+  if (failed) return stationSpot(slot);
   switch (state) {
     case 'working':
       return stationSpot(slot);
@@ -106,8 +117,27 @@ function truncate(s: string, n: number): string {
   return s.length > n ? `${s.slice(0, n - 1)}…` : s;
 }
 
+/** Why the turn stopped, in a few words: bubble, list, panel and notification. */
+export const FAILURE_TEXT: Record<FailureReason, string> = {
+  rate_limit: 'Rate limit reached',
+  auth: 'Login problem',
+  billing: 'Billing problem',
+  server: 'Server error',
+  other: 'Stopped by an error',
+};
+
+/** A server newer than this page may send a reason it doesn't know. */
+export function failureText(reason: FailureReason): string {
+  return FAILURE_TEXT[reason] ?? FAILURE_TEXT.other;
+}
+
 /** Speech bubble above the cook, or null for none. */
-export function bubbleText(state: CookState, activity: Activity | null): string | null {
+export function bubbleText(
+  state: CookState,
+  activity: Activity | null,
+  failure?: FailureReason,
+): string | null {
+  if (failure) return failureText(failure);
   switch (state) {
     case 'working': {
       if (!activity) return 'Cooking…';

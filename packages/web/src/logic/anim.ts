@@ -10,7 +10,7 @@ export type Motion =
   | Pose
   | 'walk'
   | 'stretch' // idle: arms up, lean back
-  | 'gaze' // idle: looks around the patio
+  | 'gaze' // idle: looks around the patio; failed: looks around for help
   | 'help'; // commis: hands something to its chef
 
 export type Carry = 'plate' | 'mug' | null;
@@ -21,6 +21,8 @@ const STEAMY: ReadonlySet<Motion> = new Set<Motion>(['chop', 'stir', 'taste']);
 export interface AnimInput {
   state: CookState;
   activity: Activity | null;
+  /** The turn ended on an error. */
+  failed?: boolean;
   walking: boolean;
   /** Seconds since the cook arrived at its spot for this state, or null while on the way. */
   arrivedFor: number | null;
@@ -35,6 +37,8 @@ export interface AnimPlan {
   motion: Motion;
   carry: Carry;
   steam: boolean;
+  /** Dark smoke over the station: the turn failed. */
+  smoke: boolean;
   /** "!" over the head. */
   alert: boolean;
   /** Speech bubble visible (the "Order up!" call waits until the plate is at the pass). */
@@ -46,15 +50,16 @@ export interface AnimPlan {
 export function planFor(i: AnimInput): AnimPlan {
   const carry: Carry = i.state === 'done' ? 'plate' : i.state === 'idle' ? 'mug' : null;
   const arrived = !i.walking && i.arrivedFor !== null;
-  let motion: Motion = i.walking ? 'walk' : poseFor(i.state, i.activity);
+  let motion: Motion = i.walking ? 'walk' : i.failed ? 'gaze' : poseFor(i.state, i.activity);
   if (!i.walking && i.state === 'idle' && !i.reduced) motion = idleAct(i.seed, i.t);
   return {
     motion,
     carry,
     steam: arrived && i.state === 'working' && STEAMY.has(motion) && !i.reduced,
+    smoke: arrived && Boolean(i.failed),
     alert: i.state === 'waiting',
     bubble: i.state !== 'done' || arrived,
-    hop: i.reduced || !arrived ? 0 : hopFor(i.state, i.arrivedFor!, i.t),
+    hop: i.reduced || !arrived || i.failed ? 0 : hopFor(i.state, i.arrivedFor!, i.t),
   };
 }
 
@@ -68,6 +73,16 @@ export function hopFor(state: CookState, arrivedFor: number, t: number): number 
     return Math.sin((arrivedFor / ORDER_UP_HOP) * Math.PI) * 0.14;
   }
   return 0;
+}
+
+/** Seconds a cook staggers after a failed tool call. */
+export const STUMBLE_SECONDS = 0.6;
+
+/** Sideways lean (radians) `age` seconds into a stumble: two quick sways that die out. */
+export function stumbleTilt(age: number): number {
+  if (age < 0 || age >= STUMBLE_SECONDS) return 0;
+  const x = age / STUMBLE_SECONDS;
+  return Math.sin(x * Math.PI * 4) * (1 - x) * 0.16;
 }
 
 /** Seconds per bell cycle, shared with the arm tap and the bell dome. */

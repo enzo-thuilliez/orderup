@@ -5,6 +5,7 @@ import {
   POP_SECONDS,
   SHRINK_SECONDS,
   STEAM_PUFFS,
+  STUMBLE_SECONDS,
   WAVE_OUT_SECONDS,
   blendInto,
   commisMotion,
@@ -18,6 +19,7 @@ import {
   smoothing,
   steamPuff,
   stepTrack,
+  stumbleTilt,
   type AnimInput,
   type Track,
 } from '../src/logic/anim';
@@ -36,6 +38,21 @@ const input = (over: Partial<AnimInput> = {}): AnimInput => ({
 });
 
 describe('state → animation plan', () => {
+  it('failed: smoke at the station and no ringing, only once there', () => {
+    const failed = input({ state: 'waiting', failed: true });
+    expect(planFor(failed)).toMatchObject({ motion: 'gaze', smoke: true, steam: false, hop: 0 });
+    expect(planFor(failed).alert).toBe(true);
+    expect(planFor({ ...failed, walking: true, arrivedFor: null }).smoke).toBe(false);
+    expect(planFor(input({ state: 'waiting' })).smoke).toBe(false);
+  });
+
+  it('staggers briefly after a failed tool call', () => {
+    expect(stumbleTilt(-Infinity)).toBe(0);
+    expect(Math.abs(stumbleTilt(STUMBLE_SECONDS * 0.12))).toBeGreaterThan(0.05);
+    expect(stumbleTilt(STUMBLE_SECONDS)).toBe(0);
+    expect(stumbleTilt(Infinity)).toBe(0);
+  });
+
   it('working: tool pose at the station, with steam', () => {
     const edit = planFor(input({ activity: act('Edit') }));
     expect(edit).toMatchObject({ motion: 'chop', carry: null, steam: true, alert: false, hop: 0 });

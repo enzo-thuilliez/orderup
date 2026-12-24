@@ -1,12 +1,14 @@
 /** Who waits for you, since when, and who comes next. Pure. */
 import type { SessionView } from 'orderup-shared';
-import { displayName } from './cook';
+import { displayName, failureText } from './cook';
 
 export interface WaitingCook {
   id: string;
   name: string;
   /** Epoch ms. */
   since: number;
+  /** Why its turn stopped, when it did not just ask something. */
+  problem?: string;
 }
 
 /**
@@ -32,7 +34,9 @@ export function needsYou(
   const list: WaitingCook[] = [];
   for (const [id, at] of since) {
     const s = sessions.get(id);
-    if (s) list.push({ id, name: displayName(s), since: at });
+    if (!s) continue;
+    const problem = s.failure ? { problem: failureText(s.failure) } : {};
+    list.push({ id, name: displayName(s), since: at, ...problem });
   }
   return list.sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1));
 }

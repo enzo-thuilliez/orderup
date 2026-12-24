@@ -6,7 +6,10 @@ export class NeedsYouList {
   private readonly root = document.createElement('section');
   private readonly title = document.createElement('h2');
   private readonly list = document.createElement('ul');
-  private readonly rows = new Map<string, { item: HTMLLIElement; name: Text; time: HTMLElement }>();
+  private readonly rows = new Map<
+    string,
+    { item: HTMLLIElement; name: Text; time: HTMLElement; problem: HTMLElement }
+  >();
 
   constructor(
     parent: HTMLElement,
@@ -37,6 +40,8 @@ export class NeedsYouList {
         this.rows.set(cook.id, row);
       }
       row.name.data = cook.name;
+      row.problem.textContent = cook.problem ?? '';
+      row.problem.hidden = !cook.problem;
       row.time.textContent = duration(now - cook.since);
       if (this.list.children[i] !== row.item) {
         this.list.insertBefore(row.item, this.list.children[i] ?? null);
@@ -53,10 +58,11 @@ export class NeedsYouList {
     button.type = 'button';
     button.title = 'Go to this cook (N for the next one)';
     time.className = 'needs-you-time';
-    label.append(name);
+    const problem = document.createElement('small');
+    label.append(name, problem);
     button.append(label, time);
     button.addEventListener('click', () => this.onPick(id));
     item.append(button);
-    return { item, name, time };
+    return { item, name, time, problem };
   }
 }

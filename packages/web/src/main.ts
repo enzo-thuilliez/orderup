@@ -387,7 +387,9 @@ renderer.setAnimationLoop((now) => {
   cooks.update(dt);
   perfAnim += performance.now() - animStart;
   let ringing = false;
-  for (const s of state.sessions.values()) if (s.state === 'waiting') ringing = true;
+  for (const s of state.sessions.values()) {
+    if (s.state === 'waiting' && !s.failure) ringing = true;
+  }
   // Reduced motion: the stove flames and the pass bell hold still too.
   kitchen.update(reducedMotion ? 0 : elapsed, ringing && !reducedMotion);
   kitchen.fadeWalls(camera.position, rig.mode === 'orbit');
