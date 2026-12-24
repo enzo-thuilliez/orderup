@@ -142,7 +142,13 @@ export class CrewCooks {
         const sessionId = this.#sessionOf(event.runId);
         if (sessionId) {
           this.store.apply(
-            { sessionId, at: this.now(), type: 'usage', tokens: event.tokens },
+            {
+              sessionId,
+              at: this.now(),
+              type: 'usage',
+              tokens: event.tokens,
+              costUsd: event.costUsd,
+            },
             'crew',
           );
         }

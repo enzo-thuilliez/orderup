@@ -1,5 +1,12 @@
 import type { PullRequest, ReportCard } from 'orderup-shared';
-import type { CardsMessage, PullsMessage, TicketsMessage } from '../net/store';
+import { localDay } from '../logic/sidebar';
+import type {
+  CardsMessage,
+  LimitsMessage,
+  PullsMessage,
+  SpendMessage,
+  TicketsMessage,
+} from '../net/store';
 
 const ISSUES: readonly [number, string, string[]][] = [
   [48, 'The soup is too salty after a resume', ['bug']],
@@ -114,5 +121,27 @@ export function demoCards(): Extract<CardsMessage, { type: 'crew.cards' }> {
         files: ['docs/pans.md'],
       }),
     ],
+  };
+}
+
+export function demoSpend(now: number): SpendMessage {
+  const tokens = { input: 41_000, output: 63_000, cacheRead: 1_900_000, cacheWrite: 210_000 };
+  return {
+    type: 'crew.spend',
+    day: localDay(now),
+    today: { costUsd: 3.42, tokens },
+    total: { costUsd: 58.1, tokens: { ...tokens, cacheRead: 31_000_000 } },
+  };
+}
+
+export function demoLimits(now: number): LimitsMessage {
+  const hours = (n: number) => now + n * 3_600_000;
+  return {
+    type: 'crew.limits',
+    limits: {
+      fiveHour: { usedPct: 42, resetsAt: hours(2) },
+      week: { usedPct: 63, resetsAt: hours(70) },
+      models: [],
+    },
   };
 }

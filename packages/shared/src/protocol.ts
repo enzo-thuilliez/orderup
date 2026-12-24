@@ -136,6 +136,8 @@ export interface SessionView {
   station?: Station;
   /** Crew only: what started the chef's latest run. The user talks to the `talk` one. */
   run?: ChefRunTrigger;
+  /** Crew only: API-equivalent cost of the chef's latest run, stations included. */
+  costUsd?: number;
   /** Crew only: what the cook is doing in brigade terms. Absent for observed sessions. */
   crewState?: CrewCookState;
   /** Working directory of the session. */
@@ -622,6 +624,12 @@ export interface PullRequest {
   url: string;
 }
 
+/** Tokens the crew used and what they would cost on the API. */
+export interface Spend {
+  tokens: TokenUsage;
+  costUsd: number;
+}
+
 /** One limit window of the user's Claude plan. */
 export interface PlanWindow {
   /** 0 to 100. */
@@ -666,6 +674,8 @@ export type CrewEvent =
   | { type: 'crew.card.updated'; card: ReportCard }
   /** Null: no plan limits (API key, signed out) or not known any more. Show nothing. */
   | { type: 'crew.limits'; limits: PlanLimits | null }
+  /** On connection, then each time a run reports its usage. `day`: the server's local `YYYY-MM-DD`. */
+  | { type: 'crew.spend'; day: string; today: Spend; total: Spend }
   | { type: 'crew.peek'; peek: CookPeek }
   | {
       type: 'crew.pulls';

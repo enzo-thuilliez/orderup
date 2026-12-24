@@ -141,7 +141,7 @@ describe('CrewCooks', () => {
     send(tool('Agent', { toolUseId: 'toolu_hot', subagentType: 'orderup-hot' }));
     const tokens = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 };
     send({ type: 'run.usage', runId: RUN, tokens, costUsd: 0.1 });
-    expect(chef()!.tokens).toEqual(tokens);
+    expect(chef()).toMatchObject({ tokens, costUsd: 0.1 });
 
     send({
       type: 'run.ended',

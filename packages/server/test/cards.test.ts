@@ -238,6 +238,8 @@ describe.skipIf(process.platform === 'win32')('report cards end to end', () => {
     expect(await send({ type: 'send-back', cardId, comment })).toMatchObject({
       code: 'invalid_card_status',
     });
+    // Each run says what it cost as it goes.
+    expect(events.some((e) => e.type === 'crew.spend')).toBe(true);
     // The comment is stored for the card's history, and never sent to a page.
     expect(JSON.stringify(events)).not.toContain('please');
 
@@ -246,5 +248,8 @@ describe.skipIf(process.platform === 'win32')('report cards end to end', () => {
     const again = await page();
     const first = await waitFor(() => again.events.find((e) => e.type === 'crew.cards'));
     expect(first).toMatchObject({ cards: [{ id: cardId, status: 'approved' }] });
+    const spend = await waitFor(() => again.events.find((e) => e.type === 'crew.spend'));
+    expect(spend.today.costUsd).toBeGreaterThan(0);
+    expect(spend.total).toEqual(spend.today);
   });
 });

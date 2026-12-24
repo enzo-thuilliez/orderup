@@ -4,7 +4,7 @@ import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Chimes } from './audio/chimes';
 import { CameraRig } from './controls/cameraRig';
 import { demoRecap } from './demo/recap';
-import { demoCards, demoPulls, demoTickets } from './demo/tickets';
+import { demoCards, demoLimits, demoPulls, demoSpend, demoTickets } from './demo/tickets';
 import { demoDesk } from './demo/desk';
 import { DemoFeed, demoCount, isDemo } from './demo/script';
 import {
@@ -229,6 +229,8 @@ if (demo) {
   dispatch(demoTickets());
   dispatch(demoPulls());
   dispatch(demoCards());
+  dispatch(demoSpend(Date.now()));
+  dispatch(demoLimits(Date.now()));
 } else {
   conn = new Connection({
     url: socketUrl(location),
@@ -313,6 +315,8 @@ function refresh(): void {
   for (const name of boardNames) boards[name].draw(lists[name]);
   overlay.boards.value = lists;
   overlay.cards.value = state.cards;
+  overlay.spend.value = state.spend;
+  overlay.limits.value = state.limits;
   overlay.chef.value = desk.crew && kitchenId !== undefined && kitchenId === state.tickets?.repoId;
   // The order is in: from the card to the chef who took it.
   const chef = talkingChef();

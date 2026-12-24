@@ -17,6 +17,7 @@ import type { ReportCards } from './crew/cards.js';
 import type { CrewController } from './crew/controller.js';
 import type { CrewCooks } from './crew/cooks.js';
 import type { PlanLimitsWatch } from './crew/plan-limits.js';
+import type { CrewSpend } from './crew/spend.js';
 import { tokenMatches } from './crew/token.js';
 import type { Guard } from './http.js';
 import type { SessionStore } from './sessions/store.js';
@@ -39,6 +40,8 @@ export interface KitchenSocketOptions {
   cards: ReportCards | null;
   /** The Claude plan limits, or null without `--crew`. */
   limits: PlanLimitsWatch | null;
+  /** What the crew spent, or null without `--crew`. */
+  spend: CrewSpend | null;
   /** Where a crew cook works; undefined for an observed session. */
   crewWorkplace?: CrewCooks['workplace'];
 }
@@ -59,6 +62,7 @@ export function attachWebSocket(
     logs,
     cards,
     limits,
+    spend,
     github,
     crewWorkplace,
   }: KitchenSocketOptions,
@@ -85,6 +89,7 @@ export function attachWebSocket(
     if (cards) send(ws, { type: 'crew.cards', cards: cards.recent() });
     if (limits?.current) send(ws, { type: 'crew.limits', limits: limits.current });
     limits?.watch(true);
+    if (spend) send(ws, spend.snapshot());
     for (const source of github) {
       send(ws, source.snapshot());
       source.start();
@@ -181,6 +186,7 @@ export function attachWebSocket(
   });
   for (const source of github) source.onChange(broadcast);
   limits?.onChange((current) => broadcast({ type: 'crew.limits', limits: current }));
+  spend?.onChange(broadcast);
   const unsubscribeCards = cards?.subscribe(broadcast);
 
   function broadcast(message: ServerMessage | CrewEvent): void {

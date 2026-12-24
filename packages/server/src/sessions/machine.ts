@@ -68,6 +68,8 @@ export type SessionEvent = {
   | {
       type: 'usage';
       tokens: TokenUsage;
+      /** Crew only. */
+      costUsd?: number;
       /** The chef's context at its last answer. Absent for a subagent's. */
       context?: { used: number; model: string | null };
     }
@@ -306,7 +308,11 @@ function reduceState(prev: SessionView | undefined, event: SessionEvent): Sessio
       return gone ? withoutCommis(s, gone) : s;
     }
     case 'usage':
-      return { ...s, tokens: event.tokens };
+      return {
+        ...s,
+        tokens: event.tokens,
+        ...(event.costUsd !== undefined ? { costUsd: event.costUsd } : {}),
+      };
     case 'compact':
       return s;
     case 'interrupt': {

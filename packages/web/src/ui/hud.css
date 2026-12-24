@@ -31,8 +31,8 @@
 }
 .hud-perf {
   position: absolute;
-  top: 58px;
   right: 14px;
+  bottom: 48px;
   padding: 4px 8px;
   border-radius: 6px;
   background: rgb(43 29 20 / 0.7);

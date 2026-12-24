@@ -192,6 +192,8 @@ describe('Repository', () => {
       costUsd: 3.25,
     });
     expect(repo.usageTotalForDay('2026-10-16').costUsd).toBe(4);
+    const days = ['2026-10-15', '2026-10-16'].map((day) => repo.usageTotalForDay(day).costUsd);
+    expect(repo.usageTotalEver().costUsd).toBe(days[0]! + days[1]!);
     expect(repo.usageTotalForDay('2026-10-17')).toEqual({
       tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       costUsd: 0,

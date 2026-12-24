@@ -702,6 +702,16 @@ card that becomes `ready` plays "Order up!" and shows a notification with the is
 - With `--crew` a page gets `crew.cards` after the `snapshot` (the latest 100), then
   `crew.card.created` and `crew.card.updated`. The user's comments stay in the database.
 
+### Spend and the list of cooks (#56)
+
+With `--crew`, a page gets `crew.spend { day, today, total }` (tokens and API-equivalent cost) on
+connection, then each time a run reports its usage (`crew/spend.ts`). `day` is the server's local
+day: a page left open past midnight shows nothing spent today. The chef's `SessionView.costUsd` is
+the cost of its latest run. Observed sessions have no cost: Claude Code doesn't report one.
+
+The list of cooks (`ui/cookList.tsx`) shows them with the plan limits. Folded or covered by a panel,
+it stays in the page for screen readers and the keyboard.
+
 ### Claude plan limits (#50)
 
 With `--crew`, the server asks the user's own `claude` for the plan limits (`crew/plan-limits.ts`):

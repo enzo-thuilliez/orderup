@@ -1,20 +1,51 @@
+/* Cooks, spend and plan limits, on the right */
 .cook-list {
   position: absolute;
   top: 14px;
-  left: 50%;
-  z-index: 3;
-  width: min(420px, calc(100vw - 28px));
-  max-height: 60vh;
-  transform: translateX(-50%);
-  overflow: auto;
-  padding: 8px;
-  border-radius: 12px;
-  box-sizing: border-box;
-  background: rgb(43 29 20 / 0.92);
+  right: 14px;
+  width: 250px;
+  max-height: calc(100% - 76px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+.cook-list > * {
+  background: rgb(43 29 20 / 0.78);
   pointer-events: auto;
 }
-/* Still there for screen readers. */
-.cook-list:not(:focus-within) {
+.cook-list button {
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cook-list button:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: -2px;
+}
+.cook-list-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+.cook-list-body {
+  width: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 12px;
+  overflow: auto;
+  font-size: 13px;
+}
+/* Still there for screen readers and the keyboard. */
+.cook-list[data-covered]:not(:focus-within),
+.cook-list-body[data-folded]:not(:focus-within) {
   width: 1px;
   height: 1px;
   padding: 0;
@@ -22,25 +53,108 @@
   clip-path: inset(50%);
   pointer-events: none;
 }
+.cook-list[data-covered]:focus-within {
+  z-index: 3;
+}
 .cook-list ul {
   display: grid;
-  gap: 4px;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.cook-list button {
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+.cook-list li {
+  min-width: 0;
 }
-.cook-list button:focus-visible {
-  outline: 2px solid var(--cream);
-  outline-offset: -2px;
+.cook-list li button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border-left: 3px solid transparent;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+}
+.cook-list li button:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+.cook-list li button[data-state='working'] {
+  border-left-color: var(--leaf);
+}
+.cook-list li button[data-state='waiting'] {
+  border-left-color: var(--tomato);
+}
+.cook-list li button[data-state='done'] {
+  border-left-color: var(--brass);
+}
+.cook-list-name {
+  font-weight: 600;
+}
+.cook-list-name,
+.cook-list-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cook-list-tokens {
+  font-variant-numeric: tabular-nums;
+}
+.cook-list-line {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.cook-list dl,
+.limits {
+  margin: 6px 8px 2px;
+  padding-top: 6px;
+  border-top: 1px dashed rgb(255 255 255 / 0.35);
+}
+.cook-list dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-variant-numeric: tabular-nums;
+}
+.cook-list dd {
+  margin: 0;
+  text-align: right;
+}
+.limits h2 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+.limits > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin-bottom: 6px;
+}
+.limits > div > div,
+.limits small {
+  grid-column: 1 / -1;
+}
+.limits small {
+  opacity: 0.85;
+}
+.limit-bar {
+  height: 6px;
+  margin: 2px 0;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.2);
+  overflow: hidden;
+}
+.limit-bar div {
+  height: 100%;
+  background: var(--brass);
+}
+.limits [data-high] .limit-bar div {
+  background: var(--tomato);
+}
+@media (max-width: 900px) {
+  /* Below the name of the kitchen, or the card of the public demo. */
+  .cook-list {
+    top: 58px;
+    max-height: calc(100% - 170px);
+  }
 }

@@ -3,7 +3,7 @@
  * that read them redraw what changed, so focus and selected text survive a live update.
  */
 import { batch, signal } from '@preact/signals';
-import type { ReportCard, SessionView } from 'orderup-shared';
+import type { PlanLimits, ReportCard, SessionView } from 'orderup-shared';
 import { render } from 'preact';
 import type { CameraMode } from '../controls/cameraRig';
 import type { Board, BoardName } from '../logic/boards';
@@ -11,6 +11,8 @@ import type { KitchenEntry, KitchenId } from '../logic/kitchens';
 import type { CookDesk } from '../net/cookDesk';
 import type { WaitingCook } from '../logic/needsYou';
 import type { AlertSettings } from '../logic/settings';
+import { loadSidebarOpen, saveSidebarOpen } from '../logic/sidebar';
+import type { SpendMessage } from '../net/store';
 import { AlertSettingsPanel, type AlertHooks } from './alertSettings';
 import { BoardPanel } from './boardPanel';
 import { CookList } from './cookList';
@@ -65,6 +67,10 @@ export class Overlay {
   readonly chef = signal(false);
   /** The chef's card, while they are not in the kitchen. */
   readonly chefOpen = signal(false);
+  readonly spend = signal<SpendMessage | null>(null);
+  readonly limits = signal<PlanLimits | null>(null);
+  /** The list of cooks, on the right. */
+  readonly listOpen = signal(loadSidebarOpen(window.innerWidth));
   readonly alertsOpen = signal(false);
   readonly reportOpen = signal(false);
   readonly settings;
@@ -125,6 +131,15 @@ export class Overlay {
         {this.mode.value === 'walk' && <div class="hud-crosshair" />}
         <CookList
           sessions={this.sessions.value}
+          spend={this.spend.value}
+          limits={this.limits.value}
+          now={this.now.value}
+          open={this.listOpen.value}
+          covered={Boolean(session || board || this.chefOpen.value)}
+          onToggle={() => {
+            this.listOpen.value = !this.listOpen.value;
+            saveSidebarOpen(this.listOpen.value);
+          }}
           focusRequest={this.listFocus.value}
           onPick={onPick}
         />

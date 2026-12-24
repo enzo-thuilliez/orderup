@@ -5,6 +5,7 @@
 import {
   PROTOCOL_VERSION,
   type CrewEvent,
+  type PlanLimits,
   type ReportCard,
   type ServerMessage,
   type SessionView,
@@ -16,8 +17,11 @@ export type CardsMessage = Extract<
   CrewEvent,
   { type: 'crew.cards' | 'crew.card.created' | 'crew.card.updated' }
 >;
+export type SpendMessage = Extract<CrewEvent, { type: 'crew.spend' }>;
+export type LimitsMessage = Extract<CrewEvent, { type: 'crew.limits' }>;
 /** What the kitchen listens to. The other crew messages have no place in it yet. */
-export type KitchenMessage = ServerMessage | TicketsMessage | PullsMessage | CardsMessage;
+export type KitchenMessage =
+  ServerMessage | TicketsMessage | PullsMessage | CardsMessage | SpendMessage | LimitsMessage;
 
 export type ConnectionStatus = 'connecting' | 'open' | 'closed' | 'incompatible' | 'demo';
 
@@ -33,6 +37,10 @@ export interface KitchenState {
   pulls: PullsMessage | null;
   /** The head chef's reports, by id. */
   cards: ReadonlyMap<string, ReportCard> | null;
+  /** What the crew spent. */
+  spend: SpendMessage | null;
+  /** The user's Claude plan. Null when unknown: show nothing. */
+  limits: PlanLimits | null;
 }
 
 export function initialState(status: ConnectionStatus = 'connecting'): KitchenState {
@@ -44,6 +52,8 @@ export function initialState(status: ConnectionStatus = 'connecting'): KitchenSt
     tickets: null,
     pulls: null,
     cards: null,
+    spend: null,
+    limits: null,
   };
 }
 
@@ -60,6 +70,8 @@ export function applyMessage(state: KitchenState, msg: KitchenMessage): KitchenS
           tickets: null,
           pulls: null,
           cards: null,
+          spend: null,
+          limits: null,
         };
       }
       return {
@@ -69,6 +81,8 @@ export function applyMessage(state: KitchenState, msg: KitchenMessage): KitchenS
         tickets: null,
         pulls: null,
         cards: null,
+        spend: null,
+        limits: null,
       };
     }
     case 'snapshot': {
@@ -91,6 +105,10 @@ export function applyMessage(state: KitchenState, msg: KitchenMessage): KitchenS
       return { ...state, tickets: msg };
     case 'crew.pulls':
       return { ...state, pulls: msg };
+    case 'crew.spend':
+      return { ...state, spend: msg };
+    case 'crew.limits':
+      return { ...state, limits: msg.limits };
     case 'crew.cards':
       return { ...state, cards: new Map(msg.cards.map((card) => [card.id, card])) };
     case 'crew.card.created':
@@ -118,6 +136,8 @@ const MESSAGE_TYPES = new Set<string>([
   'crew.cards',
   'crew.card.created',
   'crew.card.updated',
+  'crew.spend',
+  'crew.limits',
 ]);
 
 /** Parse a WebSocket frame. Returns null for anything that isn't a well-formed server message. */
@@ -151,6 +171,14 @@ export function parseMessage(raw: unknown): KitchenMessage | null {
       return Array.isArray(data.pulls) && data.pulls.every(isPull)
         ? (data as unknown as KitchenMessage)
         : null;
+    case 'crew.spend':
+      return isSpend(data.today) && isSpend(data.total)
+        ? (data as unknown as KitchenMessage)
+        : null;
+    case 'crew.limits':
+      return data.limits === null || (isObject(data.limits) && Array.isArray(data.limits.models))
+        ? (data as unknown as KitchenMessage)
+        : null;
     case 'crew.cards':
       return Array.isArray(data.cards) && data.cards.every(isCard)
         ? (data as unknown as KitchenMessage)
@@ -175,6 +203,10 @@ function isSession(v: unknown): v is SessionView {
     isObject(v.tokens) &&
     Array.isArray(v.subagents)
   );
+}
+
+function isSpend(v: unknown): boolean {
+  return isObject(v) && typeof v.costUsd === 'number' && isObject(v.tokens);
 }
 
 function isCard(v: unknown): boolean {
