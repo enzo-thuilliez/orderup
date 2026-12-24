@@ -32,6 +32,14 @@ export const HOOK_EVENTS = [
   'SessionEnd',
 ] as const;
 
+/**
+ * Events for these options. `Interrupt` is only added when Claude Code is known to have it:
+ * before 2.1.101 one unknown event name made it ignore the whole settings file.
+ */
+export function hookEvents(options: Pick<HookOptions, 'interrupt'>): readonly string[] {
+  return options.interrupt ? [...HOOK_EVENTS, 'Interrupt'] : HOOK_EVENTS;
+}
+
 /** Claude Code may exit right after SessionEnd, which would cancel a background hook. */
 const SYNC_EVENTS = new Set<string>(['SessionEnd']);
 
@@ -45,14 +53,16 @@ type Json = Record<string, unknown>;
 export interface HookOptions extends ForwarderOptions {
   /** Run in the background (`async: true`) so Claude Code never waits on OrderUp. */
   async: boolean;
+  /** Also listen to `Interrupt` (the user pressed Esc or denied a permission). */
+  interrupt?: boolean;
 }
 
 export interface HookStatus {
   /** At least one OrderUp hook is present. */
   installed: boolean;
-  /** Every event in HOOK_EVENTS has an OrderUp hook. */
+  /** Every expected event has an OrderUp hook. */
   complete: boolean;
-  /** Events in HOOK_EVENTS without an OrderUp hook. */
+  /** Expected events without an OrderUp hook. */
   missing: string[];
   /** Ports the installed hooks post to. */
   ports: number[];
@@ -75,7 +85,10 @@ function isObject(value: unknown): value is Json {
 }
 
 /** The hook entry OrderUp installs for one event. */
-export function ourHookEntry(event: string, { async, ...forwarder }: HookOptions): Json {
+export function ourHookEntry(
+  event: string,
+  { async, interrupt: _interrupt, ...forwarder }: HookOptions,
+): Json {
   return {
     type: 'command',
     ...forwarderHook(forwarder),
@@ -113,7 +126,7 @@ export function ourHooks(settings: Json): { event: string; hook: Json }[] {
   return found;
 }
 
-export function hookStatus(settings: Json): HookStatus {
+export function hookStatus(settings: Json, events: readonly string[] = HOOK_EVENTS): HookStatus {
   const found = ourHooks(settings);
   const covered = new Set(found.map(({ event }) => event));
   const ports = new Set<number>();
@@ -124,7 +137,7 @@ export function hookStatus(settings: Json): HookStatus {
     const node = forwarderNode(hook);
     if (node !== null) nodes.add(node);
   }
-  const missing = HOOK_EVENTS.filter((event) => !covered.has(event));
+  const missing = events.filter((event) => !covered.has(event));
   return {
     installed: found.length > 0,
     complete: missing.length === 0,
@@ -179,7 +192,7 @@ export function withoutOurHooks(settings: Json): Json {
  */
 export function withOurHooks(settings: Json, options: HookOptions): Json {
   const { next, emptied } = stripOurs(hooksOf(settings) ?? {});
-  for (const event of HOOK_EVENTS) {
+  for (const event of hookEvents(options)) {
     next[event] = [...(next[event] ?? []), { hooks: [ourHookEntry(event, options)] }];
     emptied.delete(event);
   }
@@ -191,9 +204,10 @@ export function withOurHooks(settings: Json, options: HookOptions): Json {
 /** Are exactly the hooks `options` describe installed, one per event? */
 export function hasOurHooks(settings: Json, options: HookOptions): boolean {
   const found = ourHooks(settings);
+  const events = hookEvents(options);
   return (
-    found.length === HOOK_EVENTS.length &&
-    HOOK_EVENTS.every((event) =>
+    found.length === events.length &&
+    events.every((event) =>
       found.some(
         (f) => f.event === event && isDeepStrictEqual(f.hook, ourHookEntry(event, options)),
       ),

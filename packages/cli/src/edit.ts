@@ -1,7 +1,7 @@
 import jsonc from 'jsonc-parser';
 import type { FormattingOptions, JSONPath, Node } from 'jsonc-parser';
 import { isForwarderHook } from './forwarder.js';
-import { HOOK_EVENTS, ourHookEntry, type HookOptions } from './settings.js';
+import { hookEvents, ourHookEntry, type HookOptions } from './settings.js';
 
 /*
  * Edits settings.json as text, so everything that isn't an OrderUp hook stays byte for byte:
@@ -139,16 +139,17 @@ export function removeOurHooksText(text: string): string {
  * last.
  */
 export function addOurHooksText(text: string, options: HookOptions): string {
+  const events = hookEvents(options);
   const group = (event: string) => ({ hooks: [ourHookEntry(event, options)] });
   text = strip(
     text,
-    Object.keys(JSON.parse(text).hooks ?? {}).filter((e) => !HOOK_EVENTS.includes(e as never)),
+    Object.keys(JSON.parse(text).hooks ?? {}).filter((e) => !events.includes(e)),
   );
   if (size(text, ['hooks']) < 0) {
-    const hooks = Object.fromEntries(HOOK_EVENTS.map((event) => [event, [group(event)]]));
+    const hooks = Object.fromEntries(events.map((event) => [event, [group(event)]]));
     return edit(text, ['hooks'], hooks, []);
   }
-  for (const event of HOOK_EVENTS) {
+  for (const event of events) {
     const ours = findOurs(text, [event]);
     const [first] = ours;
     if (ours.length === 1 && first?.alone) {

@@ -36,6 +36,8 @@ export type SessionEvent = {
     }
   | { type: 'waiting' }
   | { type: 'stop' }
+  /** The user stopped the turn: Esc, or a denied permission. Nothing is left to answer. */
+  | { type: 'interrupt' }
   /** Absolute totals for the session, not a delta. */
   | { type: 'usage'; tokens: TokenUsage }
   | { type: 'idle' }
@@ -164,6 +166,7 @@ function reduceState(prev: SessionView | undefined, event: SessionEvent): Sessio
       return { ...s, state: 'done', activity: null, subagents: [] };
     case 'usage':
       return { ...s, tokens: event.tokens };
+    case 'interrupt':
     case 'idle':
       return { ...s, state: 'idle', activity: null, subagents: [] };
     case 'crew.claim':

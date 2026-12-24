@@ -54,6 +54,8 @@ export function normalizeHook(payload: unknown, now = Date.now()): SessionEvent 
       return isIdlePrompt(payload) ? null : { ...base, type: 'waiting' };
     case 'Stop':
       return { ...base, type: 'stop' };
+    case 'Interrupt':
+      return { ...base, type: 'interrupt' };
     case 'SessionEnd':
       return { ...base, type: 'end' };
     default:
