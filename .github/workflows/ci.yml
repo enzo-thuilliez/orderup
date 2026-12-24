@@ -92,11 +92,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 .github/scripts/check-diagram.py README.md
 
+  visual:
+    name: visual (what the kitchen draws)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SKIP_INSTALL_SIMPLE_GIT_HOOKS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run build -w orderup-web
+      - run: npm run test:visual
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-differences
+          path: dist/visual/
+          retention-days: 7
+
   # The one check branch protection requires: green only if every job above is.
   ci-pass:
     name: ci-pass
     if: always()
-    needs: [ci, smoke, audit, diagram]
+    needs: [ci, smoke, audit, diagram, visual]
     runs-on: ubuntu-latest
     steps:
       - name: Check that every CI job passed

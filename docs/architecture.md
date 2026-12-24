@@ -621,6 +621,10 @@ session's usage across its runs.
   `dist/pages`: relative asset paths, always the demo, no WebSocket, a card with the `npx` command
   to copy and a link preview (`docs/assets/og.jpg`). `.github/workflows/pages.yml` deploys it to
   GitHub Pages on every push to `main`. None of this is in the kitchen the CLI ships.
+- **Visual check.** `npm run test:visual` (`scripts/visual.mjs`) draws six moments of the demo on
+  the fake clock and software WebGL, and compares them with `test/visual`: at most 0.1% of pixels
+  may differ. Text is left out, as fonts change between machines: labels, panel and console are
+  checked by layout. It also caps draw calls.
 
 ## Web controls
 
