@@ -495,6 +495,7 @@ describe('crew commands through the runner', () => {
     expect(reply).toMatchObject({ cardId: path.basename(log.cwd) });
     expect(log.prompt).toContain('o/r#20');
     expect(log.prompt).toContain('`gh issue view 20 --repo o/r --json title,body,labels,comments`');
+    expect(log.prompt).toContain('`Closes #20`');
     expect(log.prompt).not.toContain('--comments');
     expect(arg(log, '--append-system-prompt')).toContain(path.basename(log.cwd));
     // The report example shows this task's ticket, not a placeholder.

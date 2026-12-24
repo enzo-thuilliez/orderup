@@ -97,7 +97,7 @@ export function assignPrompt(ticket: TicketRef): string {
   return (
     `Work on the GitHub issue ${ref}.\n` +
     `Read it first with \`gh issue view ${ticket.number} --repo ${ticket.repo} --json title,body,labels,comments\`, ` +
-    `then do what it asks and open a pull request that closes ${ref}.\n`
+    `then do what it asks and open a pull request with \`Closes #${ticket.number}\` in its body.\n`
   );
 }
 

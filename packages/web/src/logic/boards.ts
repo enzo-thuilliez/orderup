@@ -1,5 +1,11 @@
 /** What the boards on the walls say (ADR-017 point 6). Pure. */
-import type { CardStatus, CrewRunStatus, ReportCard, TicketSourceStatus } from 'orderup-shared';
+import type {
+  CardStatus,
+  CrewRunStatus,
+  ReportCard,
+  TicketRef,
+  TicketSourceStatus,
+} from 'orderup-shared';
 import type { PullsMessage, TicketsMessage } from '../net/store';
 import type { KitchenId } from './kitchens';
 import type { Point } from './layout';
@@ -15,6 +21,8 @@ export interface BoardItem {
   url: string | null;
   /** The report card to open instead of a page. */
   cardId?: string;
+  /** The issue, to hand to the head chef. */
+  ticket?: TicketRef;
 }
 
 export type BoardName = 'issues' | 'pulls' | 'reports';
@@ -47,16 +55,35 @@ export function boardNote(
 }
 
 /** `kitchen` undefined: the demo, where every repo shares one kitchen. */
-export function issueBoard(tickets: TicketsMessage | null, kitchen: KitchenId | undefined): Board {
+export function issueBoard(
+  tickets: TicketsMessage | null,
+  kitchen: KitchenId | undefined,
+  cards: ReadonlyMap<string, ReportCard> | null = null,
+): Board {
+  const taken = new Map<string, ReportCard>();
+  // An issue can be given again: the latest card is the one that counts.
+  for (const card of [...(cards?.values() ?? [])].sort((a, b) => a.createdAt - b.createdAt)) {
+    if (card.ticket) taken.set(ticketKey(card.ticket), card);
+  }
   return boardOf('Issues', 'No open issue.', tickets, kitchen, (source) =>
-    source.tickets.map((t) => ({
-      label: `#${t.number}`,
-      title: t.title,
-      tags: t.labels,
-      tone: null,
-      url: webUrl(t.url),
-    })),
+    source.tickets.map((t) => {
+      const card = taken.get(ticketKey(t));
+      return {
+        label: `#${t.number}`,
+        title: t.title,
+        tags: card ? [`chef: ${CARD_STATUS[card.status]}`, ...t.labels] : t.labels,
+        tone: card ? cardTone(card) : null,
+        url: webUrl(t.url),
+        ticket: { repo: t.repo, number: t.number },
+        // Approved, and the issue is still open: the chef can have it again.
+        cardId: card?.status === 'approved' ? undefined : card?.id,
+      };
+    }),
   );
+}
+
+function ticketKey({ repo, number }: TicketRef): string {
+  return `${repo.toLowerCase()}#${number}`;
 }
 
 export function pullBoard(pulls: PullsMessage | null, kitchen: KitchenId | undefined): Board {
