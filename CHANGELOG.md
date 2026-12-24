@@ -82,6 +82,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Pull request board: with `--crew`, the open pull requests of the crew's repo hang next to
   the issues, with their checks, review and branch. Click it or press `P` for the list, with
   links.
+- Cook panel: a live terminal and the changes of each cook, commis included. With `--crew`,
+  press `C` or the Chef button to talk to the head chef, follow the work and stop it.
 - ADR-017: one kitchen per repo, picked on arrival from local checkouts, with a HUD (cooks,
   cost, tokens, spend, plan limits), a cook panel with a live terminal and a Changes tab, and
   Issues, Pull requests and reports boards on the walls. Prompt text may show in the terminal
