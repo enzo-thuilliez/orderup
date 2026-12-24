@@ -28,7 +28,9 @@ export function panelModel(s: SessionView, now: number): PanelModel {
   const gauge = contextGauge(s.context);
   return {
     title: displayName(s),
-    subtitle: s.agent ? `Crew · ${s.agent.role}` : s.repo ? `Observed · ${s.repo}` : 'Observed',
+    subtitle: s.agent
+      ? `Crew · ${s.agent.role}`
+      : [s.kind === 'crew' ? 'Crew' : 'Observed', s.repo].filter(Boolean).join(' · '),
     kind: s.kind,
     state: s.state,
     stateText: s.failure ? `${failureText(s.failure)}: the turn stopped` : STATE_TEXT[s.state],

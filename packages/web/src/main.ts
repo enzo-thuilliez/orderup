@@ -5,6 +5,7 @@ import { Chimes } from './audio/chimes';
 import { CameraRig } from './controls/cameraRig';
 import { demoRecap } from './demo/recap';
 import { demoPulls, demoTickets } from './demo/tickets';
+import { demoDesk } from './demo/desk';
 import { DemoFeed, demoCount, isDemo } from './demo/script';
 import {
   badgeIcon,
@@ -30,6 +31,7 @@ import { needsYou, nextWaiting, trackWaiting } from './logic/needsYou';
 import { frameDue, frameInterval } from './logic/pace';
 import { loadSettings, saveSettings } from './logic/settings';
 import { Connection, readCommandToken, socketUrl } from './net/connection';
+import { CookDesk, isTalkingChef } from './net/cookDesk';
 import {
   applyMessage,
   initialState,
@@ -121,6 +123,17 @@ for (const gesture of ['pointerdown', 'keydown']) {
 }
 const notifier = new Notifier((id) => visit(id));
 const savedSettings = loadSettings();
+const demo = hosted || isDemo(location.search);
+const commandToken = readCommandToken(document);
+/** Null in the demo: there is no server. */
+let conn: Connection | null = null;
+const desk = demo
+  ? demoDesk((id) => state.sessions.get(id))
+  : new CookDesk({
+      send: (msg) => conn?.ask(msg) ?? false,
+      sendCrew: (command) => conn?.sendCrew(command) ?? false,
+      crew: commandToken !== null,
+    });
 const overlay = new Overlay(overlayRoot, {
   settings: savedSettings,
   hosted,
@@ -130,6 +143,8 @@ const overlay = new Overlay(overlayRoot, {
     if (!res.ok) throw new Error(`/recap answered ${res.status}`);
     return (await res.json()) as RecapResponse;
   },
+  desk,
+  onChef: () => toggleChef(),
   onPick: (id) => visit(id),
   onPickKitchen: (id) => openKitchen(id),
   onLeaveKitchen: () => openKitchen(undefined),
@@ -171,7 +186,6 @@ function announce(alerts: Alerts): void {
 
 // --- Data: the server's WebSocket, or the scripted demo ---------------------------------------
 
-const demo = hosted || isDemo(location.search);
 let state = initialState(demo ? 'demo' : 'connecting');
 let dirty = true;
 let alertState = initialAlerts();
@@ -190,6 +204,8 @@ function dispatch(msg: KitchenMessage): void {
 function setStatus(status: ConnectionStatus): void {
   state = withStatus(state, status);
   dirty = true;
+  if (status === 'open') desk.reconnected();
+  else desk.disconnected();
 }
 
 if (demo) {
@@ -197,11 +213,12 @@ if (demo) {
   dispatch(demoTickets());
   dispatch(demoPulls());
 } else {
-  const conn = new Connection({
+  conn = new Connection({
     url: socketUrl(location),
     onMessage: dispatch,
     onStatus: setStatus,
-    commandToken: readCommandToken(document),
+    onDesk: (msg) => desk.receive(msg),
+    commandToken,
   });
   conn.start();
 }
@@ -229,6 +246,7 @@ function showKitchen(id: KitchenId | undefined): void {
   kitchenId = id;
   cooks.clear();
   closePanel();
+  overlay.chefOpen.value = false;
   rig.releaseKeys();
   overlay.boardOpen.value = null;
   if (id === undefined) {
@@ -276,6 +294,13 @@ function refresh(): void {
   };
   for (const name of boardNames) boards[name].draw(lists[name]);
   overlay.boards.value = lists;
+  overlay.chef.value = desk.crew && kitchenId !== undefined && kitchenId === state.tickets?.repoId;
+  // The order is in: from the card to the chef who took it.
+  const chef = talkingChef();
+  if (overlay.chefOpen.value && chef) {
+    overlay.chefOpen.value = false;
+    visit(chef);
+  }
   const all = [...state.sessions.values()];
   const reachable = state.status === 'open' || (state.status === 'closed' && all.length > 0);
   overlay.picker.value = picking && reachable ? repos && kitchenEntries(repos, all) : undefined;
@@ -321,6 +346,22 @@ function openPanel(id: string): void {
   overlay.openId.value = id;
   rig.releaseKeys();
   rig.unlock();
+}
+
+function talkingChef(): string | undefined {
+  return [...shown.values()].find(isTalkingChef)?.sessionId;
+}
+
+/** The head chef's panel, or the card that calls them in. */
+function toggleChef(): void {
+  if (!overlay.chef.value) return;
+  rig.releaseKeys();
+  rig.unlock();
+  const chef = talkingChef();
+  if (chef) return visit(chef);
+  closePanel();
+  overlay.boardOpen.value = null;
+  overlay.chefOpen.value = !overlay.chefOpen.value;
 }
 
 function toggleBoard(name: BoardName): void {
@@ -371,7 +412,8 @@ function inOverlay(): boolean {
 // A clicked button keeps the focus, and Tab would then move on from it instead of walking.
 overlayRoot.addEventListener('click', (e) => {
   const focused = document.activeElement;
-  if (e.detail === 0 || overlay.alertsOpen.value || focused instanceof HTMLInputElement) return;
+  if (e.detail === 0 || overlay.alertsOpen.value) return;
+  if (focused?.matches('input, textarea, select')) return;
   if (inOverlay()) (focused as HTMLElement).blur();
 });
 
@@ -387,7 +429,7 @@ updateHelp();
 window.addEventListener('keydown', (e) => {
   // The arrival screen is a plain list of buttons: leave the keyboard to the browser.
   if (overlay.picker.value !== undefined) return;
-  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+  const typing = e.target instanceof HTMLElement && e.target.matches('input, textarea, select');
   if (e.code === 'Escape' && overlay.alertsOpen.value) {
     overlay.alertsOpen.value = false;
     return;
@@ -400,11 +442,12 @@ window.addEventListener('keydown', (e) => {
     rig.toggle();
     return;
   }
-  if (typing) return;
+  if (typing && e.code !== 'Escape') return;
   if (e.code === 'Escape') {
     (document.activeElement as HTMLElement | null)?.blur();
     if (overlay.reportOpen.value) overlay.reportOpen.value = false;
     else if (overlay.boardOpen.value) overlay.boardOpen.value = null;
+    else if (overlay.chefOpen.value) overlay.chefOpen.value = false;
     else closePanel();
     return;
   }
@@ -436,6 +479,12 @@ window.addEventListener('keydown', (e) => {
     !e.altKey
   ) {
     toggleBoard(e.code === 'KeyI' ? 'issues' : 'pulls');
+    return;
+  }
+  if (e.code === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    // Or the letter would land in the text box.
+    e.preventDefault();
+    toggleChef();
     return;
   }
   if (e.code === 'KeyL' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {

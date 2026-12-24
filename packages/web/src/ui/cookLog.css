@@ -1,0 +1,106 @@
+/* The Terminal and Changes tabs */
+.terminal,
+.changes {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 14px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.terminal,
+.changes .diff {
+  font:
+    12px/1.5 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+.terminal {
+  background: var(--ink);
+  color: var(--ticket);
+}
+.terminal:focus-visible,
+.changes:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: -2px;
+}
+.terminal p {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+}
+.terminal-note {
+  opacity: 0.75;
+  font-style: italic;
+}
+.entry-prompt {
+  padding-left: 8px;
+  border-left: 3px solid var(--brass);
+}
+.entry-name {
+  color: var(--brass);
+  font-weight: 700;
+}
+.entry-result {
+  margin: 0 0 10px;
+  padding-left: 14px;
+  opacity: 0.8;
+}
+.entry-error {
+  padding-left: 11px;
+  border-left: 3px solid var(--tomato);
+  opacity: 1;
+}
+.entry-result summary {
+  cursor: pointer;
+}
+.terminal pre,
+.changes pre {
+  margin: 4px 0;
+  white-space: pre-wrap;
+}
+.terminal pre {
+  font: inherit;
+}
+.diff span {
+  display: block;
+  padding: 0 4px;
+}
+.diff-in {
+  background: rgb(124 163 74 / 0.3);
+}
+.diff-out {
+  background: rgb(217 83 58 / 0.28);
+}
+.diff-file {
+  font-weight: 700;
+}
+.diff-place {
+  opacity: 0.7;
+}
+.changes-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.changes-head button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.changes ul {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.changes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.changes li small {
+  flex: none;
+}

@@ -602,7 +602,7 @@ describe('CrewRunner', () => {
   });
 
   it('records only its own share of a resumed session cost', async () => {
-    const { runner, ended, repository } = setup();
+    const { runner, ended, repository, events } = setup();
     repository.startRun({ id: 'old', trigger: 'assign', chefSessionId: 'sess-prev' });
     repository.addUsage({ runId: 'old', costUsd: 1.5 });
     const runId = await started(runner, {
@@ -615,6 +615,10 @@ describe('CrewRunner', () => {
     expect(end.usage.costUsd).toBeCloseTo(0.25);
     expect(repository.usageTotalForSession('sess-prev').costUsd).toBeCloseTo(1.75);
     expect(repository.getRun(runId)?.chefSessionId).toBe('sess-prev');
+    // The chef walks back in: listeners hear of a resumed session too, once.
+    expect(events.filter((e) => e.type === 'run.session')).toEqual([
+      { type: 'run.session', runId, sessionId: 'sess-prev' },
+    ]);
   });
 
   it('refuses bad task ids, session ids and a missing repo', async () => {
@@ -790,6 +794,17 @@ describe('CrewRunner', () => {
     repository.addUsage({ runId: 'old', costUsd: 1000 });
     const runId = await started(runner, { trigger: 'talk', taskId: 't1', prompt: 'scenario:ok' });
     expect((await ended(runId)).status).toBe('success');
+  });
+
+  it('never runs two chefs in one conversation', async () => {
+    const { runner } = setup();
+    const resume = { prompt: 'scenario:slow', resumeSessionId: 'sess-9' };
+    const [first, second] = await Promise.all([
+      runner.startRun({ ...resume, trigger: 'talk', taskId: 't1' }),
+      runner.startRun({ ...resume, trigger: 'send-back', taskId: 't2' }),
+    ]);
+    expect(first.ok).toBe(true);
+    expect(second).toMatchObject({ ok: false, code: 'busy' });
   });
 
   it('kills a run that crosses the cap and reports it', async () => {

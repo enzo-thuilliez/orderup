@@ -401,9 +401,10 @@ The command channel above handles crew commands; crew events are types only for 
   ids are the wire values and never change. Crew sessions carry `station` (`head-chef`) and
   their subagents carry `station` (a work station, or `null` for a non-OrderUp subagent).
   Both also carry `crewState`: `idle | working | talking-to-chef | needs-you | done | error`.
-  Observed sessions have neither.
+  Observed sessions have neither. The chef's session also has `run`, what started its latest run:
+  the page puts the text box on the `talk` one only, since a `talk` always goes to that session.
 - **Commands** (client → server), each with `requestId`, `token` and `to: 'head-chef'`:
-  `talk { text }`, `assign { ticket }`, `stop`, `approve { cardId }`,
+  `talk { text }`, `assign { ticket }`, `stop`, `read-card { cardId }`, `approve { cardId }`,
   `send-back { cardId, comment }`. No command can address a cook: `to` only admits
   `head-chef`, and `parseCrewCommand` rejects any other station with `chef_only` and any
   other malformed command, including unknown fields, with `invalid_command`.
@@ -454,7 +455,7 @@ The brigade is decided in [ADR-016](../DECISIONS.md#adr-016-head-chef-and-brigad
   (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`); ADR-015's usage cap stays the hard limit.
 - The chef ends each task with one fenced JSON report block; the runner turns it into a card
   on the whiteboard (`cooking | ready | read | approved | sent-back`).
-- Clicking a cook opens a read-only peek built from hooks and transcripts, with no LLM call.
+- Clicking a cook opens a read-only panel built from hooks and transcripts, with no LLM call.
 - A theme only changes visuals, never station ids, prompts or tools.
 
 ### Kitchen per repo, HUD and cook terminal (ADR-017)
@@ -476,6 +477,39 @@ yet:
 - Prompt text may appear in the terminal only over the token-authenticated crew channel,
   from memory. Without `--crew` it never does.
 - The walls hold three boards: Issues, Pull requests and head chef reports.
+
+### Changes of a cook (#52)
+
+`{ type: 'cook.changes', id, sessionId, subagentId }` asks what a cook changed. Only the client that
+asks gets the answer and nothing is stored. The Changes tab of the cook panel asks.
+
+| Cook             | Directory                                     | Compared with                    |
+| ---------------- | --------------------------------------------- | -------------------------------- |
+| Observed session | its `cwd`                                     | `HEAD`                           |
+| Head chef        | its task worktree                             | where it left the default branch |
+| Station          | `.claude/worktrees/agent-<agentId>` inside it | where it left the task branch    |
+
+- The request names a cook, never a path: the server only looks where its own sessions work.
+- Read-only git without a shell, and without the repo's own diff programs (`--no-ext-diff`,
+  `--no-textconv`). The diff is cut at 200 KB.
+- Files git doesn't follow yet are listed by name only: their content may be private.
+- A commis, or a station that only reads, has no directory of its own: `no_worktree`. Once the
+  worktree is removed, its changes are part of the chef's.
+
+### Live log of a cook (#51)
+
+`{ type: 'cook.log.open', id, sessionId, subagentId, token? }` opens one cook's log for this client:
+a `cook.log` with what it did so far, then a `cook.log.entries` each time something happens, until
+`cook.log.close`, another `open`, or the page leaves. The Terminal tab of the
+cook panel asks, and asks again after a reconnection.
+
+- **Entries**: assistant text, prompts, tool calls (name, target, and for edits the `-` and `+`
+  lines) and tool results. The last 500 of each cook, long texts cut, in memory only.
+- **Sources**: transcripts for observed sessions, with their commis found through the `toolUseId` of
+  `agent-<id>.meta.json`; the runner's stream-json for the crew, whose transcripts are skipped.
+- **Prompt text** (ADR-017 point 5) needs the command token of `--crew`. Without it a prompt arrives
+  with `text: null`, and a server without `--crew` doesn't keep it at all. The user's answers to
+  Claude's questions count as prompts.
 
 ### Tickets
 
@@ -631,15 +665,66 @@ with `--crew`: `startServer` then opens the database and a runner, and `close()`
   the latest `talk` run that has one (`Repository.latestRunWithSession('talk')`). One `talk`
   at a time: while a `talk` run is active, or another `talk` is still starting, it answers
   `busy` ("the head chef is still answering") and starts nothing, so two processes never
-  write the chef conversation. Active `assign` runs do not block it. Acks `runId`.
+  write the chef conversation. Active `assign` runs do not block it. Acks `runId`. The page never
+  repeats one after a lost connection: it may have arrived, and a run costs tokens.
 - **`assign`.** A new task id and a new session. The stdin prompt names the ticket
   (`owner/name#number`) and tells the chef to read it with `gh issue view`; the server does not
   fetch the issue. Acks `runId` and `cardId` = the task id (one card per task, #31).
 - **`stop`.** Stops the most recently started active run (including one still setting up its
   worktree) and acks once its process is gone, with its `runId`, or `null` when nothing runs.
-- **`approve`, `send-back`.** `unknown_card` until report cards are stored (#31).
+- **`read-card`.** The user opened a card: `ready` becomes `read`, any other status stays.
+- **`approve`.** From `ready` or `read` only, else `invalid_card_status`. It records the decision:
+  no run, no merge, and the task's branch and worktree stay.
+- **`send-back`.** From `ready` or `read` only. Resumes the card's chef session in the task's
+  worktree, with the user's comment on stdin, and moves the card back to `cooking`. When the run is
+  refused the card doesn't move. `busy` while the chef is still in that conversation.
 - **Refusals.** The runner's `busy` and `usage_cap_reached` keep their code; `no_repo`,
   `invalid` and `setup_failed` become `invalid_command`. The message is the runner's.
+
+### Report cards (#31)
+
+`ReportCards` (`crew/cards.ts`) keeps one card per task, with the task's id. The kitchen's board
+comes later; the server already stores and sends them.
+
+| Event                 | Card                                                                   |
+| --------------------- | ---------------------------------------------------------------------- |
+| `assign` starts       | created, `cooking`                                                     |
+| run ends              | `ready`, with the run's status (also when it failed or was stopped)    |
+| `talk` ends           | created as `ready` if it has a report block for its task, else nothing |
+| user reads / approves | `read` / `approved`                                                    |
+| user sends it back    | `sent-back` in its history, then `cooking`                             |
+
+- `readReport` (`crew/report.ts`) takes exactly one `json` block matching schema 1, for this task,
+  with an `https:` PR link. Anything else makes the card `malformed`, with the chef's final text.
+- A run that ends before saying anything keeps the report the card had.
+- With `--crew` a page gets `crew.cards` after the `snapshot` (the latest 100), then
+  `crew.card.created` and `crew.card.updated`. The user's comments stay in the database.
+
+### Claude plan limits (#50)
+
+With `--crew`, the server asks the user's own `claude` for the plan limits (`crew/plan-limits.ts`):
+the `get_usage` control request, in a process that starts no conversation, spends no tokens and
+writes no transcript. The user's hooks and MCP servers are off for it, or they would run each time.
+
+- Asked every 2 minutes while a page is open, less and less often after failures (up to 30 minutes).
+- Pages get `crew.limits { limits }`: the 5-hour window, the week, and weekly limits of single
+  models, each with a percentage and a reset time. `null` (API key, signed out, unknown) means show
+  nothing.
+- **Guard**: from 90% of the 5-hour window on, `talk`, `assign` and `send-back` get
+  `usage_cap_reached`, checked on figures at most 3 minutes old. When the limits can't be read the
+  run starts: the daily $ cap still holds.
+
+### After a crash (#54)
+
+A server started with `--crew` first cleans up what a crashed one left (`crew/recovery.ts`):
+
+- Runs still `running` become `error`, and their `cooking` card becomes `ready` with that status.
+- Chef worktrees under `~/.orderup/worktrees` are removed when they hold nothing of their own: no
+  change, no new file, no commit missing from every remote and from the default branch. The others
+  are kept, and `orderup` names them at start. Branches always stay, so a card sent back later gets
+  its worktree again. The worktrees of the runs just ended wait for the next start.
+- `~/.orderup/crew.lock` holds the owner's process id. A second server (`--port`) with a live owner
+  recovers nothing.
 
 ### Brigade config (`orderup crew`)
 
@@ -681,12 +766,14 @@ opens it for the brigade config, and the server opens it with `--crew` for the c
 | `runs`                         | `id`, `chef_session_id`, `task_id`, `trigger` (`talk` / `assign` / `send-back`), `started_at`, `ended_at`, `status` (`running` / `success` / `error` / `stopped`)                                                       |
 | `usage`                        | `run_id`, input / output / cache read / cache write tokens, `cost_usd` (API-equivalent), `day` (local `YYYY-MM-DD`), `recorded_at`                                                                                      |
 | `brigade_config` (migration 2) | one row: `repo_path`, `chef_model` (both NULL until set), `station_cap` (4), `global_cap` (8), `daily_cap_usd` (5; 0 = no daily cap), `stations_hash`, `updated_at`; caps `> 0` and budget `>= 0` are CHECK constraints |
+| `report_cards` (migration 4)   | `id` (the task id), `ticket_repo`, `ticket_number`, `status`, `run_status`, `report` (the block as JSON), `raw_text` (malformed cards), `created_at`, `updated_at`                                                      |
+| `card_events` (migration 4)    | `card_id`, `status`, `actor` (`user` / `chef`), `comment` (what the user typed in a `send-back`), `at`                                                                                                                  |
 | `owned_sessions` (migration 3) | `kind` (`chef` / `subagent`), `id` (session id or `agentId`), `run_id`, `agent_type`, `recorded_at`; one row per `(kind, id)`                                                                                           |
 
 `Repository.usageTotalForDay(day)` sums `usage` for one local day: the figure the daily
 budget cap is checked against. `getBrigadeConfig()` and `updateBrigadeConfig(patch)` read
-and change `brigade_config` (only the fields given). `chef_messages`, `report_cards`,
-`card_events` arrive as new migrations with #23 and #31. `addOwnedSession`, `getOwnedSession`
+and change `brigade_config` (only the fields given). `chef_messages` arrives as a new
+migration with #23. `addOwnedSession`, `getOwnedSession`
 and `ownedSessions` read and write `owned_sessions`; `usageTotalForSession` sums a chef
 session's usage across its runs.
 

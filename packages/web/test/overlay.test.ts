@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
-import type { SessionView } from 'orderup-shared';
+import type { CookChangesRequest, CookLogOpen, SessionView } from 'orderup-shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoRecap } from '../src/demo/recap';
 import { demoPulls } from '../src/demo/tickets';
 import { issueBoard, pullBoard } from '../src/logic/boards';
 import { kitchenEntries } from '../src/logic/kitchens';
 import { DEFAULT_SETTINGS } from '../src/logic/settings';
+import type { CrewCommandDraft } from '../src/net/connection';
+import { CookDesk, type DeskRequest } from '../src/net/cookDesk';
 import { cookLine } from '../src/ui/cookList';
 import { Overlay, type OverlayOptions } from '../src/ui/overlay';
 
@@ -25,6 +27,9 @@ const session = (over: Partial<SessionView> = {}): SessionView => ({
 });
 
 let root: HTMLElement;
+const asked = vi.fn((_: DeskRequest) => true);
+const ordered = vi.fn((_: CrewCommandDraft) => true);
+let desk: CookDesk;
 const onPick = vi.fn();
 const onPickKitchen = vi.fn();
 const onLeaveKitchen = vi.fn();
@@ -33,6 +38,8 @@ const setup = (over: Partial<OverlayOptions> = {}) =>
     settings: { ...DEFAULT_SETTINGS },
     hosted: false,
     loadRecap: () => Promise.resolve(demoRecap()),
+    desk,
+    onChef: () => {},
     onPick,
     onPickKitchen,
     onLeaveKitchen,
@@ -48,12 +55,21 @@ const drawn = () => new Promise((resolve) => setTimeout(resolve));
 const show = (overlay: Overlay, ...sessions: SessionView[]) => {
   overlay.update(new Map(sessions.map((s) => [s.sessionId, s])), [], 1_000);
 };
+/** Effects run after the next frame. */
+const effects = () => new Promise((resolve) => setTimeout(resolve, 60));
+const tab = (name: string) =>
+  [...root.querySelectorAll<HTMLButtonElement>('.panel-tabs button')].find(
+    (b) => b.textContent === name,
+  )!;
 const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
 
 beforeEach(() => {
   root = document.createElement('div');
   document.body.replaceChildren(root);
   onPick.mockClear();
+  asked.mockClear();
+  ordered.mockClear();
+  desk = new CookDesk({ send: asked, sendCrew: ordered, crew: true });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -188,7 +204,106 @@ describe('cook panel', () => {
     overlay.openId.value = 's2';
     await drawn();
     expect(find('.panel-actions').textContent).not.toContain('resume');
-    expect(find('.chat')).not.toBeNull();
+  });
+
+  it('follows the terminal of a cook, then of its commis', async () => {
+    const overlay = setup();
+    const subagent = { subagentId: 'c1', type: 'Explore', state: 'working', activity: null };
+    show(overlay, session({ subagents: [subagent] as SessionView['subagents'] }));
+    overlay.openId.value = 's1';
+    await drawn();
+    tab('Terminal').click();
+    await effects();
+    const [open] = asked.mock.lastCall!;
+    expect(open).toMatchObject({ type: 'cook.log.open', sessionId: 's1', subagentId: null });
+    const { id } = open as CookLogOpen;
+    desk.receive({
+      type: 'cook.log',
+      id,
+      ok: true,
+      entries: [
+        { seq: 1, at: 0, kind: 'prompt', text: null, truncated: false },
+        { seq: 2, at: 0, kind: 'tool', toolUseId: 't', tool: 'Edit', target: 'a.ts', diff: '+x' },
+      ],
+    });
+    await drawn();
+    expect(find('.terminal').textContent).toContain('Prompt hidden');
+    expect(find('.terminal .diff-in').textContent).toBe('+x\n');
+    const more = { seq: 3, at: 0, kind: 'text', text: 'Tasty', truncated: false } as const;
+    desk.receive({ type: 'cook.log.entries', id: 'someone else', entries: [more] });
+    await drawn();
+    expect(find('.terminal').textContent).not.toContain('Tasty');
+    desk.receive({ type: 'cook.log.entries', id, entries: [more] });
+    await drawn();
+    expect(find('.terminal').textContent).toContain('Tasty');
+
+    const select = find<HTMLSelectElement>('.panel-tabs select');
+    select.value = 'c1';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await effects();
+    expect(asked.mock.lastCall![0]).toMatchObject({ type: 'cook.log.open', subagentId: 'c1' });
+    overlay.openId.value = null;
+    await effects();
+    expect(asked.mock.lastCall![0]).toEqual({ type: 'cook.log.close' });
+  });
+
+  it('shows what a cook changed, or why it cannot', async () => {
+    const overlay = setup();
+    show(overlay, session());
+    overlay.openId.value = 's1';
+    await drawn();
+    tab('Changes').click();
+    await effects();
+    const { id } = asked.mock.lastCall![0] as CookChangesRequest;
+    const file = { path: 'soup.ts', added: 2, deleted: 1, untracked: false };
+    const changes = { base: 'HEAD', files: [file], diff: '-a\n+b', truncated: false };
+    desk.receive({ type: 'cook.changes', id, ok: true, changes });
+    await drawn();
+    expect(find('.changes').textContent).toContain('1 file changed since HEAD');
+    expect(find('.changes li').textContent).toBe('soup.ts+2 −1');
+    desk.receive({ type: 'cook.changes', id, ok: false, error: 'not_a_repo' });
+    await drawn();
+    expect(find('.changes').textContent).toContain('does not work in a git repo');
+  });
+
+  it('takes orders for the chef of the conversation only', async () => {
+    const overlay = setup();
+    const chef = session({ kind: 'crew', station: 'head-chef', run: 'talk', state: 'done' });
+    show(overlay, chef, { ...chef, sessionId: 's2', run: 'assign' }, session({ sessionId: 's3' }));
+    for (const id of ['s2', 's3']) {
+      overlay.openId.value = id;
+      await drawn();
+      expect(find('.talk')).toBeNull();
+    }
+    overlay.openId.value = 's1';
+    await drawn();
+    const box = find<HTMLTextAreaElement>('.talk textarea');
+    const send = () => find('.talk button[type=submit]').click();
+    send();
+    expect(ordered).not.toHaveBeenCalled();
+    box.value = ' Less salt ';
+    send();
+    await drawn();
+    const order = ordered.mock.lastCall![0];
+    expect(order).toMatchObject({ type: 'talk', to: 'head-chef', text: 'Less salt' });
+    const { requestId } = order;
+    const refusal = { command: 'talk', code: 'busy', message: 'the chef is busy' } as const;
+    desk.receive({ type: 'error', requestId, ...refusal });
+    await effects();
+    expect(find('.talk [role=alert]').textContent).toBe('the chef is busy');
+    expect(box.value).toBe(' Less salt ');
+    send();
+    await drawn();
+    const again = ordered.mock.lastCall![0].requestId;
+    desk.receive({ type: 'ack', requestId: again, command: 'talk', runId: 'r1' });
+    await effects();
+    expect(box.value).toBe('');
+    expect(find('.talk [role=alert]')).toBeNull();
+
+    show(overlay, { ...chef, state: 'working' });
+    await drawn();
+    find('.talk button').click();
+    expect(ordered.mock.lastCall![0]).toMatchObject({ type: 'stop' });
   });
 
   it('says that a copy worked, then goes back to its label', async () => {

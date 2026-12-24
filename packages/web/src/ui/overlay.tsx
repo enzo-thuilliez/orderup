@@ -8,6 +8,7 @@ import { render } from 'preact';
 import type { CameraMode } from '../controls/cameraRig';
 import type { Board, BoardName } from '../logic/boards';
 import type { KitchenEntry, KitchenId } from '../logic/kitchens';
+import type { CookDesk } from '../net/cookDesk';
 import type { WaitingCook } from '../logic/needsYou';
 import type { AlertSettings } from '../logic/settings';
 import { AlertSettingsPanel, type AlertHooks } from './alertSettings';
@@ -19,6 +20,7 @@ import type { HudText } from './hud';
 import { KitchenButton, KitchenPicker } from './kitchenPicker';
 import { NeedsYouList } from './needsYouList';
 import { ServiceReport, type LoadRecap } from './serviceReport';
+import { ChefCard } from './talkForm';
 import './hud.css';
 
 export interface OverlayOptions {
@@ -27,6 +29,9 @@ export interface OverlayOptions {
   /** The public demo page. */
   hosted: boolean;
   loadRecap: LoadRecap;
+  desk: CookDesk;
+  /** The button that leads to the head chef. */
+  onChef: () => void;
   onPick: (id: string) => void;
   onPickKitchen: (id: KitchenId) => void;
   /** Back to the list of kitchens. */
@@ -52,6 +57,10 @@ export class Overlay {
   readonly kitchen = signal<{ name: string; elsewhere: number } | null>(null);
   readonly boards = signal<Record<BoardName, Board> | null>(null);
   readonly boardOpen = signal<BoardName | null>(null);
+  /** The crew cooks here: there is a head chef to talk to. */
+  readonly chef = signal(false);
+  /** The chef's card, while they are not in the kitchen. */
+  readonly chefOpen = signal(false);
   readonly alertsOpen = signal(false);
   readonly reportOpen = signal(false);
   readonly settings;
@@ -114,6 +123,7 @@ export class Overlay {
         <CookPanel
           session={session}
           now={this.now.value}
+          desk={this.options.desk}
           focusRequest={this.panelFocus.value}
           onClose={() => (this.openId.value = null)}
         />
@@ -121,7 +131,24 @@ export class Overlay {
         <ServiceReport open={this.reportOpen} load={this.options.loadRecap} />
         {board && <BoardPanel board={board} onClose={() => (this.boardOpen.value = null)} />}
         <NeedsYouList cooks={this.waiting.value} now={this.now.value} onPick={onPick} />
-        {kitchen && <KitchenButton {...kitchen} onClick={onLeaveKitchen} />}
+        {this.chef.value && this.chefOpen.value && !session && (
+          <ChefCard desk={this.options.desk} onClose={() => (this.chefOpen.value = false)} />
+        )}
+        {kitchen && (
+          <div class="kitchen-bar">
+            <KitchenButton {...kitchen} onClick={onLeaveKitchen} />
+            {this.chef.value && (
+              <button
+                type="button"
+                class="chef-button"
+                title="Talk to the head chef (C)"
+                onClick={this.options.onChef}
+              >
+                Chef
+              </button>
+            )}
+          </div>
+        )}
         {this.perf.value !== null && <div class="hud-perf">{this.perf}</div>}
       </>
     );

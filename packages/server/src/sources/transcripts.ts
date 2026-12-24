@@ -1,5 +1,5 @@
 import { createReadStream, watch, type FSWatcher } from 'node:fs';
-import { open, readdir, stat } from 'node:fs/promises';
+import { open, readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { StringDecoder } from 'node:string_decoder';
@@ -157,11 +157,16 @@ export interface TranscriptTailOptions {
    * at startup arrives as one batch, so the store never shows its intermediate states.
    */
   onEvents: (events: SessionEvent[]) => void;
+  /** The last raw lines of each read, for the cook logs. `call`: what started a subagent. */
+  onLines?: (lines: string[], sessionId: string, call: string | null) => void;
   /** At startup, only files modified this recently are read. Default: 1 hour. */
   recentMs?: number;
   /** Retry delay while `projectsDir` doesn't exist yet. Default: 5 s. */
   retryMs?: number;
 }
+
+/** A replayed transcript can be huge; a cook log only keeps its last entries. */
+const MAX_RECENT_LINES = 2_000;
 
 interface TailedFile {
   offset: number;
@@ -171,6 +176,8 @@ interface TailedFile {
   rest: string;
   decoder: StringDecoder;
   sessionId: string;
+  /** Subagent transcripts: the tool call that started it, from the `.meta.json` next to it. */
+  call: string | null;
   reading: Promise<void> | null;
   again: boolean;
 }
@@ -191,7 +198,7 @@ interface TailedSession {
  * files change. Files first seen after startup are read from the beginning.
  */
 export class TranscriptTail {
-  readonly #options: Required<TranscriptTailOptions>;
+  readonly #options: TranscriptTailOptions & { recentMs: number; retryMs: number };
   readonly #parser = new TranscriptParser();
   readonly #files = new Map<string, TailedFile>();
   readonly #sessions = new Map<string, TailedSession>();
@@ -274,6 +281,7 @@ export class TranscriptTail {
         rest: '',
         decoder: new StringDecoder('utf8'),
         sessionId: path.basename(file, '.jsonl'),
+        call: null,
         reading: null,
         again: false,
       };
@@ -352,6 +360,7 @@ export class TranscriptTail {
         t.decoder = new StringDecoder('utf8');
       }
       const events: SessionEvent[] = [];
+      let recent: string[] = [];
       const chunk = Buffer.alloc(Math.min(Math.max(size - t.offset, 0), 1 << 20));
       while (t.offset < size && !this.#stopped) {
         const { bytesRead } = await handle.read(
@@ -366,12 +375,17 @@ export class TranscriptTail {
         t.offset += bytesRead;
         const lines = (t.rest + t.decoder.write(chunk.subarray(0, bytesRead))).split('\n');
         t.rest = lines.pop() ?? '';
+        if (this.#options.onLines) recent = [...recent, ...lines].slice(-MAX_RECENT_LINES);
         for (const line of lines) {
           if (line.trim()) events.push(...this.#parser.parse(line, t.sessionId));
         }
       }
       for (const event of events) t.group.ids.add(event.sessionId);
       this.#emit(events);
+      if (recent.length > 0) {
+        t.call ??= await startingCall(file);
+        this.#emitLines(recent, t);
+      }
     } finally {
       await handle.close();
     }
@@ -381,6 +395,14 @@ export class TranscriptTail {
     if (events.length === 0) return;
     try {
       this.#options.onEvents(events);
+    } catch {
+      // Keep tailing even if a consumer throws.
+    }
+  }
+
+  #emitLines(lines: string[], t: TailedFile): void {
+    try {
+      this.#options.onLines?.(lines, t.sessionId, t.call);
     } catch {
       // Keep tailing even if a consumer throws.
     }
@@ -402,6 +424,19 @@ export function tokenUsage(usage: Json): TokenUsage {
     cacheRead: num(usage.cache_read_input_tokens),
     cacheWrite: num(usage.cache_creation_input_tokens),
   };
+}
+
+/** `toolUseId` of `agent-<id>.meta.json`, which Claude Code writes next to `agent-<id>.jsonl`. */
+async function startingCall(file: string): Promise<string | null> {
+  if (!path.basename(file).startsWith('agent-')) return null;
+  try {
+    const meta: unknown = JSON.parse(
+      await readFile(file.replace(/\.jsonl$/, '.meta.json'), 'utf8'),
+    );
+    return isObject(meta) ? str(meta.toolUseId) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function listJsonl(dir: string): Promise<string[]> {
@@ -426,7 +461,7 @@ function blocks(content: unknown): Json[] {
 }
 
 /** Slash-command echoes and their output are written as user lines; they aren't prompts. */
-function isLocalCommand(content: string): boolean {
+export function isLocalCommand(content: string): boolean {
   return /^\s*<(command-name|command-message|local-command-stdout|local-command-stderr)>/.test(
     content,
   );

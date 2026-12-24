@@ -74,15 +74,21 @@
   font-size: 12px;
   opacity: 0.8;
 }
-.kitchen-button {
+.kitchen-bar {
   position: absolute;
   top: 14px;
   left: 98px;
   display: flex;
+  gap: 8px;
+  max-width: min(440px, calc(100vw - 112px));
+}
+.kitchen-button,
+.chef-button {
+  display: flex;
   align-items: center;
   gap: 8px;
   height: 36px;
-  max-width: min(360px, calc(100vw - 112px));
+  min-width: 0;
   padding: 0 12px;
   border: 0;
   border-radius: 10px;
@@ -91,6 +97,11 @@
   font: inherit;
   cursor: pointer;
   pointer-events: auto;
+}
+.chef-button {
+  flex: none;
+  background: var(--copper);
+  font-weight: 600;
 }
 .kitchen-button-name {
   overflow: hidden;

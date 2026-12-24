@@ -74,6 +74,7 @@ export type RunnerEvent =
       runId: string;
       trigger: ChefRunTrigger;
       taskId: string;
+      ticket: TicketRef | null;
       /** The chef's worktree, its working directory. */
       cwd: string;
       /** Name of the working repo (its directory's basename). */
@@ -159,6 +160,11 @@ export interface RunnerOptions {
   /** Overrides `brigade_config.repo_path`. */
   repoPath?: string;
   onEvent?: (event: RunnerEvent) => void;
+  /** Live terminal (ADR-017 point 5): prompt text and raw output, for memory only. */
+  terminal?: {
+    prompt(runId: string, text: string): void;
+    line(runId: string, line: string): void;
+  };
   now?: () => number;
 }
 
@@ -169,6 +175,8 @@ interface ActiveRun {
   sessionId: string | null;
   /** Usage of the session recorded before this run (resumed runs report the whole total). */
   priorSession: { costUsd: number; tokens: UsageTokens };
+  /** The session listeners were told about (`run.session`). */
+  announcedSession: string | null;
   costUsd: number;
   tokens: UsageTokens;
   lastResult: Extract<StreamEvent, { kind: 'result' }> | null;
@@ -312,6 +320,11 @@ export class CrewRunner {
     if ([...this.runs.values()].some((run) => run.taskId === options.taskId)) {
       return refuse('busy', 'this task already has a running chef');
     }
+    // Two processes must never write one conversation: a card sent back while the chef talks in it.
+    const { resumeSessionId } = options;
+    if (resumeSessionId && [...this.runs.values()].some((r) => r.sessionId === resumeSessionId)) {
+      return refuse('busy', 'the head chef is still in this conversation');
+    }
 
     const config = this.repository.getBrigadeConfig();
     const repoPath = this.options.repoPath ?? config.repoPath;
@@ -342,7 +355,9 @@ export class CrewRunner {
       id: runId,
       taskId: options.taskId,
       child: null,
-      sessionId: null,
+      // Taken at once, so another start for this session sees it.
+      sessionId: options.resumeSessionId ?? null,
+      announcedSession: null,
       priorSession: { costUsd: 0, tokens: { ...ZERO_TOKENS } },
       costUsd: 0,
       tokens: { ...ZERO_TOKENS },
@@ -423,6 +438,7 @@ export class CrewRunner {
       runId,
       trigger: options.trigger,
       taskId: options.taskId,
+      ticket: options.ticket ?? null,
       cwd: worktree.path,
       repo: path.basename(repoPath),
     });
@@ -431,10 +447,13 @@ export class CrewRunner {
     child.stderr?.resume();
     child.stdin?.on('error', () => undefined);
     child.stdin?.end(options.prompt);
+    this.options.terminal?.prompt(runId, options.prompt);
 
     const lines = createInterface({ input: child.stdout!, crlfDelay: Infinity });
     lines.on('line', (line) => {
       for (const event of parseStreamLine(line, run.cwd)) this.onStreamEvent(run, event);
+      // After the events: the session is known from the first line on.
+      this.options.terminal?.line(runId, line);
     });
     const stdoutClosed = new Promise<void>((resolve) => lines.once('close', resolve));
 
@@ -587,10 +606,14 @@ export class CrewRunner {
   }
 
   private setSession(run: ActiveRun, sessionId: string): void {
-    if (run.sessionId === sessionId && this.repository.getRun(run.id)?.chefSessionId) return;
-    run.sessionId = sessionId;
-    this.repository.setChefSession(run.id, sessionId);
-    this.repository.addOwnedSession({ kind: 'chef', id: sessionId, runId: run.id });
+    // A resumed session is known and saved from the start, but nobody was told it is back.
+    if (run.announcedSession === sessionId) return;
+    run.announcedSession = sessionId;
+    if (run.sessionId !== sessionId) {
+      run.sessionId = sessionId;
+      this.repository.setChefSession(run.id, sessionId);
+      this.repository.addOwnedSession({ kind: 'chef', id: sessionId, runId: run.id });
+    }
     this.emit({ type: 'run.session', runId: run.id, sessionId });
   }
 

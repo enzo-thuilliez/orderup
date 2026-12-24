@@ -14,7 +14,7 @@ import {
 import { helpText, parseCliArgs, type CliOptions } from './args.js';
 import { openBrowser } from './browser.js';
 import { claudeAuthStatus, gitToplevel } from './claude.js';
-import { parseCrewArgs, runCrew } from './crew.js';
+import { parseCrewArgs, recoveryText, runCrew } from './crew.js';
 import { fetchHealth, formatReport, nodeCheck, runDoctor } from './doctor.js';
 import { detectClaudeVersion, installHooks, uninstallHooks, type Io } from './hooks.js';
 import { pluginEnabled } from './plugin.js';
@@ -215,6 +215,7 @@ async function main(argv: string[]): Promise<void> {
   }
 
   console.log(`OrderUp kitchen open at ${url}`);
+  process.stdout.write(recoveryText(server.recovery));
   const shutdown = () => void server.close().finally(() => process.exit(0));
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);

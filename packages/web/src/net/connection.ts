@@ -3,6 +3,7 @@
  * which is the OrderUp server on 127.0.0.1 (or the Vite dev proxy in front of it).
  */
 import { COMMAND_TOKEN_META, type ClientMessage, type CrewCommand } from 'orderup-shared';
+import { parseDeskMessage, type DeskMessage, type DeskRequest } from './cookDesk';
 import { parseMessage, type ConnectionStatus, type KitchenMessage } from './store';
 
 /** The slice of the WebSocket API we use, so tests can pass a fake. */
@@ -19,6 +20,8 @@ export interface SocketLike {
 export interface ConnectionOptions {
   url: string;
   onMessage(msg: KitchenMessage): void;
+  /** An answer to this page alone: a cook's log or changes, or the chef's reply. */
+  onDesk?(msg: DeskMessage): void;
   onStatus(status: ConnectionStatus): void;
   /** Crew command token from the page (`readCommandToken`), `null` without `--crew`. */
   commandToken?: string | null;
@@ -86,6 +89,14 @@ export class Connection {
     return true;
   }
 
+  /** Asks about one cook. The token, when there is one, lets prompts through (ADR-017). */
+  ask(msg: DeskRequest): boolean {
+    if (!this.socket || this.socket.readyState !== OPEN) return false;
+    const token = msg.type === 'cook.log.open' ? this.opts.commandToken : null;
+    this.socket.send(JSON.stringify(token ? { ...msg, token } : msg));
+    return true;
+  }
+
   /** Sends a crew command with the page's token. False when closed or without a token. */
   sendCrew(command: CrewCommandDraft): boolean {
     const token = this.opts.commandToken;
@@ -111,7 +122,9 @@ export class Connection {
     };
     socket.onmessage = (ev) => {
       const msg = parseMessage(ev.data);
-      if (msg) this.opts.onMessage(msg);
+      if (msg) return this.opts.onMessage(msg);
+      const answer = parseDeskMessage(ev.data);
+      if (answer) this.opts.onDesk?.(answer);
     };
     socket.onerror = () => {
       // onclose follows and handles the retry.

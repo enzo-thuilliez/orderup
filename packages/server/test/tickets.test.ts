@@ -8,7 +8,7 @@ import {
   startServer,
   type RunningServer,
 } from '../src/index.js';
-import { connect, git, tempRepo, tmp, waitFor } from './helpers.js';
+import { connect, FAKE_CLAUDE, git, tempRepo, tmp, waitFor } from './helpers.js';
 import {
   githubRepo,
   TicketSource,
@@ -99,6 +99,8 @@ describe('in the kitchen', () => {
       dbPath,
       commandTokenFile: path.join(tmp('orderup-token-'), 'token'),
       execGh: exec,
+      // The plan limits are asked too: never the real CLI.
+      runner: { claudeBin: FAKE_CLAUDE },
     });
     const { ws, messages } = await connect(server.port);
     const tickets = () =>
