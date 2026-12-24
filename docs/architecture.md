@@ -232,6 +232,21 @@ session data.
 
 - Installed hooks forward the payload here and always exit 0 (see [CLI](#cli)).
 
+### `GET /recap`
+
+Today's figures for the service report, as a `RecapResponse`: local midnight to midnight. Same
+`Host` and `Origin` checks as the rest, `cache-control: no-store`. The server reads the transcripts
+changed today when asked, stores nothing, and shares one run between requests that overlap.
+
+- **Cooking**: from a prompt to the end of its turn. **Waiting**: open questions, and finished turns
+  until the next prompt. Transcripts don't record permission prompts, so those count as cooking.
+- A silence counts as cooking up to 30 minutes, and as waiting only if it is shorter than that: past
+  it, the laptop was closed or nobody was there.
+- `claude --fork-session` copies the first session's lines, `uuid` and all (checked on 2.1.358):
+  each `uuid` counts once.
+- It has repo and tool names, never a prompt, a command or a path. The picture hides repo names
+  unless asked, and counts all MCP tools as one.
+
 ## CLI
 
 `orderup` (`packages/cli`) parses flags, then either acts on hooks and exits

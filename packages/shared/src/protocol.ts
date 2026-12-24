@@ -17,6 +17,29 @@ export interface HealthResponse {
   lastHookAt: number | null;
 }
 
+/** `GET /recap`: today, computed from the transcripts on disk when asked. Stored nowhere. */
+export interface RecapResponse {
+  /** Epoch ms: midnight to midnight, local time. */
+  from: number;
+  to: number;
+  sessions: number;
+  /** Names, longest cooking first. */
+  repos: string[];
+  /** Turns the user asked for. */
+  turns: number;
+  /** Subagents started. */
+  helpers: number;
+  cookingMs: number;
+  /** Questions left open, and finished turns waiting for the next prompt. */
+  waitingMs: number;
+  /** Tool calls, most used first. */
+  tools: { name: string; count: number }[];
+  tokens: TokenUsage;
+  /** 0 to 23: the hour with the most cooking. */
+  busiestHour: number | null;
+  longestTurn: { repo: string; ms: number } | null;
+}
+
 /**
  * - `observed`: any Claude Code session on this machine. Read-only, zero tokens.
  * - `crew`: the head chef run by the server as the user's headless `claude` CLI, or one of its

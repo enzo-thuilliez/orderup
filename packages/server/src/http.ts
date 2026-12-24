@@ -2,7 +2,12 @@ import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import path from 'node:path';
-import { COMMAND_TOKEN_META, PROTOCOL_VERSION, type HealthResponse } from 'orderup-shared';
+import {
+  COMMAND_TOKEN_META,
+  PROTOCOL_VERSION,
+  type HealthResponse,
+  type RecapResponse,
+} from 'orderup-shared';
 
 /** Hook payloads include tool inputs, which can hold whole files (Write). */
 const MAX_HOOK_BYTES = 8 * 1024 * 1024;
@@ -41,11 +46,14 @@ export interface HttpOptions {
   webRoot?: string;
   /** Crew command token, injected into the served kitchen page (ADR-015). `--crew` only. */
   commandToken?: string | null;
+  /** Today's figures, for `GET /recap`. Without it the route doesn't exist. */
+  recap?: () => Promise<RecapResponse>;
 }
 
 export function createRequestHandler({
   guard,
   onHook,
+  recap,
   webRoot,
   commandToken = null,
 }: HttpOptions): RequestListener {
@@ -63,6 +71,13 @@ export function createRequestHandler({
       res.setHeader('cache-control', 'no-store');
       const health: HealthResponse = { ok: true, protocol: PROTOCOL_VERSION, lastHookAt };
       return send(res, 200, JSON.stringify(health), 'application/json');
+    }
+    if (pathname === '/recap' && recap && req.method === 'GET') {
+      res.setHeader('cache-control', 'no-store');
+      return void recap().then(
+        (body) => send(res, 200, JSON.stringify(body), 'application/json'),
+        () => send(res, 500, 'recap failed'),
+      );
     }
     if (pathname === '/hook') {
       if (req.method !== 'POST') return send(res, 405, 'method not allowed');

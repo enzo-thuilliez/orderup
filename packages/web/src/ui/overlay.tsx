@@ -14,6 +14,7 @@ import { CookPanel } from './cookPanel';
 import { HostedCard } from './hostedCard';
 import type { HudText } from './hud';
 import { NeedsYouList } from './needsYouList';
+import { ServiceReport, type LoadRecap } from './serviceReport';
 import './hud.css';
 
 export interface OverlayOptions {
@@ -21,6 +22,7 @@ export interface OverlayOptions {
   alerts: AlertHooks;
   /** The public demo page. */
   hosted: boolean;
+  loadRecap: LoadRecap;
   onPick: (id: string) => void;
 }
 
@@ -38,6 +40,7 @@ export class Overlay {
   /** The session in the cook panel. */
   readonly openId = signal<string | null>(null);
   readonly alertsOpen = signal(false);
+  readonly reportOpen = signal(false);
   readonly settings;
   private readonly panelFocus = signal(0);
   private readonly listFocus = signal(0);
@@ -95,6 +98,7 @@ export class Overlay {
           onClose={() => (this.openId.value = null)}
         />
         <AlertSettingsPanel open={this.alertsOpen} settings={this.settings} hooks={alerts} />
+        <ServiceReport open={this.reportOpen} load={this.options.loadRecap} />
         <NeedsYouList cooks={this.waiting.value} now={this.now.value} onPick={onPick} />
         {this.perf.value !== null && <div class="hud-perf">{this.perf}</div>}
       </>

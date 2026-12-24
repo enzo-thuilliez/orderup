@@ -1,0 +1,83 @@
+.report-button {
+  position: absolute;
+  top: 14px;
+  left: 56px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(43 29 20 / 0.6);
+  font-size: 17px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.report {
+  position: absolute;
+  z-index: 3;
+  inset: 24px 0;
+  width: min(320px, calc(100vw - 28px));
+  height: fit-content;
+  max-height: calc(100% - 48px);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: auto;
+}
+.report:focus {
+  outline: none;
+}
+.report p {
+  margin: 0;
+  padding: 14px 20px;
+  border-radius: 12px;
+  background: rgb(43 29 20 / 0.85);
+  text-align: center;
+}
+.report-paper {
+  min-height: 0;
+  overflow: auto;
+  filter: drop-shadow(0 8px 20px rgb(0 0 0 / 0.5));
+}
+.report canvas {
+  display: block;
+  width: 100%;
+}
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgb(43 29 20 / 0.88);
+}
+.report-actions label {
+  flex-basis: 100%;
+  font-size: 13px;
+}
+.report-actions input {
+  margin: 0 6px 0 0;
+  accent-color: var(--copper);
+  vertical-align: -2px;
+}
+.report-actions button {
+  flex: 1;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--copper);
+  color: var(--ticket);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.report-actions .report-close {
+  background: rgb(251 233 208 / 0.18);
+}
+.report :focus-visible,
+.report-button:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: 2px;
+}
