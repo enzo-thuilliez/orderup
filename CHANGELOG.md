@@ -12,6 +12,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - ADR-016: the V1 crew is a head chef plus fixed stations (hot, garde-manger, commis, pastry,
   dish) run as Claude Code subagents. The user talks only to the head chef, reports land on a
   whiteboard, and cooks can be peeked at read-only.
+- Kitchen (web): the bell rings for real. A sound when a cook needs you and a softer one when
+  a turn finishes, an opt-in browser notification that opens the cook's panel, and the number
+  of waiting cooks in the tab title and icon. Settings under the bell button or `M`.
 - Wire protocol: crew types for V1, per ADR-016: the fixed stations, `Ticket`, report cards,
   `talk` / `assign` / `stop` / `approve` / `send-back` commands addressed to the head chef
   only (with a `parseCrewCommand` validator) and their typed `ack` / `error` replies, peek
