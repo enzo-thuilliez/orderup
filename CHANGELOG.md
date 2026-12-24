@@ -71,6 +71,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stations, a run the CLI stops on its budget counts as reaching the daily cap, a run no
   longer starts with less than $0.10 of the cap left, and `assign` refuses a ticket repo that
   is not `owner/name`.
+- Subagents running in the background stay next to their chef until they really finish, and
+  show their own work instead of the chef's. Run `orderup --install-hooks` once to add the two
+  hooks this needs; `orderup --doctor` tells you if they are missing.
 
 ### Changed
 
