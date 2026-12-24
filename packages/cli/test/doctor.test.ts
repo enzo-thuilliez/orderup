@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startServer, type RunningServer } from 'orderup-server';
@@ -69,6 +69,21 @@ describe.skipIf(process.platform === 'win32')('orderup --doctor (temporary HOME)
       name: 'hooks',
       level: 'warn',
       detail: 'missing for Interrupt. Fix: orderup --install-hooks',
+    });
+  });
+
+  it('names the subagent hooks an older install lacks, and how to add them', async () => {
+    const settings = file();
+    await installHooks({ file: settings, port: await freePort(), claude: CLAUDE, io: quiet });
+    const old = JSON.parse(readFileSync(settings, 'utf8')) as { hooks: Record<string, unknown> };
+    delete old.hooks.SubagentStart;
+    delete old.hooks.SubagentStop;
+    writeFileSync(settings, JSON.stringify(old));
+    const report = await runDoctor({ file: settings, port: await freePort(), claude: CLAUDE });
+    expect(report.checks.find((c) => c.name === 'hooks')).toEqual({
+      name: 'hooks',
+      level: 'warn',
+      detail: 'missing for SubagentStart, SubagentStop. Fix: orderup --install-hooks',
     });
   });
 

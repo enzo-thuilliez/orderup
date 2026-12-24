@@ -10,7 +10,10 @@ export type StoreChange =
   { type: 'upsert'; session: SessionView } | { type: 'remove'; sessionId: string };
 
 export interface StoreOptions {
-  /** `done` → `idle` (coffee break) after this long without events. */
+  /**
+   * `done` → `idle` (coffee break) after this long without events. While a subagent still
+   * works in the background, `staleAfterMs` applies instead, here and to `leaveAfterMs`.
+   */
   idleAfterMs?: number;
   /** `working` → `idle` after this long without events (terminal closed without SessionEnd). */
   staleAfterMs?: number;
@@ -45,6 +48,10 @@ export const ABANDONED_AFTER_MS = 120 * MINUTE;
  * for it only contribute token usage (ADR-001), and interrupts: Claude Code before 2.1.335 has
  * no hook for them.
  *
+ * A background subagent's commis only outlives the call that launched it once a
+ * `SubagentStart` hook was seen: hooks installed before OrderUp listened to it never say when
+ * the subagent stops.
+ *
  * A session the crew runner claims (`crew` source) is a crew cook: from then on only the
  * runner's stream drives it, and hook and transcript events for it are dropped. The chef
  * runs the user's own CLI, so their hooks fire for it too, and its stations' hook events
@@ -54,6 +61,8 @@ export const ABANDONED_AFTER_MS = 120 * MINUTE;
 export class SessionStore {
   readonly #sessions = new Map<string, SessionView>();
   readonly #hooked = new Set<string>();
+  /** The installed hooks include `SubagentStart`. */
+  #subagentHooks = false;
   /** Sessions claimed by the crew runner. */
   readonly #crew = new Set<string>();
   /** Crew sessions whose run is still active: no timers. */
@@ -107,6 +116,10 @@ export class SessionStore {
       return;
     } else if (source === 'hook') {
       this.#hooked.add(event.sessionId);
+      if (event.type === 'subagent.start') this.#subagentHooks = true;
+      else if (event.type === 'tool.end' && event.background && !this.#subagentHooks) {
+        event = { ...event, background: false };
+      }
     } else if (this.#hooked.has(event.sessionId) && event.type !== 'usage') {
       // An interrupt older than the last hook (a transcript read late) is already over.
       const last = this.#sessions.get(event.sessionId)?.updatedAt ?? Infinity;
@@ -186,13 +199,20 @@ export class SessionStore {
   /** The next timer for a session, or null for a crew session whose run is active. */
   #timer(s: SessionView): { type: 'idle' | 'end'; at: number } | null {
     if (this.#crewRunning.has(s.sessionId)) return null;
+    const cooking = s.subagents.length > 0;
     switch (s.state) {
       case 'done':
-        return { type: 'idle', at: s.updatedAt + this.#idleAfterMs };
+        return {
+          type: 'idle',
+          at: s.updatedAt + (cooking ? this.#staleAfterMs : this.#idleAfterMs),
+        };
       case 'working':
         return { type: 'idle', at: s.updatedAt + this.#staleAfterMs };
       case 'idle':
-        return { type: 'end', at: s.updatedAt + this.#leaveAfterMs };
+        return {
+          type: 'end',
+          at: s.updatedAt + (cooking ? this.#staleAfterMs : this.#leaveAfterMs),
+        };
       case 'waiting':
         return { type: 'idle', at: s.updatedAt + this.#abandonedAfterMs };
     }

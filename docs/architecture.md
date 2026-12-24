@@ -46,31 +46,58 @@ idle for 10 min ──▶ walks out (removed)
 
 ### Hook → state
 
-| Hook event                           | State / effect                                      | In the kitchen                        |
-| ------------------------------------ | --------------------------------------------------- | ------------------------------------- |
-| `SessionStart`                       | create session, `idle`                              | A cook arrives                        |
-| `UserPromptSubmit`                   | `working`                                           | New ticket, cook heads to the station |
-| `PreToolUse`                         | `working`, activity = tool + target                 | Cooking; bubble shows file or command |
-| `PostToolUse`, `PostToolUseFailure`  | `working`, activity kept until the next             | Keeps cooking                         |
-| `PreToolUse` for `Task`/`Agent`      | add subagent, keyed by `tool_use_id`                | A commis appears next to the chef     |
-| `PostToolUse` for `Task`/`Agent`     | remove that subagent                                | The commis leaves                     |
-| `PermissionRequest`, `Notification`  | `waiting`                                           | The bell rings at the pass            |
-| `Notification` of type `idle_prompt` | ignored (the turn is already `done`)                |                                       |
-| `Stop`                               | `done`, subagents cleared                           | Plate at the pass, "Order up!"        |
-| `Interrupt`                          | `idle`: the user pressed Esc or denied a permission | Back from the pass, coffee break      |
-| `SessionEnd`                         | remove session                                      | Cook leaves by the back door          |
+| Hook event                           | State / effect                                                                 | In the kitchen                        |
+| ------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------- |
+| `SessionStart`                       | create session, `idle`                                                         | A cook arrives                        |
+| `UserPromptSubmit`                   | `working`                                                                      | New ticket, cook heads to the station |
+| `PreToolUse`                         | `working`, activity = tool + target                                            | Cooking; bubble shows file or command |
+| `PostToolUse`, `PostToolUseFailure`  | `working`, activity kept until the next                                        | Keeps cooking                         |
+| `PreToolUse` for `Task`/`Agent`      | add subagent, keyed by `tool_use_id`                                           | A commis appears next to the chef     |
+| `PostToolUse` for `Task`/`Agent`     | remove that subagent, unless it was only launched in the background            | The commis leaves, or keeps working   |
+| `SubagentStart`                      | link the subagent to its `agent_id`, or add it                                 | The commis is there                   |
+| Tool hooks with a linked `agent_id`  | activity of that subagent, not the chef's                                      | The commis cooks                      |
+| `SubagentStop`                       | remove that subagent; unknown ids ignored                                      | The commis leaves                     |
+| `PermissionRequest`, `Notification`  | `waiting`                                                                      | The bell rings at the pass            |
+| `Notification` of type `idle_prompt` | ignored (the turn is already `done`)                                           |                                       |
+| `Stop`                               | `done`, subagents cleared except linked ones still running                     | Plate at the pass, "Order up!"        |
+| `Interrupt`                          | `idle`: the user pressed Esc or denied a permission; linked subagents carry on | Back from the pass, coffee break      |
+| `SessionEnd`                         | remove session                                                                 | Cook leaves by the back door          |
 
-Subagent tool calls report the parent's `session_id`, so they show as the chef's activity.
-Background subagents return from `Task` immediately, so their commis leaves early (V0 limit).
+#### Subagents
+
+What Claude Code 2.1.358 sends for two parallel `Explore` subagents (recorded in
+`packages/server/test/fixtures/subagents-*.jsonl`):
+
+- Hooks fired inside a subagent carry the parent's `session_id` plus `agent_id` and
+  `agent_type`. `tool_use_id` is then the id of the subagent's own tool call.
+- `SubagentStart` has no `tool_use_id`. The two ids only meet in the `Agent` call's
+  `PostToolUse`: its `tool_use_id`, and `tool_response.agentId`, which equals `agent_id`.
+- In the background, `PostToolUse` fires at launch with `status: "async_launched"`, within a
+  millisecond of `SubagentStart`. In the foreground it fires after `SubagentStop`, with
+  `status: "completed"`.
+- `Stop` lists the subagents still running in `background_tasks`, with their `agent_id` as `id`.
+
+So a commis appears at `PreToolUse`, keyed by `tool_use_id`, and `SubagentStart` links the
+oldest unlinked commis of its type to the `agent_id`. Two parallel subagents of one type may be
+linked crosswise: they look the same, and every later event goes by `agent_id`. Hooks run in the
+background, so `PostToolUse` and `SubagentStart` are handled in either order.
+
+- A subagent asking for permission rings the chef's bell, until that subagent goes on.
+- Hooks installed before OrderUp listened to `SubagentStart` keep the old behaviour: a background
+  commis leaves at launch and its work shows as the chef's. `orderup --doctor` names the missing
+  events; `orderup --install-hooks` adds them. Sessions followed by transcript only behave the
+  same way.
 
 ### Timers (store)
 
-| Condition                           | Effect          | In the kitchen          |
-| ----------------------------------- | --------------- | ----------------------- |
-| `done` with no events for 5 min     | `idle`          | Coffee break out back   |
-| `working` with no events for 30 min | `idle`          | Terminal closed quietly |
-| `waiting` with no events for 2 h    | `idle`          | The bell stops ringing  |
-| `idle` with no events for 10 min    | session removed | Cook walks out          |
+| Condition                                                  | Effect          | In the kitchen          |
+| ---------------------------------------------------------- | --------------- | ----------------------- |
+| `done` with no events for 5 min                            | `idle`          | Coffee break out back   |
+| `done` with a subagent still working, no events for 30 min | `idle`          | Coffee break out back   |
+| `working` with no events for 30 min                        | `idle`          | Terminal closed quietly |
+| `waiting` with no events for 2 h                           | `idle`          | The bell stops ringing  |
+| `idle` with no events for 10 min                           | session removed | Cook walks out          |
+| `idle` with a subagent still working, no events for 30 min | session removed | Cook walks out          |
 
 After 2 h (`abandonedAfterMs`) nobody is coming to answer, or the terminal was closed without a
 `SessionEnd`: one ghost must not make the bell meaningless. A cook who walked out
@@ -130,17 +157,21 @@ older than the session's last hook.
 All hook payloads share `session_id`, `transcript_path`, `cwd`, `hook_event_name` and usually
 `permission_mode`. Event-specific fields OrderUp uses:
 
-| Event                               | Fields used                              |
-| ----------------------------------- | ---------------------------------------- |
-| `SessionStart`                      | none beyond the common ones              |
-| `UserPromptSubmit`                  | none (`prompt` is never read)            |
-| `PreToolUse`                        | `tool_name`, `tool_input`, `tool_use_id` |
-| `PostToolUse`, `PostToolUseFailure` | `tool_name`, `tool_use_id`               |
-| `PermissionRequest`                 | none beyond the common ones              |
-| `Notification`                      | `notification_type`, `message`           |
-| `Stop`, `Interrupt`, `SessionEnd`   | none beyond the common ones              |
+| Event                               | Fields used                                                       |
+| ----------------------------------- | ----------------------------------------------------------------- |
+| `SessionStart`                      | none beyond the common ones                                       |
+| `UserPromptSubmit`                  | none (`prompt` is never read)                                     |
+| `PreToolUse`                        | `tool_name`, `tool_input`, `tool_use_id`                          |
+| `PostToolUse`, `PostToolUseFailure` | `tool_name`, `tool_use_id`, `tool_response.agentId` and `.status` |
+| `PermissionRequest`                 | none beyond the common ones                                       |
+| `Notification`                      | `notification_type`, `message`                                    |
+| `SubagentStart`                     | `agent_id`, `agent_type`                                          |
+| `SubagentStop`                      | `agent_id`                                                        |
+| `Stop`                              | `background_tasks[].id`                                           |
+| `Interrupt`, `SessionEnd`           | none beyond the common ones                                       |
 
-Other events (`SubagentStart`, `SubagentStop`, `PreCompact`, …) are accepted and ignored.
+Tool, permission and notification hooks also use `agent_id` when they fire inside a subagent.
+Other events (`PreCompact`, …) are accepted and ignored.
 Payloads differ across Claude Code versions (checked against 2.1.x): every field except
 `session_id` and `hook_event_name` is optional.
 
