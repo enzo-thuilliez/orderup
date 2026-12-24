@@ -79,6 +79,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Issue board: with `--crew`, the open GitHub issues of the crew's repo hang on the kitchen
   wall. Click the board, press `I`, or press `F` in front of it for the whole list, with
   links.
+- Pull request board: with `--crew`, the open pull requests of the crew's repo hang next to
+  the issues, with their checks, review and branch. Click it or press `P` for the list, with
+  links.
 - ADR-017: one kitchen per repo, picked on arrival from local checkouts, with a HUD (cooks,
   cost, tokens, spend, plan limits), a cook panel with a live terminal and a Changes tab, and
   Issues, Pull requests and reports boards on the walls. Prompt text may show in the terminal
