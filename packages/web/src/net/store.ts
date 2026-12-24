@@ -10,8 +10,9 @@ import {
 } from 'orderup-shared';
 
 export type TicketsMessage = Extract<CrewEvent, { type: 'crew.tickets' }>;
+export type PullsMessage = Extract<CrewEvent, { type: 'crew.pulls' }>;
 /** What the kitchen listens to. The other crew messages have no place in it yet. */
-export type KitchenMessage = ServerMessage | TicketsMessage;
+export type KitchenMessage = ServerMessage | TicketsMessage | PullsMessage;
 
 export type ConnectionStatus = 'connecting' | 'open' | 'closed' | 'incompatible' | 'demo';
 
@@ -23,10 +24,19 @@ export interface KitchenState {
   sessions: ReadonlyMap<string, SessionView>;
   /** The crew's GitHub issues. Null without `--crew`. */
   tickets: TicketsMessage | null;
+  /** Its pull requests. */
+  pulls: PullsMessage | null;
 }
 
 export function initialState(status: ConnectionStatus = 'connecting'): KitchenState {
-  return { status, serverVersion: null, serverProtocol: null, sessions: new Map(), tickets: null };
+  return {
+    status,
+    serverVersion: null,
+    serverProtocol: null,
+    sessions: new Map(),
+    tickets: null,
+    pulls: null,
+  };
 }
 
 export function applyMessage(state: KitchenState, msg: KitchenMessage): KitchenState {
@@ -40,9 +50,16 @@ export function applyMessage(state: KitchenState, msg: KitchenMessage): KitchenS
           serverProtocol: msg.protocol,
           sessions: new Map(),
           tickets: null,
+          pulls: null,
         };
       }
-      return { ...state, serverVersion: msg.serverVersion, serverProtocol: null, tickets: null };
+      return {
+        ...state,
+        serverVersion: msg.serverVersion,
+        serverProtocol: null,
+        tickets: null,
+        pulls: null,
+      };
     }
     case 'snapshot': {
       if (state.status === 'incompatible') return state;
@@ -62,6 +79,8 @@ export function applyMessage(state: KitchenState, msg: KitchenMessage): KitchenS
     }
     case 'crew.tickets':
       return { ...state, tickets: msg };
+    case 'crew.pulls':
+      return { ...state, pulls: msg };
     case 'command.result':
       return state;
   }
@@ -80,6 +99,7 @@ const MESSAGE_TYPES = new Set<string>([
   'session.remove',
   'command.result',
   'crew.tickets',
+  'crew.pulls',
 ]);
 
 /** Parse a WebSocket frame. Returns null for anything that isn't a well-formed server message. */
@@ -109,6 +129,10 @@ export function parseMessage(raw: unknown): KitchenMessage | null {
       return Array.isArray(data.tickets) && data.tickets.every(isTicket)
         ? (data as unknown as KitchenMessage)
         : null;
+    case 'crew.pulls':
+      return Array.isArray(data.pulls) && data.pulls.every(isPull)
+        ? (data as unknown as KitchenMessage)
+        : null;
     default:
       return typeof data.id === 'string' ? (data as unknown as ServerMessage) : null;
   }
@@ -129,12 +153,19 @@ function isSession(v: unknown): v is SessionView {
 }
 
 function isTicket(v: unknown): boolean {
+  return isOnGithub(v) && Array.isArray(v.labels);
+}
+
+function isPull(v: unknown): boolean {
+  return isOnGithub(v) && typeof v.branch === 'string';
+}
+
+function isOnGithub(v: unknown): v is Record<string, unknown> {
   return (
     isObject(v) &&
     typeof v.number === 'number' &&
     typeof v.title === 'string' &&
-    typeof v.url === 'string' &&
-    Array.isArray(v.labels)
+    typeof v.url === 'string'
   );
 }
 

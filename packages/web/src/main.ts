@@ -4,7 +4,7 @@ import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Chimes } from './audio/chimes';
 import { CameraRig } from './controls/cameraRig';
 import { demoRecap } from './demo/recap';
-import { demoTickets } from './demo/tickets';
+import { demoPulls, demoTickets } from './demo/tickets';
 import { DemoFeed, demoCount, isDemo } from './demo/script';
 import {
   badgeIcon,
@@ -14,7 +14,7 @@ import {
   waitingCount,
   type Alerts,
 } from './logic/alerts';
-import { isReading, issueBoard } from './logic/boards';
+import { isReading, issueBoard, pullBoard, type BoardName } from './logic/boards';
 import { displayName, nearest } from './logic/cook';
 import {
   inKitchen,
@@ -94,8 +94,12 @@ void import('./scene/props')
   .catch((err: unknown) => console.warn('The kitchen could not load its models.', err))
   .finally(() => document.getElementById('loading')?.remove());
 const cooks = new Cooks(scene, kitchen.rail);
-const issues = new WallBoard(-0.8);
-scene.add(issues.object);
+const boards: Record<BoardName, WallBoard> = {
+  issues: new WallBoard(-0.8),
+  pulls: new WallBoard(0.84),
+};
+const boardNames = Object.keys(boards) as BoardName[];
+for (const name of boardNames) scene.add(boards[name].object);
 const rig = new CameraRig(camera, renderer.domElement);
 /** The page on GitHub Pages (`npm run build:pages`): always the demo, there is no server to reach. */
 const hosted = import.meta.env.MODE === 'pages';
@@ -191,6 +195,7 @@ function setStatus(status: ConnectionStatus): void {
 if (demo) {
   new DemoFeed(dispatch, undefined, undefined, demoCount(location.search)).start();
   dispatch(demoTickets());
+  dispatch(demoPulls());
 } else {
   const conn = new Connection({
     url: socketUrl(location),
@@ -225,7 +230,7 @@ function showKitchen(id: KitchenId | undefined): void {
   cooks.clear();
   closePanel();
   rig.releaseKeys();
-  overlay.boardOpen.value = false;
+  overlay.boardOpen.value = null;
   if (id === undefined) {
     rig.unlock();
     overlay.alertsOpen.value = false;
@@ -265,9 +270,12 @@ function refresh(): void {
   else shown = kitchenId === undefined ? new Map() : inKitchen(state.sessions, kitchenId);
   cooks.sync(shown);
   updateOverlay();
-  const board = issueBoard(state.tickets, kitchenId);
-  issues.draw(board);
-  overlay.issues.value = board;
+  const lists = {
+    issues: issueBoard(state.tickets, kitchenId),
+    pulls: pullBoard(state.pulls, kitchenId),
+  };
+  for (const name of boardNames) boards[name].draw(lists[name]);
+  overlay.boards.value = lists;
   const all = [...state.sessions.values()];
   const reachable = state.status === 'open' || (state.status === 'closed' && all.length > 0);
   overlay.picker.value = picking && reachable ? repos && kitchenEntries(repos, all) : undefined;
@@ -309,22 +317,33 @@ function focusedCook(): string | null {
 function openPanel(id: string): void {
   if (!shown.has(id)) return;
   updateOverlay();
-  overlay.boardOpen.value = false;
+  overlay.boardOpen.value = null;
   overlay.openId.value = id;
   rig.releaseKeys();
   rig.unlock();
 }
 
-function toggleBoard(): void {
+function toggleBoard(name: BoardName): void {
+  const open = overlay.boardOpen.value === name ? null : name;
   rig.releaseKeys();
   rig.unlock();
   closePanel();
-  overlay.boardOpen.value = !overlay.boardOpen.value;
+  overlay.boardOpen.value = open;
 }
 
-/** The walker stands in front of the board. */
-function readingBoard(): boolean {
-  return rig.mode === 'walk' && isReading(rig.feet, rig.lookPoint(1), issues.spot);
+/** The board in front of the walker, if any: the nearest to where they look. */
+function readingBoard(): BoardName | null {
+  if (rig.mode !== 'walk') return null;
+  const { feet } = rig;
+  const ahead = rig.lookPoint(1);
+  const off = (name: BoardName) => {
+    const { spot } = boards[name];
+    // Where the look meets the wall, against the middle of the board.
+    const reach = (spot.x - feet.x) / (ahead.x - feet.x);
+    return Math.abs(feet.z + reach * (ahead.z - feet.z) - spot.z);
+  };
+  const seen = boardNames.filter((name) => isReading(feet, ahead, boards[name].spot));
+  return seen.sort((a, b) => off(a) - off(b))[0] ?? null;
 }
 
 function closePanel(): void {
@@ -385,7 +404,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     (document.activeElement as HTMLElement | null)?.blur();
     if (overlay.reportOpen.value) overlay.reportOpen.value = false;
-    else if (overlay.boardOpen.value) overlay.boardOpen.value = false;
+    else if (overlay.boardOpen.value) overlay.boardOpen.value = null;
     else closePanel();
     return;
   }
@@ -409,8 +428,14 @@ window.addEventListener('keydown', (e) => {
     openKitchen(undefined);
     return;
   }
-  if (e.code === 'KeyI' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    toggleBoard();
+  if (
+    (e.code === 'KeyI' || e.code === 'KeyP') &&
+    !e.repeat &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey
+  ) {
+    toggleBoard(e.code === 'KeyI' ? 'issues' : 'pulls');
     return;
   }
   if (e.code === 'KeyL' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -438,8 +463,9 @@ window.addEventListener('keydown', (e) => {
       return;
     }
     const id = focusedCook();
+    const board = overlay.boardOpen.value ?? readingBoard();
     if (id) openPanel(id);
-    else if (overlay.boardOpen.value || readingBoard()) toggleBoard();
+    else if (board) toggleBoard(board);
     return;
   }
   if (MOVE_KEYS.has(e.code) && !overlay.openId.value) {
@@ -469,11 +495,12 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   ray.setFromCamera(ndc, camera);
   const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
   const id = cooks.pick(ray) ?? (touch ? cooks.pickNear(at, view(), 28) : null);
+  const board = boardNames.find((name) => boards[name].isHit(ray));
   if (id) openPanel(id);
-  else if (issues.isHit(ray)) toggleBoard();
+  else if (board) toggleBoard(board);
   else {
     closePanel();
-    overlay.boardOpen.value = false;
+    overlay.boardOpen.value = null;
   }
 });
 
@@ -546,7 +573,7 @@ renderer.setAnimationLoop((now) => {
   // Reduced motion: the stove flames and the pass bell hold still too.
   kitchen.update(reducedMotion ? 0 : elapsed, ringing && !reducedMotion);
   kitchen.fadeWalls(camera.position, rig.mode === 'orbit');
-  issues.object.visible = camera.position.x > ROOM.minX;
+  for (const name of boardNames) boards[name].object.visible = camera.position.x > ROOM.minX;
 
   const focus = overlay.openId.value ? null : focusedCook();
   if (focus !== lastFocus) {
@@ -555,8 +582,10 @@ renderer.setAnimationLoop((now) => {
     const s = focus ? shown.get(focus) : undefined;
     walkerSees = s ? `E wave at ${displayName(s)} · F open panel` : null;
   }
-  const reading = !walkerSees && !overlay.boardOpen.value && readingBoard();
-  overlay.prompt.value = walkerSees ?? (reading ? 'F read the issues' : null);
+  const reading = walkerSees || overlay.boardOpen.value ? null : readingBoard();
+  overlay.prompt.value = reading
+    ? `F read the ${reading === 'issues' ? 'issues' : 'pull requests'}`
+    : walkerSees;
 
   renderer.render(scene, camera);
   labels.render(scene, camera);

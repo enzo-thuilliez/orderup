@@ -420,7 +420,7 @@ The command channel above handles crew commands; crew events are types only for 
 taskId }`, `crew.message.delta`, `crew.run.ended { status, usage }`,
   `crew.budget.exceeded { runId, capUsd, spentUsd }`, `crew.card.created` and
   `crew.card.updated { card }`, `crew.peek { peek }`, and
-  `crew.tickets { tickets, status, message, updatedAt }` (see Tickets below).
+  `crew.tickets { repoId, tickets, status, message, updatedAt }` and `crew.pulls`, the same with `pulls` (see Tickets below).
 - **Peek** (`CookPeek`): station, crew state, current tool and target, files touched, the
   last few assistant messages and, for a station, the `description` of the dispatching
   `Agent` call. It is built in memory from hooks and transcripts. No type carries prompt
@@ -502,6 +502,9 @@ updated first.
 - The kitchen draws the first cards on a board on the left wall (`scene/wallBoard.ts`). A click,
   `I`, or `F` in front of it opens the whole list, with links to GitHub. In another repo's kitchen,
   or without `--crew`, the board says why it is empty.
+- `PullSource`, in the same file, does the same for open pull requests: `gh pr list` every 90 s, sent
+  as `crew.pulls`, on a second board (`P`). A pull request's checks count as `failing` as soon as
+  one failed or was cancelled, else `running` while one is not finished, else `passing`.
 
 ### Station definitions
 

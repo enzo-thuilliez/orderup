@@ -6,7 +6,7 @@ import { batch, signal } from '@preact/signals';
 import type { SessionView } from 'orderup-shared';
 import { render } from 'preact';
 import type { CameraMode } from '../controls/cameraRig';
-import type { Board } from '../logic/boards';
+import type { Board, BoardName } from '../logic/boards';
 import type { KitchenEntry, KitchenId } from '../logic/kitchens';
 import type { WaitingCook } from '../logic/needsYou';
 import type { AlertSettings } from '../logic/settings';
@@ -50,8 +50,8 @@ export class Overlay {
   readonly picker = signal<readonly KitchenEntry[] | null | undefined>(undefined);
   /** The open kitchen, and how many cooks wait in the others. Null in the demo. */
   readonly kitchen = signal<{ name: string; elsewhere: number } | null>(null);
-  readonly issues = signal<Board | null>(null);
-  readonly boardOpen = signal(false);
+  readonly boards = signal<Record<BoardName, Board> | null>(null);
+  readonly boardOpen = signal<BoardName | null>(null);
   readonly alertsOpen = signal(false);
   readonly reportOpen = signal(false);
   readonly settings;
@@ -90,6 +90,7 @@ export class Overlay {
   private view() {
     const { onPick, onPickKitchen, onLeaveKitchen, alerts, hosted } = this.options;
     const kitchen = this.kitchen.value;
+    const board = this.boardOpen.value && this.boards.value?.[this.boardOpen.value];
     const openId = this.openId.value;
     const session = (openId && this.sessions.value.get(openId)) || null;
     if (this.picker.value !== undefined) {
@@ -118,9 +119,7 @@ export class Overlay {
         />
         <AlertSettingsPanel open={this.alertsOpen} settings={this.settings} hooks={alerts} />
         <ServiceReport open={this.reportOpen} load={this.options.loadRecap} />
-        {this.boardOpen.value && this.issues.value && (
-          <BoardPanel board={this.issues.value} onClose={() => (this.boardOpen.value = false)} />
-        )}
+        {board && <BoardPanel board={board} onClose={() => (this.boardOpen.value = null)} />}
         <NeedsYouList cooks={this.waiting.value} now={this.now.value} onPick={onPick} />
         {kitchen && <KitchenButton {...kitchen} onClick={onLeaveKitchen} />}
         {this.perf.value !== null && <div class="hud-perf">{this.perf}</div>}

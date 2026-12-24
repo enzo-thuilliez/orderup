@@ -13,6 +13,7 @@ const ROWS = 3;
 const HEADER = 92;
 const GAP = 18;
 const FONT = 'system-ui, sans-serif';
+const TONES = { good: palette.leaf, bad: palette.tomato, busy: palette.brass };
 
 const paper = new THREE.PlaneGeometry(WIDTH, HEIGHT);
 const frame = new THREE.BoxGeometry(WIDTH + 0.1, HEIGHT + 0.1, 0.04);
@@ -101,6 +102,11 @@ function drawCards(g: CanvasRenderingContext2D, items: readonly BoardItem[]): vo
       return;
     }
     const item = items[i]!;
+    if (item.tone) {
+      g.fillStyle = css(TONES[item.tone]);
+      g.fillRect(x, y, 8, h);
+      g.fillStyle = css(palette.ticketInk);
+    }
     g.textAlign = 'left';
     g.font = `bold 30px ${FONT}`;
     g.fillText(`#${item.number}`, x + 14, y + 26);

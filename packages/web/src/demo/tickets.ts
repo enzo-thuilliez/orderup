@@ -1,4 +1,5 @@
-import type { TicketsMessage } from '../net/store';
+import type { PullRequest } from 'orderup-shared';
+import type { PullsMessage, TicketsMessage } from '../net/store';
 
 const ISSUES: readonly [number, string, string[]][] = [
   [48, 'The soup is too salty after a resume', ['bug']],
@@ -21,6 +22,47 @@ export function demoTickets(): TicketsMessage {
       labels,
       url: '',
     })),
+    status: 'ok',
+    message: null,
+    updatedAt: 0,
+  };
+}
+
+const PULLS: readonly Pick<
+  PullRequest,
+  'number' | 'title' | 'branch' | 'draft' | 'review' | 'ci'
+>[] = [
+  {
+    number: 50,
+    title: 'Less salt after a resume',
+    branch: 'fix/48-salt',
+    draft: false,
+    review: 'approved',
+    ci: 'passing',
+  },
+  {
+    number: 49,
+    title: 'Dessert menu',
+    branch: 'feat/47-dessert',
+    draft: false,
+    review: 'required',
+    ci: 'running',
+  },
+  {
+    number: 46,
+    title: 'Rewire the oven timer',
+    branch: 'fix/45-oven',
+    draft: true,
+    review: null,
+    ci: 'failing',
+  },
+];
+
+export function demoPulls(): PullsMessage {
+  return {
+    type: 'crew.pulls',
+    repoId: null,
+    pulls: PULLS.map((pull) => ({ repo: 'demo/kitchen', ...pull, url: '' })),
     status: 'ok',
     message: null,
     updatedAt: 0,

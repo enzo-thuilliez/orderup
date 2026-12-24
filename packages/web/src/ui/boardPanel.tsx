@@ -6,7 +6,9 @@ import './boardPanel.css';
 function Card({ item }: { item: BoardItem }) {
   const content = (
     <>
-      <span class="board-number">#{item.number}</span>
+      <span class="board-number" data-tone={item.tone}>
+        #{item.number}
+      </span>
       <span>{item.title}</span>
       {item.tags.length > 0 && <span class="board-tags">{item.tags.join(' · ')}</span>}
     </>

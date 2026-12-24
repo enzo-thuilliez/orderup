@@ -501,6 +501,20 @@ export interface CookPeek {
 
 // ─── Crew events ─────────────────────────────────────────────────────────────────────────
 
+/** An open pull request of the crew's repo, from `gh pr list`. */
+export interface PullRequest {
+  repo: string;
+  number: number;
+  title: string;
+  branch: string;
+  draft: boolean;
+  /** Null when nobody has to review it. */
+  review: 'approved' | 'changes-requested' | 'required' | null;
+  /** All its checks together. Null without checks. */
+  ci: 'passing' | 'failing' | 'running' | null;
+  url: string;
+}
+
 /** Server → client crew progress, broadcast to every client. */
 export type CrewEvent =
   | {
@@ -526,6 +540,15 @@ export type CrewEvent =
   | { type: 'crew.card.updated'; card: ReportCard }
   | { type: 'crew.peek'; peek: CookPeek }
   | {
+      type: 'crew.pulls';
+      /** As in `crew.tickets`. */
+      repoId: string | null;
+      pulls: PullRequest[];
+      status: TicketSourceStatus;
+      message: string | null;
+      updatedAt: number | null;
+    }
+  | {
       type: 'crew.tickets';
       /** `SessionView.repoId` of the crew's repo: the kitchen they belong to. */
       repoId: string | null;
@@ -539,7 +562,7 @@ export type CrewEvent =
     };
 
 /**
- * Health of the GitHub ticket source (`gh issue list`):
+ * Health of a GitHub source (`gh issue list`, `gh pr list`):
  * - `ok`: the last poll succeeded
  * - `gh-missing`: the `gh` CLI is not installed or not on PATH
  * - `unauthenticated`: `gh` is not logged in

@@ -1,6 +1,6 @@
 /** What the boards on the walls say (ADR-017 point 6). Pure. */
 import type { TicketSourceStatus } from 'orderup-shared';
-import type { TicketsMessage } from '../net/store';
+import type { PullsMessage, TicketsMessage } from '../net/store';
 import type { KitchenId } from './kitchens';
 import type { Point } from './layout';
 
@@ -8,9 +8,13 @@ export interface BoardItem {
   number: number;
   title: string;
   tags: readonly string[];
+  /** How its checks are doing. The tags say it too: colour is never alone. */
+  tone: 'good' | 'bad' | 'busy' | null;
   /** On GitHub, `https:` only, or null. */
   url: string | null;
 }
+
+export type BoardName = 'issues' | 'pulls';
 
 export interface Board {
   title: string;
@@ -41,18 +45,54 @@ export function boardNote(
 
 /** `kitchen` undefined: the demo, where every repo shares one kitchen. */
 export function issueBoard(tickets: TicketsMessage | null, kitchen: KitchenId | undefined): Board {
-  const title = 'Issues';
-  if (!tickets) return { title, items: [], note: WITHOUT_CREW };
-  if (kitchen !== undefined && kitchen !== tickets.repoId) {
-    return { title, items: [], note: 'The crew works in another repo: its issues are there.' };
+  return boardOf('Issues', 'No open issue.', tickets, kitchen, (source) =>
+    source.tickets.map((t) => ({
+      number: t.number,
+      title: t.title,
+      tags: t.labels,
+      tone: null,
+      url: webUrl(t.url),
+    })),
+  );
+}
+
+export function pullBoard(pulls: PullsMessage | null, kitchen: KitchenId | undefined): Board {
+  return boardOf('Pull requests', 'No open pull request.', pulls, kitchen, (source) =>
+    source.pulls.map((p) => ({
+      number: p.number,
+      title: p.title,
+      tags: [
+        p.draft ? 'draft' : null,
+        p.ci && `checks ${p.ci}`,
+        p.review && REVIEWS[p.review],
+        p.branch,
+      ].filter((tag): tag is string => Boolean(tag)),
+      tone: p.ci && TONES[p.ci],
+      url: webUrl(p.url),
+    })),
+  );
+}
+
+const REVIEWS = {
+  approved: 'approved',
+  'changes-requested': 'changes requested',
+  required: 'needs a review',
+} as const;
+const TONES = { passing: 'good', failing: 'bad', running: 'busy' } as const;
+
+function boardOf<M extends TicketsMessage | PullsMessage>(
+  title: string,
+  empty: string,
+  source: M | null,
+  kitchen: KitchenId | undefined,
+  read: (source: M) => BoardItem[],
+): Board {
+  if (!source) return { title, items: [], note: WITHOUT_CREW };
+  if (kitchen !== undefined && kitchen !== source.repoId) {
+    return { title, items: [], note: 'The crew works in another repo: look in its kitchen.' };
   }
-  const items = tickets.tickets.map((t) => ({
-    number: t.number,
-    title: t.title,
-    tags: t.labels,
-    url: webUrl(t.url),
-  }));
-  return { title, items, note: boardNote(tickets, items.length ? null : 'No open issue.') };
+  const items = read(source);
+  return { title, items, note: boardNote(source, items.length ? null : empty) };
 }
 
 /** The address becomes a link: never anything but a web page. */
