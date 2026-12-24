@@ -1,4 +1,5 @@
-import { COMMAND_TOKEN_META, type ServerMessage } from 'orderup-shared';
+import { COMMAND_TOKEN_META } from 'orderup-shared';
+import type { KitchenMessage } from '../src/net/store';
 import { describe, expect, it } from 'vitest';
 import {
   Connection,
@@ -43,7 +44,7 @@ function setup(commandToken: string | null = null) {
   const sockets: FakeSocket[] = [];
   const timers: { fn: () => void; ms: number }[] = [];
   const statuses: ConnectionStatus[] = [];
-  const messages: ServerMessage[] = [];
+  const messages: KitchenMessage[] = [];
   const conn = new Connection({
     url: 'ws://127.0.0.1:7717/ws',
     onMessage: (m) => messages.push(m),

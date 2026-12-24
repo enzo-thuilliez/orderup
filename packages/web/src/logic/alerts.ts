@@ -2,7 +2,8 @@
  * Which session changes are worth a sound or a notification. Pure: `main.ts` feeds it every
  * server message as it arrives, background tab included, and plays what it returns.
  */
-import type { CookState, ServerMessage } from 'orderup-shared';
+import type { CookState } from 'orderup-shared';
+import type { KitchenMessage } from '../net/store';
 
 /** Cooks that start waiting or finish within this long of the last sound share it. */
 export const COALESCE_MS = 1_500;
@@ -31,7 +32,7 @@ export function initialAlerts(): AlertState {
 
 export function stepAlerts(
   state: AlertState,
-  msg: ServerMessage,
+  msg: KitchenMessage,
   now: number,
 ): { state: AlertState; alerts: Alerts } {
   const alerts: Alerts = { sound: null, waiting: null, resolved: [] };

@@ -527,6 +527,8 @@ export type CrewEvent =
   | { type: 'crew.peek'; peek: CookPeek }
   | {
       type: 'crew.tickets';
+      /** `SessionView.repoId` of the crew's repo: the kitchen they belong to. */
+      repoId: string | null;
       /** Open issues of the brigade's repos, the last good list when a poll fails. */
       tickets: Ticket[];
       status: TicketSourceStatus;

@@ -6,10 +6,12 @@ import { batch, signal } from '@preact/signals';
 import type { SessionView } from 'orderup-shared';
 import { render } from 'preact';
 import type { CameraMode } from '../controls/cameraRig';
+import type { Board } from '../logic/boards';
 import type { KitchenEntry, KitchenId } from '../logic/kitchens';
 import type { WaitingCook } from '../logic/needsYou';
 import type { AlertSettings } from '../logic/settings';
 import { AlertSettingsPanel, type AlertHooks } from './alertSettings';
+import { BoardPanel } from './boardPanel';
 import { CookList } from './cookList';
 import { CookPanel } from './cookPanel';
 import { HostedCard } from './hostedCard';
@@ -38,7 +40,7 @@ export class Overlay {
   readonly hud = signal<HudText>({ status: '', notice: null });
   readonly help = signal('');
   readonly mode = signal<CameraMode>('orbit');
-  /** The cook in front of the walker. */
+  /** What the walker can do with who, or what, is in front. */
   readonly prompt = signal<string | null>(null);
   /** `?fps`. */
   readonly perf = signal<string | null>(null);
@@ -48,6 +50,8 @@ export class Overlay {
   readonly picker = signal<readonly KitchenEntry[] | null | undefined>(undefined);
   /** The open kitchen, and how many cooks wait in the others. Null in the demo. */
   readonly kitchen = signal<{ name: string; elsewhere: number } | null>(null);
+  readonly issues = signal<Board | null>(null);
+  readonly boardOpen = signal(false);
   readonly alertsOpen = signal(false);
   readonly reportOpen = signal(false);
   readonly settings;
@@ -99,7 +103,7 @@ export class Overlay {
         <div class="hud-status">{this.hud.value.status}</div>
         {this.hud.value.notice && <div class="hud-notice">{this.hud.value.notice}</div>}
         <div class="hud-help">{this.help}</div>
-        {this.prompt.value && <div class="hud-prompt">E wave at {this.prompt} · F open panel</div>}
+        {this.prompt.value && <div class="hud-prompt">{this.prompt}</div>}
         {this.mode.value === 'walk' && <div class="hud-crosshair" />}
         <CookList
           sessions={this.sessions.value}
@@ -114,6 +118,9 @@ export class Overlay {
         />
         <AlertSettingsPanel open={this.alertsOpen} settings={this.settings} hooks={alerts} />
         <ServiceReport open={this.reportOpen} load={this.options.loadRecap} />
+        {this.boardOpen.value && this.issues.value && (
+          <BoardPanel board={this.issues.value} onClose={() => (this.boardOpen.value = false)} />
+        )}
         <NeedsYouList cooks={this.waiting.value} now={this.now.value} onPick={onPick} />
         {kitchen && <KitchenButton {...kitchen} onClick={onLeaveKitchen} />}
         {this.perf.value !== null && <div class="hud-perf">{this.perf}</div>}

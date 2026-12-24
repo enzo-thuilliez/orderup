@@ -2,7 +2,16 @@
  * The kitchen's view of the server: connection status plus every live session.
  * `applyMessage` is a pure reducer over `ServerMessage`s (snapshot, then diffs).
  */
-import { PROTOCOL_VERSION, type ServerMessage, type SessionView } from 'orderup-shared';
+import {
+  PROTOCOL_VERSION,
+  type CrewEvent,
+  type ServerMessage,
+  type SessionView,
+} from 'orderup-shared';
+
+export type TicketsMessage = Extract<CrewEvent, { type: 'crew.tickets' }>;
+/** What the kitchen listens to. The other crew messages have no place in it yet. */
+export type KitchenMessage = ServerMessage | TicketsMessage;
 
 export type ConnectionStatus = 'connecting' | 'open' | 'closed' | 'incompatible' | 'demo';
 
@@ -12,13 +21,15 @@ export interface KitchenState {
   /** Protocol version announced by the server, when it differs from ours. */
   serverProtocol: number | null;
   sessions: ReadonlyMap<string, SessionView>;
+  /** The crew's GitHub issues. Null without `--crew`. */
+  tickets: TicketsMessage | null;
 }
 
 export function initialState(status: ConnectionStatus = 'connecting'): KitchenState {
-  return { status, serverVersion: null, serverProtocol: null, sessions: new Map() };
+  return { status, serverVersion: null, serverProtocol: null, sessions: new Map(), tickets: null };
 }
 
-export function applyMessage(state: KitchenState, msg: ServerMessage): KitchenState {
+export function applyMessage(state: KitchenState, msg: KitchenMessage): KitchenState {
   switch (msg.type) {
     case 'hello': {
       if (msg.protocol !== PROTOCOL_VERSION) {
@@ -28,9 +39,10 @@ export function applyMessage(state: KitchenState, msg: ServerMessage): KitchenSt
           serverVersion: msg.serverVersion,
           serverProtocol: msg.protocol,
           sessions: new Map(),
+          tickets: null,
         };
       }
-      return { ...state, serverVersion: msg.serverVersion, serverProtocol: null };
+      return { ...state, serverVersion: msg.serverVersion, serverProtocol: null, tickets: null };
     }
     case 'snapshot': {
       if (state.status === 'incompatible') return state;
@@ -48,6 +60,8 @@ export function applyMessage(state: KitchenState, msg: ServerMessage): KitchenSt
       sessions.delete(msg.sessionId);
       return { ...state, sessions };
     }
+    case 'crew.tickets':
+      return { ...state, tickets: msg };
     case 'command.result':
       return state;
   }
@@ -65,10 +79,11 @@ const MESSAGE_TYPES = new Set<string>([
   'session.upsert',
   'session.remove',
   'command.result',
+  'crew.tickets',
 ]);
 
 /** Parse a WebSocket frame. Returns null for anything that isn't a well-formed server message. */
-export function parseMessage(raw: unknown): ServerMessage | null {
+export function parseMessage(raw: unknown): KitchenMessage | null {
   if (typeof raw !== 'string') return null;
   let data: unknown;
   try {
@@ -90,6 +105,10 @@ export function parseMessage(raw: unknown): ServerMessage | null {
       return isSession(data.session) ? (data as unknown as ServerMessage) : null;
     case 'session.remove':
       return typeof data.sessionId === 'string' ? (data as unknown as ServerMessage) : null;
+    case 'crew.tickets':
+      return Array.isArray(data.tickets) && data.tickets.every(isTicket)
+        ? (data as unknown as KitchenMessage)
+        : null;
     default:
       return typeof data.id === 'string' ? (data as unknown as ServerMessage) : null;
   }
@@ -106,6 +125,16 @@ function isSession(v: unknown): v is SessionView {
     typeof v.cwd === 'string' &&
     isObject(v.tokens) &&
     Array.isArray(v.subagents)
+  );
+}
+
+function isTicket(v: unknown): boolean {
+  return (
+    isObject(v) &&
+    typeof v.number === 'number' &&
+    typeof v.title === 'string' &&
+    typeof v.url === 'string' &&
+    Array.isArray(v.labels)
   );
 }
 

@@ -1,9 +1,10 @@
-import type { RecapResponse, RepoSummary, ServerMessage, SessionView } from 'orderup-shared';
+import type { RecapResponse, RepoSummary, SessionView } from 'orderup-shared';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Chimes } from './audio/chimes';
 import { CameraRig } from './controls/cameraRig';
 import { demoRecap } from './demo/recap';
+import { demoTickets } from './demo/tickets';
 import { DemoFeed, demoCount, isDemo } from './demo/script';
 import {
   badgeIcon,
@@ -13,6 +14,7 @@ import {
   waitingCount,
   type Alerts,
 } from './logic/alerts';
+import { isReading, issueBoard } from './logic/boards';
 import { displayName, nearest } from './logic/cook';
 import {
   inKitchen,
@@ -23,14 +25,22 @@ import {
   withKitchen,
   type KitchenId,
 } from './logic/kitchens';
+import { ROOM } from './logic/layout';
 import { needsYou, nextWaiting, trackWaiting } from './logic/needsYou';
 import { frameDue, frameInterval } from './logic/pace';
 import { loadSettings, saveSettings } from './logic/settings';
 import { Connection, readCommandToken, socketUrl } from './net/connection';
-import { applyMessage, initialState, withStatus, type ConnectionStatus } from './net/store';
+import {
+  applyMessage,
+  initialState,
+  withStatus,
+  type ConnectionStatus,
+  type KitchenMessage,
+} from './net/store';
 import { css, palette } from './palette';
 import { Cooks } from './scene/cooks';
 import { buildKitchen } from './scene/kitchen';
+import { WallBoard } from './scene/wallBoard';
 import { helpText, hudText } from './ui/hud';
 import { Notifier } from './ui/notifier';
 import { Overlay } from './ui/overlay';
@@ -84,6 +94,8 @@ void import('./scene/props')
   .catch((err: unknown) => console.warn('The kitchen could not load its models.', err))
   .finally(() => document.getElementById('loading')?.remove());
 const cooks = new Cooks(scene, kitchen.rail);
+const issues = new WallBoard(-0.8);
+scene.add(issues.object);
 const rig = new CameraRig(camera, renderer.domElement);
 /** The page on GitHub Pages (`npm run build:pages`): always the demo, there is no server to reach. */
 const hosted = import.meta.env.MODE === 'pages';
@@ -160,7 +172,7 @@ let state = initialState(demo ? 'demo' : 'connecting');
 let dirty = true;
 let alertState = initialAlerts();
 
-function dispatch(msg: ServerMessage): void {
+function dispatch(msg: KitchenMessage): void {
   state = applyMessage(state, msg);
   waitingSince = trackWaiting(waitingSince, state.sessions.values());
   dirty = true;
@@ -178,6 +190,7 @@ function setStatus(status: ConnectionStatus): void {
 
 if (demo) {
   new DemoFeed(dispatch, undefined, undefined, demoCount(location.search)).start();
+  dispatch(demoTickets());
 } else {
   const conn = new Connection({
     url: socketUrl(location),
@@ -212,6 +225,7 @@ function showKitchen(id: KitchenId | undefined): void {
   cooks.clear();
   closePanel();
   rig.releaseKeys();
+  overlay.boardOpen.value = false;
   if (id === undefined) {
     rig.unlock();
     overlay.alertsOpen.value = false;
@@ -251,6 +265,9 @@ function refresh(): void {
   else shown = kitchenId === undefined ? new Map() : inKitchen(state.sessions, kitchenId);
   cooks.sync(shown);
   updateOverlay();
+  const board = issueBoard(state.tickets, kitchenId);
+  issues.draw(board);
+  overlay.issues.value = board;
   const all = [...state.sessions.values()];
   const reachable = state.status === 'open' || (state.status === 'closed' && all.length > 0);
   overlay.picker.value = picking && reachable ? repos && kitchenEntries(repos, all) : undefined;
@@ -292,9 +309,22 @@ function focusedCook(): string | null {
 function openPanel(id: string): void {
   if (!shown.has(id)) return;
   updateOverlay();
+  overlay.boardOpen.value = false;
   overlay.openId.value = id;
   rig.releaseKeys();
   rig.unlock();
+}
+
+function toggleBoard(): void {
+  rig.releaseKeys();
+  rig.unlock();
+  closePanel();
+  overlay.boardOpen.value = !overlay.boardOpen.value;
+}
+
+/** The walker stands in front of the board. */
+function readingBoard(): boolean {
+  return rig.mode === 'walk' && isReading(rig.feet, rig.lookPoint(1), issues.spot);
 }
 
 function closePanel(): void {
@@ -355,6 +385,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     (document.activeElement as HTMLElement | null)?.blur();
     if (overlay.reportOpen.value) overlay.reportOpen.value = false;
+    else if (overlay.boardOpen.value) overlay.boardOpen.value = false;
     else closePanel();
     return;
   }
@@ -376,6 +407,10 @@ window.addEventListener('keydown', (e) => {
     // Or the letter would land on the list.
     e.preventDefault();
     openKitchen(undefined);
+    return;
+  }
+  if (e.code === 'KeyI' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    toggleBoard();
     return;
   }
   if (e.code === 'KeyL' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -404,6 +439,7 @@ window.addEventListener('keydown', (e) => {
     }
     const id = focusedCook();
     if (id) openPanel(id);
+    else if (overlay.boardOpen.value || readingBoard()) toggleBoard();
     return;
   }
   if (MOVE_KEYS.has(e.code) && !overlay.openId.value) {
@@ -434,7 +470,11 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
   const id = cooks.pick(ray) ?? (touch ? cooks.pickNear(at, view(), 28) : null);
   if (id) openPanel(id);
-  else closePanel();
+  else if (issues.isHit(ray)) toggleBoard();
+  else {
+    closePanel();
+    overlay.boardOpen.value = false;
+  }
 });
 
 // --- Loop --------------------------------------------------------------------------------------
@@ -461,6 +501,7 @@ timer.connect(document);
 let elapsed = 0;
 let panelTick = 0;
 let lastFocus: string | null = null;
+let walkerSees: string | null = null;
 
 // `?fps`: frame rate and time spent per frame on the CPU (animation, render calls, labels).
 const perf = new URLSearchParams(location.search).has('fps');
@@ -505,14 +546,17 @@ renderer.setAnimationLoop((now) => {
   // Reduced motion: the stove flames and the pass bell hold still too.
   kitchen.update(reducedMotion ? 0 : elapsed, ringing && !reducedMotion);
   kitchen.fadeWalls(camera.position, rig.mode === 'orbit');
+  issues.object.visible = camera.position.x > ROOM.minX;
 
   const focus = overlay.openId.value ? null : focusedCook();
   if (focus !== lastFocus) {
     lastFocus = focus;
     cooks.setFocus(focus);
     const s = focus ? shown.get(focus) : undefined;
-    overlay.prompt.value = s ? displayName(s) : null;
+    walkerSees = s ? `E wave at ${displayName(s)} · F open panel` : null;
   }
+  const reading = !walkerSees && !overlay.boardOpen.value && readingBoard();
+  overlay.prompt.value = walkerSees ?? (reading ? 'F read the issues' : null);
 
   renderer.render(scene, camera);
   labels.render(scene, camera);

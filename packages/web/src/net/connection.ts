@@ -2,13 +2,8 @@
  * Reconnecting WebSocket client for the local server. Talks only to the page's own origin,
  * which is the OrderUp server on 127.0.0.1 (or the Vite dev proxy in front of it).
  */
-import {
-  COMMAND_TOKEN_META,
-  type ClientMessage,
-  type CrewCommand,
-  type ServerMessage,
-} from 'orderup-shared';
-import { parseMessage, type ConnectionStatus } from './store';
+import { COMMAND_TOKEN_META, type ClientMessage, type CrewCommand } from 'orderup-shared';
+import { parseMessage, type ConnectionStatus, type KitchenMessage } from './store';
 
 /** The slice of the WebSocket API we use, so tests can pass a fake. */
 export interface SocketLike {
@@ -23,7 +18,7 @@ export interface SocketLike {
 
 export interface ConnectionOptions {
   url: string;
-  onMessage(msg: ServerMessage): void;
+  onMessage(msg: KitchenMessage): void;
   onStatus(status: ConnectionStatus): void;
   /** Crew command token from the page (`readCommandToken`), `null` without `--crew`. */
   commandToken?: string | null;

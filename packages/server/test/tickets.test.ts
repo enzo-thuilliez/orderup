@@ -1,5 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import path from 'node:path';
+import type { CrewEvent } from 'orderup-shared';
 import {
+  gitRepoRoot,
+  openDatabase,
+  Repository,
+  startServer,
+  type RunningServer,
+} from '../src/index.js';
+import { connect, git, tempRepo, tmp, waitFor } from './helpers.js';
+import {
+  githubRepo,
   TicketSource,
   parseIssueList,
   type ExecFn,
@@ -33,6 +44,76 @@ function setup(exec: ExecFn, options: Partial<TicketSourceOptions> = {}) {
   const source = new TicketSource({ repos: ['acme/app'], exec, log, onChange, ...options });
   return { source, log, onChange };
 }
+
+describe('githubRepo', () => {
+  it.each([
+    ['https://github.com/acme/app.git', 'acme/app'],
+    ['https://github.com/acme/app', 'acme/app'],
+    ['https://user@github.com/acme/my.app/', 'acme/my.app'],
+    ['git@github.com:acme/app.git', 'acme/app'],
+    ['ssh://git@github.com/acme/app.git', 'acme/app'],
+    ['https://gitlab.com/acme/app.git', null],
+    ['https://evil.example/github.com/acme/app', null],
+    ['git@github.com:acme/app/more.git', null],
+    ['/srv/git/app.git', null],
+    ['', null],
+  ])('%s', (remote, repo) => {
+    expect(githubRepo(remote)).toBe(repo);
+  });
+});
+
+describe('in the kitchen', () => {
+  let server: RunningServer | undefined;
+  afterEach(() => server?.close());
+
+  async function start(crew: boolean, remote: string) {
+    const { repo } = tempRepo();
+    git(repo, ['remote', 'set-url', 'origin', remote]);
+    const dbPath = path.join(tmp('orderup-db-'), 'orderup.db');
+    const db = openDatabase(dbPath);
+    new Repository(db).updateBrigadeConfig({ repoPath: repo });
+    db.close();
+    const exec = vi.fn<ExecFn>(() => Promise.resolve({ stdout: issues('acme/app') }));
+    server = await startServer({
+      port: 0,
+      projectsDir: false,
+      crew,
+      dbPath,
+      commandTokenFile: path.join(tmp('orderup-token-'), 'token'),
+      execGh: exec,
+    });
+    const { ws, messages } = await connect(server.port);
+    const tickets = () =>
+      (messages as unknown as CrewEvent[]).filter((m) => m.type === 'crew.tickets');
+    return { repo, exec, ws, messages, tickets };
+  }
+
+  it('sends the issues of the crew repo, and asks GitHub only while a page is open', async () => {
+    const { repo, exec, ws, tickets } = await start(true, 'git@github.com:acme/app.git');
+    const last = await waitFor(() => tickets().find((m) => m.updatedAt !== null));
+    expect(last).toMatchObject({ status: 'ok', repoId: gitRepoRoot(repo) });
+    expect(last.tickets.map((t) => t.number)).toEqual([7, 3]);
+    expect(exec).toHaveBeenCalledTimes(1);
+    expect(exec.mock.calls[0]![1]).toContain('acme/app');
+    ws.close();
+  });
+
+  it('says so when the crew repo is not on GitHub', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { exec, tickets } = await start(true, 'https://gitlab.com/acme/app.git');
+    const last = await waitFor(() => tickets().find((m) => m.status === 'error'));
+    expect(last.message).toContain('no repo on GitHub');
+    expect(exec).not.toHaveBeenCalled();
+  });
+
+  it('never runs gh without --crew', async () => {
+    const { exec, messages, tickets } = await start(false, 'git@github.com:acme/app.git');
+    await waitFor(() => messages.find((m) => m.type === 'snapshot'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(tickets()).toEqual([]);
+    expect(exec).not.toHaveBeenCalled();
+  });
+});
 
 describe('parseIssueList', () => {
   it('maps gh JSON to tickets, most recently updated first', () => {

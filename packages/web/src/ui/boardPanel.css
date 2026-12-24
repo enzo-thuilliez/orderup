@@ -1,0 +1,77 @@
+/* A wall board, opened */
+.board {
+  position: absolute;
+  z-index: 2;
+  inset: 62px 0 60px;
+  width: min(440px, calc(100vw - 28px));
+  height: fit-content;
+  max-height: calc(100% - 122px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--ticket);
+  color: var(--ink);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
+  pointer-events: auto;
+  overflow: hidden;
+}
+.board:focus {
+  outline: none;
+}
+.board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: var(--ink);
+  color: var(--ticket);
+}
+.board-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.board-head button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.board p {
+  margin: 0;
+  padding: 14px 14px 6px;
+}
+.board ul {
+  min-height: 0;
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  list-style: none;
+}
+.board li > * {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 2px 8px;
+  padding: 8px;
+  border-radius: 8px;
+  color: inherit;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.board a:hover {
+  background: rgb(200 117 63 / 0.18);
+}
+.board a:focus-visible {
+  outline: 2px solid var(--copper);
+  outline-offset: -2px;
+}
+.board-number {
+  font-weight: 700;
+}
+.board-tags {
+  grid-column: 2;
+  font-size: 12px;
+  opacity: 0.8;
+}
