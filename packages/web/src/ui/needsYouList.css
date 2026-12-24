@@ -1,0 +1,56 @@
+/* Waiting cooks, longest wait first */
+.needs-you {
+  position: absolute;
+  top: 58px;
+  left: 14px;
+  width: 210px;
+  max-height: 40vh;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgb(43 29 20 / 0.78);
+  pointer-events: auto;
+}
+.needs-you h2 {
+  margin: 0 4px 6px;
+  font-size: 13px;
+}
+.needs-you ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.needs-you button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--tomato);
+  color: var(--ticket);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.needs-you button span:first-child {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.needs-you button small {
+  display: block;
+  font-weight: 400;
+}
+.needs-you-time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.needs-you :focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: -2px;
+}

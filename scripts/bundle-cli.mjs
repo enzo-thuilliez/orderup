@@ -78,6 +78,8 @@ for (const dep of Object.keys(webPkg.dependencies ?? {})) {
 }
 // Its decoder reaches the kitchen inside three.js, whose licence file doesn't mention it.
 bundled.add('meshoptimizer');
+// Comes with @preact/signals.
+bundled.add('@preact/signals-core');
 const notices = [...bundled].sort().map((name) => {
   const dir = path.join(root, 'node_modules', name);
   const { version, license } = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));

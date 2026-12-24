@@ -9,7 +9,7 @@ export default defineConfig(
   js.configs.recommended,
   tseslint.configs.recommended,
   {
-    files: ['packages/web/src/**/*.ts'],
+    files: ['packages/web/src/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
   },
   {

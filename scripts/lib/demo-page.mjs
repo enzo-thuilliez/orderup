@@ -70,7 +70,12 @@ export async function openKitchen(page, url) {
   await page.locator('#loading').waitFor({ state: 'detached' });
 }
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.jpg': 'image/jpeg' };
+const TYPES = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.jpg': 'image/jpeg',
+};
 
 /** Serves a built kitchen on 127.0.0.1, without the OrderUp server. */
 export async function serveDir(dir) {

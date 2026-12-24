@@ -1,0 +1,194 @@
+/* Cook panel */
+.panel {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  right: 14px;
+  bottom: 60px;
+  width: min(360px, calc(100vw - 28px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--ticket);
+  color: var(--ink);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
+  pointer-events: auto;
+  overflow: hidden;
+}
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--copper);
+  color: var(--ticket);
+}
+.panel[data-state='waiting'] .panel-head {
+  background: var(--tomato);
+}
+.panel-title {
+  margin: 0;
+  font-size: 18px;
+}
+.panel-sub {
+  font-size: 12px;
+  opacity: 0.9;
+}
+.panel-close {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.panel-body {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 14px 12px;
+}
+.panel-section h3 {
+  margin: 12px 0 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.6;
+}
+.state {
+  font-weight: 700;
+}
+.state-waiting {
+  color: var(--tomato);
+}
+.activity,
+.commis-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+.activity .target {
+  word-break: break-all;
+}
+.tool {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--ink);
+  color: var(--ticket);
+  font-size: 12px;
+  font-weight: 600;
+}
+.muted {
+  opacity: 0.65;
+}
+.small {
+  font-size: 12px;
+  margin-top: 12px;
+}
+.context-text {
+  font-variant-numeric: tabular-nums;
+}
+.context-bar {
+  height: 8px;
+  margin: 5px 0;
+  border-radius: 4px;
+  background: rgb(59 42 31 / 0.15);
+  overflow: hidden;
+}
+.context-bar div {
+  height: 100%;
+  background: var(--brass);
+}
+.context-bar.nearly-full div {
+  background: var(--tomato);
+}
+.tokens {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: 0;
+}
+.tokens dd {
+  margin: 0;
+  text-align: right;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}
+.panel:focus {
+  outline: none;
+}
+.panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 14px 12px;
+  border-top: 1px dashed var(--ink);
+}
+.panel-actions button {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--copper);
+  color: var(--ticket);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.panel-actions p {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  /* The panel is a sheet: the cook stays in view above it. */
+  .panel {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    max-height: 55vh;
+    border-radius: 14px 14px 0 0;
+  }
+}
+.chat {
+  border-top: 1px dashed var(--ink);
+  padding: 10px 14px 12px;
+}
+.chat-msg.system {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-bottom: 8px;
+}
+.chat-form {
+  display: flex;
+  gap: 6px;
+}
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--steel);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+}
+.chat-form button {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--copper);
+  color: var(--ticket);
+}
+.chat-form :disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.panel-head :focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: -2px;
+}
+.panel-actions :focus-visible {
+  outline: 2px solid var(--copper);
+  outline-offset: 2px;
+}

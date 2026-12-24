@@ -7,6 +7,8 @@
     "resolveJsonModule": true,
     "customConditions": ["source"],
     "types": ["vite/client"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,

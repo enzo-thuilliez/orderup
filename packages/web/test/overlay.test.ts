@@ -1,0 +1,201 @@
+// @vitest-environment happy-dom
+import type { SessionView } from 'orderup-shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_SETTINGS } from '../src/logic/settings';
+import { cookLine } from '../src/ui/cookList';
+import { Overlay, type OverlayOptions } from '../src/ui/overlay';
+
+const session = (over: Partial<SessionView> = {}): SessionView => ({
+  sessionId: 's1',
+  kind: 'observed',
+  agent: null,
+  cwd: '/code/app',
+  repo: 'app',
+  state: 'working',
+  activity: { tool: 'Edit', target: 'src/a.ts', since: 0 },
+  tokens: { input: 1_000, output: 0, cacheRead: 0, cacheWrite: 0 },
+  subagents: [],
+  startedAt: 0,
+  updatedAt: 0,
+  ...over,
+});
+
+let root: HTMLElement;
+const onPick = vi.fn();
+const setup = (over: Partial<OverlayOptions> = {}) =>
+  new Overlay(root, {
+    settings: { ...DEFAULT_SETTINGS },
+    hosted: false,
+    onPick,
+    alerts: {
+      onTest: () => {},
+      requestPermission: () => Promise.resolve('denied'),
+      permission: () => 'default',
+    },
+    ...over,
+  });
+/** Signals redraw in a microtask. */
+const drawn = () => new Promise((resolve) => setTimeout(resolve));
+const show = (overlay: Overlay, ...sessions: SessionView[]) => {
+  overlay.update(new Map(sessions.map((s) => [s.sessionId, s])), [], 1_000);
+};
+const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+
+beforeEach(() => {
+  root = document.createElement('div');
+  document.body.replaceChildren(root);
+  onPick.mockClear();
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('cook panel', () => {
+  it('opens on a session and closes when its cook leaves', async () => {
+    const overlay = setup();
+    show(overlay, session());
+    await drawn();
+    expect(find('.panel').hidden).toBe(true);
+
+    overlay.openId.value = 's1';
+    await drawn();
+    expect(find('.panel').hidden).toBe(false);
+    expect(find('.panel-title').textContent).toBe('app');
+    expect(find('.panel-body').textContent).toContain('src/a.ts');
+
+    show(overlay);
+    await drawn();
+    expect(find('.panel').hidden).toBe(true);
+    expect(overlay.openId.value).toBeNull();
+  });
+
+  it('keeps its elements on a live update, so focus and selected text survive', async () => {
+    const overlay = setup();
+    show(overlay, session());
+    overlay.openId.value = 's1';
+    await drawn();
+    const path = find('.small code').firstChild!;
+    const button = find<HTMLButtonElement>('.panel-actions button');
+    button.focus();
+    document.getSelection()!.selectAllChildren(path.parentNode!);
+
+    show(overlay, session({ tokens: { input: 9_000, output: 0, cacheRead: 0, cacheWrite: 0 } }));
+    await drawn();
+    expect(find('.tokens dd').textContent).toBe('9k');
+    expect(find('.small code').firstChild).toBe(path);
+    expect(document.getSelection()!.toString()).toBe('/code/app');
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('takes the focus when asked, not when it opens', async () => {
+    const overlay = setup();
+    show(overlay, session());
+    overlay.openId.value = 's1';
+    await drawn();
+    expect(root.contains(document.activeElement)).toBe(false);
+    overlay.focusPanel();
+    await drawn();
+    expect(document.activeElement).toBe(find('.panel'));
+  });
+
+  it('offers to resume an observed session, never a crew one', async () => {
+    const overlay = setup();
+    const agent = { persona: { name: 'Basil' }, role: 'sous-chef' } as SessionView['agent'];
+    show(overlay, session(), session({ sessionId: 's2', kind: 'crew', agent }));
+    overlay.openId.value = 's1';
+    await drawn();
+    expect(find('.panel-actions').textContent).toContain('Copy resume command');
+    overlay.openId.value = 's2';
+    await drawn();
+    expect(find('.panel-actions').textContent).not.toContain('resume');
+    expect(find('.chat')).not.toBeNull();
+  });
+
+  it('says that a copy worked, then goes back to its label', async () => {
+    const write = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { clipboard: { writeText: write } });
+    const overlay = setup();
+    show(overlay, session());
+    overlay.openId.value = 's1';
+    await drawn();
+    const button = find<HTMLButtonElement>('.panel-actions button');
+    button.click();
+    await drawn();
+    await drawn();
+    expect(write).toHaveBeenCalledWith('/code/app');
+    expect(button.textContent).toBe('Copied');
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('needs you', () => {
+  it('lists who waits and goes to them', async () => {
+    const overlay = setup();
+    const cook = { id: 's1', name: 'app', since: 0, problem: 'Rate limit reached' };
+    overlay.update(new Map([['s1', session()]]), [cook], 65_000);
+    await drawn();
+    expect(find('.needs-you').textContent).toBe('Needs you (1)appRate limit reached1m 05s');
+    find<HTMLButtonElement>('.needs-you button').click();
+    expect(onPick).toHaveBeenCalledWith('s1');
+  });
+});
+
+describe('alert settings', () => {
+  it('moves the focus in when it opens and out when it closes', async () => {
+    const overlay = setup();
+    overlay.alertsOpen.value = true;
+    await drawn();
+    expect(document.activeElement).toBe(find('.alerts-box input'));
+    overlay.alertsOpen.value = false;
+    await drawn();
+    expect(find('.alerts').contains(document.activeElement)).toBe(false);
+  });
+
+  it('turns notifications back off when the browser says no', async () => {
+    const overlay = setup();
+    overlay.alertsOpen.value = true;
+    await drawn();
+    const box = root.querySelectorAll<HTMLInputElement>('.alerts-box input[type=checkbox]')[1]!;
+    box.click();
+    expect(overlay.settings.value.notifications).toBe(true);
+    await drawn();
+    expect(overlay.settings.value.notifications).toBe(false);
+    expect(box.checked).toBe(false);
+  });
+});
+
+describe('list of cooks', () => {
+  it('describes each cook in words', () => {
+    expect(cookLine(session())).toBe('app: cooking, Edit src/a.ts');
+    const helper = { subagentId: 'x', type: null, state: 'working', activity: null };
+    const helpers = [helper, helper] as SessionView['subagents'];
+    expect(cookLine(session({ state: 'idle', activity: null, subagents: helpers }))).toBe(
+      'app: on a break, 2 helpers',
+    );
+    expect(cookLine(session({ state: 'waiting', activity: null, failure: 'server' }))).toContain(
+      'stopped',
+    );
+  });
+
+  it('takes the focus on request and opens a cook', async () => {
+    const overlay = setup();
+    show(overlay, session());
+    await drawn();
+    overlay.focusList();
+    await drawn();
+    const button = find<HTMLButtonElement>('.cook-list button');
+    expect(document.activeElement).toBe(button);
+    button.click();
+    expect(onPick).toHaveBeenCalledWith('s1');
+  });
+});
+
+describe('page', () => {
+  it('shows the demo card only on the public page', async () => {
+    setup();
+    await drawn();
+    expect(find('.hosted')).toBeNull();
+    document.body.replaceChildren((root = document.createElement('div')));
+    setup({ hosted: true });
+    await drawn();
+    expect(find('.hosted').textContent).toContain('npx orderup-cli');
+  });
+});

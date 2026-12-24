@@ -728,3 +728,28 @@ ones, supersede them instead.
 - **Follow-ups:**
   - Verify `get_usage` on the real CLI with `scripts/probe-claude-cli.mjs` (#50).
   - The observed price table: where it comes from and how it is updated when prices change.
+
+## ADR-019: Preact and signals for the overlay
+
+- **Status:** proposed (2026-12-24)
+- **Context:** The overlay was hand-written DOM. The cook panel rebuilt its whole body twice a
+  second, which dropped selected text, and every list needed its own code to keep the focus. The
+  HUD (#56), the cook panel's chat and terminal (#23) and the boards (#25, #31, #53) come next.
+- **Decision:**
+  - **1. Preact components for the overlay only.** The scene stays plain three.js, and the labels
+    above the cooks stay with `CSS2DRenderer`.
+  - **2. `main.ts` writes, components read.** One `Overlay` object holds the signals. Components
+    get their data as props and never touch the scene.
+  - **3. Logic stays out of components.** What a panel says is a pure function with its own tests
+    (`ui/panel.ts`, `ui/hud.ts`). Component tests run in happy-dom.
+  - **4. One CSS file next to each component**, plain CSS, colours from `palette.ts` through the
+    same CSS variables as before.
+  - **5. The kitchen in words.** A list of cooks for screen readers and keyboards, on screen when
+    the keyboard is in it (`L`).
+- **Alternatives considered:**
+  - React: the same model for about ten times the size.
+  - Svelte or Solid: small too, but each adds a compiler to the build.
+  - Staying with the DOM: no dependency, but a chat, a terminal and three boards would each
+    rebuild by hand what a library already does.
+- **Consequences:** Two runtime dependencies in the web package, bundled: the npm package gets no
+  dependency. The page grows by about 9 kB gzip.
