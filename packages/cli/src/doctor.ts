@@ -2,10 +2,12 @@ import { spawn, type SpawnOptions } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_PORT, type HealthResponse } from 'orderup-shared';
+import { forwarderScript } from './forwarder.js';
 import { agentFilesStatus } from './agents.js';
 import { CREW_MIN_CLAUDE_VERSION, supportsCrew, type AuthStatus } from './claude.js';
 import { hookOptions } from './hooks.js';
 import { versionManagerOf } from './node-path.js';
+import { pluginEnabled } from './plugin.js';
 import { hasOurHooks, hookEvents, hookStatus, ourHooks, readSettings } from './settings.js';
 
 export type Level = 'ok' | 'warn' | 'FAIL';
@@ -155,7 +157,28 @@ export async function runDoctor(options: {
   const wanted = hookEvents(hookOptions(options.port, claude, process.execPath));
   const status = hookStatus(settings, wanted);
   const entries = ourHooks(settings);
-  if (!status.installed) {
+  const plugin = pluginEnabled(settings);
+  if (plugin && status.installed) {
+    add(
+      'plugin',
+      'warn',
+      'the plugin is on too: events count once, but each one runs two hooks. ' +
+        'Keep one: orderup --uninstall-hooks, or /plugin',
+    );
+  }
+  if (plugin && !status.installed) {
+    add('hooks', 'ok', 'from the OrderUp plugin');
+    const node = onPath('node');
+    if (node) add('node', 'ok', `the plugin runs \`node\` from PATH (${node} here)`);
+    else add('node', 'FAIL', 'the plugin needs `node` on PATH. Or: orderup --install-hooks');
+    if (options.port !== DEFAULT_PORT) {
+      add(
+        'hooks',
+        'warn',
+        `the plugin posts to port ${DEFAULT_PORT} only. ${REINSTALL} --port <n>`,
+      );
+    }
+  } else if (!status.installed) {
     add('hooks', 'FAIL', `no OrderUp hooks in ${file}. ${REINSTALL}`);
   } else {
     const first = entries[0]!.hook;
@@ -201,7 +224,11 @@ export async function runDoctor(options: {
     add('events', 'ok', `last hook event ${ago(now() - health.lastHookAt)} ago`);
   }
 
-  const probe = entries.find(({ event }) => event === 'PreToolUse') ?? entries[0];
+  const probe =
+    entries.find(({ event }) => event === 'PreToolUse') ??
+    entries[0] ??
+    // What the plugin's own hook does.
+    (plugin ? { hook: { command: 'node', args: ['-e', forwarderScript(port)] } } : null);
   if (!probe) return done();
   const sentAt = now();
   const run = await runHook(

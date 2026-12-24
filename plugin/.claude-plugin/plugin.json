@@ -1,0 +1,14 @@
+{
+  "name": "orderup",
+  "displayName": "OrderUp",
+  "description": "Watch your Claude Code sessions as cooks in a cozy 3D kitchen, on your machine only.",
+  "author": {
+    "name": "Enzo Thuilliez",
+    "url": "https://github.com/enzo-thuilliez"
+  },
+  "homepage": "https://github.com/enzo-thuilliez/orderup#readme",
+  "repository": "https://github.com/enzo-thuilliez/orderup",
+  "license": "MIT",
+  "keywords": ["monitoring", "hooks", "3d"],
+  "hooks": "./hooks/interrupt.json"
+}

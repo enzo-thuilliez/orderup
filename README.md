@@ -46,6 +46,18 @@ Code hooks (only with your confirmation). Requires Node 22.13+.
 Without hooks OrderUp still works from your transcripts, but states lag and the bell for
 sessions waiting on you never rings.
 
+### As a Claude Code plugin
+
+To get the hooks without a change to your `settings.json`, install the plugin from Claude Code:
+
+```
+/plugin marketplace add enzo-thuilliez/orderup
+/plugin install orderup@orderup
+```
+
+`/orderup:open` then opens the kitchen. The plugin needs `node` on the PATH Claude Code sees and only
+uses port 7717. If `orderup --doctor` finds no Node (nvm, fnm…), use `orderup --install-hooks`.
+
 ## Usage
 
 ```text
@@ -113,7 +125,7 @@ npx orderup-cli --uninstall-hooks
 
 This shows the diff, asks, and removes only the hooks OrderUp added to
 `~/.claude/settings.json`. The file as it was before each OrderUp change is kept as
-`settings.json.orderup-bak`.
+`settings.json.orderup-bak`. If you use the plugin: `/plugin uninstall orderup@orderup`.
 
 ## Contributing
 

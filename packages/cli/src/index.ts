@@ -17,6 +17,7 @@ import { claudeAuthStatus, gitToplevel } from './claude.js';
 import { parseCrewArgs, runCrew } from './crew.js';
 import { fetchHealth, formatReport, nodeCheck, runDoctor } from './doctor.js';
 import { detectClaudeVersion, installHooks, uninstallHooks, type Io } from './hooks.js';
+import { pluginEnabled } from './plugin.js';
 import { hookStatus, readSettings, settingsPath } from './settings.js';
 
 const { version } = createRequire(import.meta.url)('../package.json') as { version: string };
@@ -59,8 +60,11 @@ async function open(url: string, options: CliOptions): Promise<void> {
 /** Offers to install hooks when they're missing (ADR-006); flags hooks for another port. */
 async function checkHooks(options: CliOptions, io: Io, file: string): Promise<void> {
   let status;
+  let plugin;
   try {
-    status = hookStatus((await readSettings(file)).settings);
+    const { settings } = await readSettings(file);
+    status = hookStatus(settings);
+    plugin = pluginEnabled(settings);
   } catch (err) {
     io.out(`Couldn't read ${file}: ${(err as Error).message}\n`);
     return;
@@ -74,6 +78,13 @@ async function checkHooks(options: CliOptions, io: Io, file: string): Promise<vo
       io.out(`Fix them with: ${install}\n`);
     } else if (!status.complete || !status.ports.includes(options.port)) {
       io.out(`OrderUp hooks in ${file} don't match this run. Update them with: ${install}\n`);
+    }
+    return;
+  }
+
+  if (plugin) {
+    if (options.port !== DEFAULT_PORT) {
+      io.out(`The OrderUp plugin only reaches port ${DEFAULT_PORT}. For this run: ${install}\n`);
     }
     return;
   }

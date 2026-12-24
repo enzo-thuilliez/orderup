@@ -51,6 +51,7 @@ npm run demo:record   # build, then record docs/assets/demo.gif from ?demo (need
 npm run test:visual    # after a build: the scene against test/visual (-- --update to accept)
 npm run shot -- --out <dir>   # same, screenshots of ?demo with draw calls: before/after for PRs
 npm run assets         # models of assets/src -> packages/web/public/assets (-- --check in CI)
+npm run plugin         # hooks of the Claude Code plugin -> plugin/ (after changing hook events)
 npm run lint           # eslint
 npm run format         # prettier --write
 npm run format:check   # prettier --check

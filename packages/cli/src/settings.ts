@@ -49,7 +49,7 @@ export function hookEvents(
 }
 
 /** Claude Code may exit right after SessionEnd, which would cancel a background hook. */
-const SYNC_EVENTS = new Set<string>(['SessionEnd']);
+export const SYNC_EVENTS = new Set<string>(['SessionEnd']);
 
 /** Claude Code's own timeout for our hooks, in seconds. The forwarder gives up sooner. */
 export const HOOK_TIMEOUT_S = 5;

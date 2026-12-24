@@ -1,0 +1,1 @@
+/*orderup-hook*/const h=require(`http`),c=[];const q=()=>process.exit(0);setTimeout(q,1500);process.stdin.on(`error`,q).on(`data`,d=>c.push(d)).on(`end`,()=>{const r=h.request({host:`127.0.0.1`,port:7717,path:`/hook`,method:`POST`,headers:{[`content-type`]:`application/json`},timeout:1000},s=>{s.resume();s.on(`end`,q)});r.on(`error`,q).on(`timeout`,q);r.end(Buffer.concat(c))})

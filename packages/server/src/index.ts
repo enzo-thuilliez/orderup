@@ -16,6 +16,7 @@ import { createGuard, createRequestHandler } from './http.js';
 import { openDatabase, Repository } from './persistence/index.js';
 import { recapOnDemand } from './recap.js';
 import { SessionStore, type StoreOptions, LEAVE_AFTER_MS } from './sessions/store.js';
+import { RecentPayloads } from './sources/duplicates.js';
 import { normalizeHook } from './sources/hooks.js';
 import { TranscriptTail } from './sources/transcripts.js';
 import { attachWebSocket } from './ws.js';
@@ -151,6 +152,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
   const tokenFile = options.commandTokenFile ?? defaultTokenPath();
 
   const projectsDir = options.projectsDir ?? defaultProjectsDir();
+  const seen = new RecentPayloads();
   const server = createServer(
     createRequestHandler({
       guard,
@@ -166,6 +168,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
       webRoot: options.webRoot,
       commandToken: crewToken,
       onHook: (payload) => {
+        if (seen.has(payload)) return;
         const event = normalizeHook(payload);
         if (event) store.apply(event, 'hook');
       },

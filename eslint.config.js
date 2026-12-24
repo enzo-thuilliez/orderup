@@ -5,7 +5,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  globalIgnores(['**/dist/', 'coverage/']),
+  globalIgnores(['**/dist/', 'coverage/', 'plugin/scripts/']),
   js.configs.recommended,
   tseslint.configs.recommended,
   {
@@ -16,7 +16,7 @@ export default defineConfig(
     files: [
       '*.{js,ts}',
       'packages/{shared,server,cli}/**/*.{js,ts}',
-      'scripts/**/*.{js,mjs}',
+      'scripts/**/*.{js,mjs,ts}',
       'test/**/*.ts',
       'packages/web/vite.config.ts',
     ],
