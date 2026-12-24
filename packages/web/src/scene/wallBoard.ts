@@ -109,7 +109,7 @@ function drawCards(g: CanvasRenderingContext2D, items: readonly BoardItem[]): vo
     }
     g.textAlign = 'left';
     g.font = `bold 30px ${FONT}`;
-    g.fillText(`#${item.number}`, x + 14, y + 26);
+    g.fillText(item.label, x + 14, y + 26);
     g.font = `25px ${FONT}`;
     wrap(item.title, fits, 3).forEach((line, n) => g.fillText(line, x + 14, y + 62 + n * 30));
     g.fillStyle = css(palette.ticketAccent);

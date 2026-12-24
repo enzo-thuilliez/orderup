@@ -12,6 +12,7 @@ import {
   type CookLogMessage,
   type CookLogOpen,
   type CrewCommandReply,
+  type ReportCard,
   type SessionView,
 } from 'orderup-shared';
 import type { CrewCommandDraft } from './connection';
@@ -84,6 +85,26 @@ export class CookDesk {
 
   talk(text: string): void {
     this.command({ type: 'talk', to: HEAD_CHEF, requestId: this.id(), text });
+  }
+
+  /** The user looks at a report: a new one becomes read. */
+  openCard(card: ReportCard): void {
+    this.refusal.value = null;
+    if (card.status !== 'ready') return;
+    this.link.sendCrew({
+      type: 'read-card',
+      to: HEAD_CHEF,
+      requestId: this.id(),
+      cardId: card.id,
+    });
+  }
+
+  approve(cardId: string): void {
+    this.command({ type: 'approve', to: HEAD_CHEF, requestId: this.id(), cardId });
+  }
+
+  sendBack(cardId: string, comment: string): void {
+    this.command({ type: 'send-back', to: HEAD_CHEF, requestId: this.id(), cardId, comment });
   }
 
   stop(): void {

@@ -3,7 +3,7 @@
  * that read them redraw what changed, so focus and selected text survive a live update.
  */
 import { batch, signal } from '@preact/signals';
-import type { SessionView } from 'orderup-shared';
+import type { ReportCard, SessionView } from 'orderup-shared';
 import { render } from 'preact';
 import type { CameraMode } from '../controls/cameraRig';
 import type { Board, BoardName } from '../logic/boards';
@@ -19,6 +19,7 @@ import { HostedCard } from './hostedCard';
 import type { HudText } from './hud';
 import { KitchenButton, KitchenPicker } from './kitchenPicker';
 import { NeedsYouList } from './needsYouList';
+import { ReportCardView } from './reportCard';
 import { ServiceReport, type LoadRecap } from './serviceReport';
 import { ChefCard } from './talkForm';
 import './hud.css';
@@ -57,6 +58,9 @@ export class Overlay {
   readonly kitchen = signal<{ name: string; elsewhere: number } | null>(null);
   readonly boards = signal<Record<BoardName, Board> | null>(null);
   readonly boardOpen = signal<BoardName | null>(null);
+  readonly cards = signal<ReadonlyMap<string, ReportCard> | null>(null);
+  /** The report opened from its board. */
+  readonly cardOpen = signal<string | null>(null);
   /** The crew cooks here: there is a head chef to talk to. */
   readonly chef = signal(false);
   /** The chef's card, while they are not in the kitchen. */
@@ -100,6 +104,10 @@ export class Overlay {
     const { onPick, onPickKitchen, onLeaveKitchen, alerts, hosted } = this.options;
     const kitchen = this.kitchen.value;
     const board = this.boardOpen.value && this.boards.value?.[this.boardOpen.value];
+    const card =
+      this.boardOpen.value === 'reports' && this.cardOpen.value
+        ? this.cards.value?.get(this.cardOpen.value)
+        : undefined;
     const openId = this.openId.value;
     const session = (openId && this.sessions.value.get(openId)) || null;
     if (this.picker.value !== undefined) {
@@ -129,7 +137,22 @@ export class Overlay {
         />
         <AlertSettingsPanel open={this.alertsOpen} settings={this.settings} hooks={alerts} />
         <ServiceReport open={this.reportOpen} load={this.options.loadRecap} />
-        {board && <BoardPanel board={board} onClose={() => (this.boardOpen.value = null)} />}
+        {board && !card && (
+          <BoardPanel
+            board={board}
+            onPick={(id) => (this.cardOpen.value = id)}
+            onClose={() => (this.boardOpen.value = null)}
+          />
+        )}
+        {card && (
+          <ReportCardView
+            key={card.id}
+            card={card}
+            desk={this.options.desk}
+            onBack={() => (this.cardOpen.value = null)}
+            onClose={() => (this.boardOpen.value = null)}
+          />
+        )}
         <NeedsYouList cooks={this.waiting.value} now={this.now.value} onPick={onPick} />
         {this.chef.value && this.chefOpen.value && !session && (
           <ChefCard desk={this.options.desk} onClose={() => (this.chefOpen.value = false)} />

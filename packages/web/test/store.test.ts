@@ -1,6 +1,13 @@
 import { PROTOCOL_VERSION, type ServerMessage, type SessionView } from 'orderup-shared';
 import { describe, expect, it } from 'vitest';
-import { applyMessage, initialState, parseMessage, withStatus } from '../src/net/store';
+import { demoCards } from '../src/demo/tickets';
+import {
+  applyMessage,
+  initialState,
+  parseMessage,
+  withStatus,
+  type KitchenState,
+} from '../src/net/store';
 
 const s = (sessionId: string, state: SessionView['state'] = 'working'): SessionView => ({
   sessionId,
@@ -85,4 +92,15 @@ describe('parseMessage', () => {
     expect(parseMessage('{"type":"snapshot","sessions":"x"}')).toBeNull();
     expect(parseMessage('{"type":"hello"}')).toBeNull();
   });
+});
+
+it('keeps the report cards up to date', () => {
+  const [first, second] = demoCards().cards;
+  const apply = (state: KitchenState, msg: unknown) =>
+    applyMessage(state, parseMessage(JSON.stringify(msg))!);
+  let state = apply(initialState('open'), { type: 'crew.cards', cards: [first] });
+  state = apply(state, { type: 'crew.card.created', card: second });
+  state = apply(state, { type: 'crew.card.updated', card: { ...first, status: 'read' } });
+  expect([...state.cards!.values()].map((c) => c.status)).toEqual(['read', 'cooking']);
+  expect(parseMessage(JSON.stringify({ type: 'crew.card.updated', card: {} }))).toBeNull();
 });

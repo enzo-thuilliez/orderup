@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import type { CookChangesRequest, CookLogOpen, SessionView } from 'orderup-shared';
+import type { CookChangesRequest, CookLogOpen, ReportCard, SessionView } from 'orderup-shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoRecap } from '../src/demo/recap';
-import { demoPulls } from '../src/demo/tickets';
-import { issueBoard, pullBoard } from '../src/logic/boards';
+import { demoCards, demoPulls } from '../src/demo/tickets';
+import { issueBoard, pullBoard, reportBoard } from '../src/logic/boards';
 import { kitchenEntries } from '../src/logic/kitchens';
 import { DEFAULT_SETTINGS } from '../src/logic/settings';
 import type { CrewCommandDraft } from '../src/net/connection';
@@ -113,6 +113,7 @@ describe('issue board', () => {
   it('lists the issues as links, and only web pages become one', async () => {
     const overlay = setup();
     const ticket = { repo: 'o/r', title: 'Salty soup', labels: ['bug'] };
+    const reports = reportBoard(null, undefined, undefined);
     const issues = issueBoard(
       {
         type: 'crew.tickets',
@@ -127,7 +128,7 @@ describe('issue board', () => {
       },
       '/r',
     );
-    overlay.boards.value = { issues, pulls: pullBoard(demoPulls(), undefined) };
+    overlay.boards.value = { issues, pulls: pullBoard(demoPulls(), undefined), reports };
     await drawn();
     expect(find('.board')).toBeNull();
     overlay.boardOpen.value = 'issues';
@@ -143,6 +144,69 @@ describe('issue board', () => {
     find('.board-head button').click();
     await drawn();
     expect(find('.board')).toBeNull();
+  });
+});
+
+describe('report board', () => {
+  const cards = new Map(demoCards().cards.map((card) => [card.id, card]));
+  const setupBoard = (map = cards) => {
+    const overlay = setup();
+    overlay.cards.value = map;
+    overlay.boards.value = {
+      issues: issueBoard(null, undefined),
+      pulls: pullBoard(null, undefined),
+      reports: reportBoard(map, undefined, undefined),
+    };
+    overlay.boardOpen.value = 'reports';
+    return overlay;
+  };
+
+  it('opens a report, marks it read, and sends the decision to the chef', async () => {
+    const overlay = setupBoard();
+    await drawn();
+    find('.board li button').click();
+    await effects();
+    expect(ordered.mock.lastCall![0]).toMatchObject({ type: 'read-card', cardId: 'demo-48' });
+    expect(find('.report-card').textContent).toContain('one spoon of salt');
+    expect(find('.report-card').textContent).toContain('2 files changed');
+
+    const [sendBack, approve] = root.querySelectorAll<HTMLButtonElement>(
+      '.report-card .talk button',
+    );
+    expect(sendBack!.disabled).toBe(true);
+    const box = find<HTMLTextAreaElement>('.report-card textarea');
+    box.value = 'No tests?';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await drawn();
+    sendBack!.click();
+    const order = ordered.mock.lastCall![0];
+    expect(order).toMatchObject({ type: 'send-back', cardId: 'demo-48', comment: 'No tests?' });
+    const { requestId } = order;
+    desk.receive({ type: 'ack', requestId, command: 'send-back', cardId: 'demo-48', runId: 'r' });
+    await drawn();
+    approve!.click();
+    expect(ordered.mock.lastCall![0]).toMatchObject({ type: 'approve', cardId: 'demo-48' });
+
+    find('.report-back').click();
+    await drawn();
+    expect(find('.report-card')).toBeNull();
+    expect(find('.board h2').textContent).toBe('Reports · 3');
+    overlay.cardOpen.value = 'demo-42';
+    await drawn();
+    expect(find('.report-card .talk')).toBeNull();
+  });
+
+  it('links to the pull request only when it is a web page', async () => {
+    const card = cards.get('demo-48')!;
+    const withPr = (prUrl: string) =>
+      new Map([[card.id, { ...card, report: { ...card.report!, prUrl } } as ReportCard]]);
+    const overlay = setupBoard(withPr('https://github.com/o/r/pull/7'));
+    overlay.cardOpen.value = card.id;
+    await drawn();
+    expect(find('.report-card a').getAttribute('href')).toBe('https://github.com/o/r/pull/7');
+    overlay.cards.value = withPr('javascript:alert(1)');
+    await drawn();
+    expect(find('.report-card a')).toBeNull();
   });
 });
 

@@ -1,10 +1,10 @@
-import type { RecapResponse, RepoSummary, SessionView } from 'orderup-shared';
+import type { RecapResponse, ReportCard, RepoSummary, SessionView } from 'orderup-shared';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Chimes } from './audio/chimes';
 import { CameraRig } from './controls/cameraRig';
 import { demoRecap } from './demo/recap';
-import { demoPulls, demoTickets } from './demo/tickets';
+import { demoCards, demoPulls, demoTickets } from './demo/tickets';
 import { demoDesk } from './demo/desk';
 import { DemoFeed, demoCount, isDemo } from './demo/script';
 import {
@@ -15,7 +15,7 @@ import {
   waitingCount,
   type Alerts,
 } from './logic/alerts';
-import { isReading, issueBoard, pullBoard, type BoardName } from './logic/boards';
+import { isReading, issueBoard, pullBoard, reportBoard, type BoardName } from './logic/boards';
 import { displayName, nearest } from './logic/cook';
 import {
   inKitchen,
@@ -44,7 +44,7 @@ import { Cooks } from './scene/cooks';
 import { buildKitchen } from './scene/kitchen';
 import { WallBoard } from './scene/wallBoard';
 import { helpText, hudText } from './ui/hud';
-import { Notifier } from './ui/notifier';
+import { cardNotification, notificationText, Notifier } from './ui/notifier';
 import { Overlay } from './ui/overlay';
 
 /** How close (m) a cook must be to the spot in front of the walker to be waved at or opened. */
@@ -99,7 +99,14 @@ const cooks = new Cooks(scene, kitchen.rail);
 const boards: Record<BoardName, WallBoard> = {
   issues: new WallBoard(-0.8),
   pulls: new WallBoard(0.84),
+  reports: new WallBoard(5.3),
 };
+const BOARD_KEYS: Partial<Record<string, BoardName>> = {
+  KeyI: 'issues',
+  KeyP: 'pulls',
+  KeyO: 'reports',
+};
+const BOARD_NAMES = { issues: 'issues', pulls: 'pull requests', reports: 'reports' } as const;
 const boardNames = Object.keys(boards) as BoardName[];
 for (const name of boardNames) scene.add(boards[name].object);
 const rig = new CameraRig(camera, renderer.domElement);
@@ -121,7 +128,7 @@ const chimes = new Chimes();
 for (const gesture of ['pointerdown', 'keydown']) {
   window.addEventListener(gesture, () => chimes.unlock(), { capture: true });
 }
-const notifier = new Notifier((id) => visit(id));
+const notifier = new Notifier();
 const savedSettings = loadSettings();
 const demo = hosted || isDemo(location.search);
 const commandToken = readCommandToken(document);
@@ -170,9 +177,16 @@ function announce(alerts: Alerts): void {
   if (alerts.sound && settings.sound) chimes.play(alerts.sound, settings.volume);
   for (const id of alerts.resolved) notifier.clear(id);
   const session = alerts.waiting ? state.sessions.get(alerts.waiting) : undefined;
-  if (session && settings.notifications && !demo && !document.hasFocus()) {
+  const card = alerts.card ? state.cards?.get(alerts.card) : undefined;
+  if (settings.notifications && !demo && !document.hasFocus()) {
     // Our own bell already rang: no second sound from the system.
-    notifier.show(session, settings.sound);
+    if (session) {
+      const id = session.sessionId;
+      notifier.show(id, notificationText(session), settings.sound, () => visit(id));
+    }
+    if (card) {
+      notifier.show(card.id, cardNotification(card), settings.sound, () => openReport(card));
+    }
   }
   const waiting = waitingCount(state.sessions.values());
   if (waiting === badge) return;
@@ -198,6 +212,8 @@ function dispatch(msg: KitchenMessage): void {
   if (state.status === 'incompatible') return;
   const step = stepAlerts(alertState, msg, performance.now());
   alertState = step.state;
+  // Read, here or in another tab.
+  if (msg.type === 'crew.card.updated' && msg.card.status !== 'ready') notifier.clear(msg.card.id);
   announce(step.alerts);
 }
 
@@ -212,6 +228,7 @@ if (demo) {
   new DemoFeed(dispatch, undefined, undefined, demoCount(location.search)).start();
   dispatch(demoTickets());
   dispatch(demoPulls());
+  dispatch(demoCards());
 } else {
   conn = new Connection({
     url: socketUrl(location),
@@ -291,9 +308,11 @@ function refresh(): void {
   const lists = {
     issues: issueBoard(state.tickets, kitchenId),
     pulls: pullBoard(state.pulls, kitchenId),
+    reports: reportBoard(state.cards, state.tickets?.repoId ?? undefined, kitchenId),
   };
   for (const name of boardNames) boards[name].draw(lists[name]);
   overlay.boards.value = lists;
+  overlay.cards.value = state.cards;
   overlay.chef.value = desk.crew && kitchenId !== undefined && kitchenId === state.tickets?.repoId;
   // The order is in: from the card to the chef who took it.
   const chef = talkingChef();
@@ -369,7 +388,18 @@ function toggleBoard(name: BoardName): void {
   rig.releaseKeys();
   rig.unlock();
   closePanel();
+  overlay.chefOpen.value = false;
+  overlay.cardOpen.value = null;
   overlay.boardOpen.value = open;
+}
+
+/** From a notification: the crew's kitchen may not be the one on screen. */
+function openReport(card: ReportCard): void {
+  const crewKitchen = state.tickets?.repoId;
+  if (crewKitchen) openKitchen(crewKitchen);
+  if (dirty) refresh();
+  if (overlay.boardOpen.value !== 'reports') toggleBoard('reports');
+  overlay.cardOpen.value = card.id;
 }
 
 /** The board in front of the walker, if any: the nearest to where they look. */
@@ -446,7 +476,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     (document.activeElement as HTMLElement | null)?.blur();
     if (overlay.reportOpen.value) overlay.reportOpen.value = false;
-    else if (overlay.boardOpen.value) overlay.boardOpen.value = null;
+    else if (overlay.boardOpen.value === 'reports' && overlay.cardOpen.value) {
+      overlay.cardOpen.value = null;
+    } else if (overlay.boardOpen.value) overlay.boardOpen.value = null;
     else if (overlay.chefOpen.value) overlay.chefOpen.value = false;
     else closePanel();
     return;
@@ -471,14 +503,9 @@ window.addEventListener('keydown', (e) => {
     openKitchen(undefined);
     return;
   }
-  if (
-    (e.code === 'KeyI' || e.code === 'KeyP') &&
-    !e.repeat &&
-    !e.ctrlKey &&
-    !e.metaKey &&
-    !e.altKey
-  ) {
-    toggleBoard(e.code === 'KeyI' ? 'issues' : 'pulls');
+  const boardName = BOARD_KEYS[e.code];
+  if (boardName && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    toggleBoard(boardName);
     return;
   }
   if (e.code === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -632,9 +659,7 @@ renderer.setAnimationLoop((now) => {
     walkerSees = s ? `E wave at ${displayName(s)} · F open panel` : null;
   }
   const reading = walkerSees || overlay.boardOpen.value ? null : readingBoard();
-  overlay.prompt.value = reading
-    ? `F read the ${reading === 'issues' ? 'issues' : 'pull requests'}`
-    : walkerSees;
+  overlay.prompt.value = reading ? `F read the ${BOARD_NAMES[reading]}` : walkerSees;
 
   renderer.render(scene, camera);
   labels.render(scene, camera);

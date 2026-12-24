@@ -1,8 +1,21 @@
-/** Browser notifications for cooks that need you. Cook name and tool only, never prompt text. */
-import type { SessionView } from 'orderup-shared';
+/**
+ * Browser notifications: a cook needs you, or the chef has a report. Cook name, tool and issue
+ * number only, never prompt text.
+ */
+import type { ReportCard, SessionView } from 'orderup-shared';
 import { displayName, failureText } from '../logic/cook';
 
-export function notificationText(s: SessionView): { title: string; body: string } {
+export interface NotificationText {
+  title: string;
+  body: string;
+}
+
+export function cardNotification(card: ReportCard): NotificationText {
+  const work = card.ticket ? `issue #${card.ticket.number}` : 'your order';
+  return { title: 'Order up!', body: `The head chef has a report on ${work}` };
+}
+
+export function notificationText(s: SessionView): NotificationText {
   return {
     title: `${displayName(s)} needs you`,
     body: s.failure
@@ -18,8 +31,6 @@ export type NotifyPermission = NotificationPermission | 'unsupported';
 export class Notifier {
   private readonly shown = new Map<string, Notification>();
 
-  constructor(private readonly onOpen: (sessionId: string) => void) {}
-
   get permission(): NotifyPermission {
     return 'Notification' in window ? Notification.permission : 'unsupported';
   }
@@ -29,16 +40,15 @@ export class Notifier {
     return Notification.requestPermission();
   }
 
-  show(session: SessionView, silent: boolean): void {
+  /** `id`: a session or a card. A new notification replaces its last one. */
+  show(id: string, { title, body }: NotificationText, silent: boolean, onOpen: () => void): void {
     if (this.permission !== 'granted') return;
-    const id = session.sessionId;
-    const { title, body } = notificationText(session);
     try {
       // Same tag, same notification: two kitchen tabs don't show it twice.
       const n = new Notification(title, { body, tag: `orderup-${id}`, silent });
       n.onclick = () => {
         window.focus();
-        this.onOpen(id);
+        onOpen();
         n.close();
       };
       n.onclose = () => {
@@ -50,9 +60,9 @@ export class Notifier {
     }
   }
 
-  /** The cook got its answer: take the notification down. */
-  clear(sessionId: string): void {
-    this.shown.get(sessionId)?.close();
-    this.shown.delete(sessionId);
+  /** The cook got its answer, or the report was read: take the notification down. */
+  clear(id: string): void {
+    this.shown.get(id)?.close();
+    this.shown.delete(id);
   }
 }

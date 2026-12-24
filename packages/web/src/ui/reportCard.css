@@ -1,0 +1,50 @@
+/* A report of the head chef, opened */
+.report-card .report-back {
+  font: inherit;
+  font-weight: 600;
+}
+.report-body {
+  min-height: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.report-body h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.report-card .report-body p {
+  margin: 0 0 10px;
+  padding: 0;
+}
+.report-card .report-tags {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.report-card .report-warning {
+  padding: 6px 10px;
+  border-left: 3px solid var(--tomato);
+  font-weight: 600;
+}
+.report-text {
+  white-space: pre-wrap;
+}
+.report-body a {
+  color: inherit;
+  font-weight: 600;
+}
+.report-body details {
+  margin-top: 10px;
+}
+.report-card .report-body ul {
+  padding: 4px 0 0 14px;
+}
+.report-card .report-body li {
+  font-size: 12px;
+}
+.report-card .talk-actions {
+  justify-content: space-between;
+}
+.report-card .talk small {
+  opacity: 0.8;
+}

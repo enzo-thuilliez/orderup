@@ -1,20 +1,23 @@
 /** What the boards on the walls say (ADR-017 point 6). Pure. */
-import type { TicketSourceStatus } from 'orderup-shared';
+import type { CardStatus, CrewRunStatus, ReportCard, TicketSourceStatus } from 'orderup-shared';
 import type { PullsMessage, TicketsMessage } from '../net/store';
 import type { KitchenId } from './kitchens';
 import type { Point } from './layout';
 
 export interface BoardItem {
-  number: number;
+  /** `#12`, or what stands for it. */
+  label: string;
   title: string;
   tags: readonly string[];
-  /** How its checks are doing. The tags say it too: colour is never alone. */
+  /** How its checks, or the chef's run, went. The tags say it too: colour is never alone. */
   tone: 'good' | 'bad' | 'busy' | null;
   /** On GitHub, `https:` only, or null. */
   url: string | null;
+  /** The report card to open instead of a page. */
+  cardId?: string;
 }
 
-export type BoardName = 'issues' | 'pulls';
+export type BoardName = 'issues' | 'pulls' | 'reports';
 
 export interface Board {
   title: string;
@@ -47,7 +50,7 @@ export function boardNote(
 export function issueBoard(tickets: TicketsMessage | null, kitchen: KitchenId | undefined): Board {
   return boardOf('Issues', 'No open issue.', tickets, kitchen, (source) =>
     source.tickets.map((t) => ({
-      number: t.number,
+      label: `#${t.number}`,
       title: t.title,
       tags: t.labels,
       tone: null,
@@ -59,7 +62,7 @@ export function issueBoard(tickets: TicketsMessage | null, kitchen: KitchenId | 
 export function pullBoard(pulls: PullsMessage | null, kitchen: KitchenId | undefined): Board {
   return boardOf('Pull requests', 'No open pull request.', pulls, kitchen, (source) =>
     source.pulls.map((p) => ({
-      number: p.number,
+      label: `#${p.number}`,
       title: p.title,
       tags: [
         p.draft ? 'draft' : null,
@@ -93,6 +96,72 @@ function boardOf<M extends TicketsMessage | PullsMessage>(
   }
   const items = read(source);
   return { title, items, note: boardNote(source, items.length ? null : empty) };
+}
+
+/** The head chef's reports (ADR-016 point 5). The crew has one repo: so do its cards. */
+export function reportBoard(
+  cards: ReadonlyMap<string, ReportCard> | null,
+  crewKitchen: KitchenId | undefined,
+  kitchen: KitchenId | undefined,
+): Board {
+  const title = 'Reports';
+  if (!cards) return { title, items: [], note: 'Reports of the crew hang here: orderup --crew.' };
+  if (kitchen !== undefined && kitchen !== crewKitchen) {
+    return { title, items: [], note: 'The crew works in another repo: look in its kitchen.' };
+  }
+  const items = [...cards.values()]
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map((card) => ({
+      label: card.ticket ? `#${card.ticket.number}` : 'Order',
+      title: cardTitle(card),
+      tags: cardTags(card),
+      tone: cardTone(card),
+      url: null,
+      cardId: card.id,
+    }));
+  return { title, items, note: items.length ? null : 'No report yet. Give the chef an order.' };
+}
+
+const CARD_STATUS: Record<CardStatus, string> = {
+  cooking: 'cooking',
+  ready: 'order up!',
+  read: 'read',
+  approved: 'approved',
+  'sent-back': 'sent back',
+};
+
+const RUN_TROUBLE: Partial<Record<CrewRunStatus, string>> = {
+  error: 'the run failed',
+  stopped: 'stopped',
+  usage_cap_reached: 'daily budget reached',
+};
+
+export function cardTitle(card: ReportCard): string {
+  if (card.report) return card.report.summary;
+  return card.malformed ? `${cardWork(card)}: no proper report` : cardWork(card);
+}
+
+/** What the chef was asked. */
+export function cardWork(card: ReportCard): string {
+  return card.ticket ? `Issue #${card.ticket.number}` : 'Your order';
+}
+
+export function cardTags(card: ReportCard): string[] {
+  const trouble = card.status === 'cooking' ? null : card.runStatus && RUN_TROUBLE[card.runStatus];
+  return [
+    CARD_STATUS[card.status],
+    card.report?.unmerged.length ? 'needs you' : null,
+    trouble,
+    ...(card.report?.stations ?? []),
+  ].filter((tag): tag is string => Boolean(tag));
+}
+
+function cardTone(card: ReportCard): BoardItem['tone'] {
+  if (card.status === 'approved') return 'good';
+  if (card.status === 'cooking') return null;
+  const trouble = card.malformed || (card.runStatus && RUN_TROUBLE[card.runStatus]);
+  if (trouble || card.report?.unmerged.length) return 'bad';
+  return card.status === 'ready' ? 'busy' : null;
 }
 
 /** The address becomes a link: never anything but a web page. */

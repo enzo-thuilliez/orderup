@@ -1,5 +1,5 @@
-import type { PullRequest } from 'orderup-shared';
-import type { PullsMessage, TicketsMessage } from '../net/store';
+import type { PullRequest, ReportCard } from 'orderup-shared';
+import type { CardsMessage, PullsMessage, TicketsMessage } from '../net/store';
 
 const ISSUES: readonly [number, string, string[]][] = [
   [48, 'The soup is too salty after a resume', ['bug']],
@@ -66,5 +66,53 @@ export function demoPulls(): PullsMessage {
     status: 'ok',
     message: null,
     updatedAt: 0,
+  };
+}
+
+function demoCard(
+  number: number,
+  status: ReportCard['status'],
+  report: { stations: ('hot' | 'pastry' | 'commis')[]; summary: string; files: string[] } | null,
+): ReportCard {
+  const taskId = `demo-${number}`;
+  const ticket = { repo: 'demo/kitchen', number };
+  return {
+    id: taskId,
+    taskId,
+    ticket,
+    status,
+    runStatus: report ? 'success' : null,
+    createdAt: 0,
+    updatedAt: number,
+    malformed: false,
+    report: report && {
+      schema: 1,
+      taskId,
+      ticket,
+      stations: report.stations,
+      summary: report.summary,
+      prUrl: null,
+      filesChanged: report.files,
+      unmerged: [],
+    },
+  };
+}
+
+export function demoCards(): Extract<CardsMessage, { type: 'crew.cards' }> {
+  return {
+    type: 'crew.cards',
+    cards: [
+      demoCard(48, 'ready', {
+        stations: ['hot', 'commis'],
+        summary: 'The soup takes one spoon of salt again after a resume. Tests added.',
+        files: ['src/soup.ts', 'test/soup.test.ts'],
+      }),
+      demoCard(47, 'cooking', null),
+      demoCard(42, 'approved', {
+        stations: ['pastry'],
+        summary: 'The guide says how to season a new pan.',
+        files: ['docs/pans.md'],
+      }),
+    ],
   };
 }
