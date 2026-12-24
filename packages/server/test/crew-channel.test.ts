@@ -97,7 +97,9 @@ describe('crew command channel', () => {
   });
 
   async function start(options: Parameters<typeof startServer>[0] = {}) {
-    server = await startServer({ port: 0, projectsDir: false, ...options });
+    // Never the real `claude` of whoever runs the tests.
+    const runner = { claudeBin: FAKE_CLAUDE, ...options.runner };
+    server = await startServer({ port: 0, projectsDir: false, ...options, runner });
     return server;
   }
 

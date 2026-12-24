@@ -134,7 +134,11 @@ export class RunnerCrewController implements CrewController {
     private readonly runner: CrewRunner,
     private readonly repository: Repository,
     private readonly cards: ReportCards,
-    options: { now?: () => number } = {},
+    private readonly options: {
+      now?: () => number;
+      /** Why no run may start now, or null (`PlanLimitsWatch.refusal`). */
+      refusal?: () => Promise<string | null>;
+    } = {},
   ) {
     this.now = options.now ?? Date.now;
   }
@@ -250,6 +254,11 @@ export class RunnerCrewController implements CrewController {
     request: CrewRequest,
     options: StartRunOptions,
   ): Promise<{ ok: true; runId: string } | { ok: false; error: CrewError }> {
+    const refusal = await this.options.refusal?.();
+    if (refusal) {
+      const { requestId, type } = request;
+      return { ok: false, error: crewError(requestId, type, 'usage_cap_reached', refusal) };
+    }
     const result = await this.runner.startRun(options);
     if (result.ok) return result;
     return {

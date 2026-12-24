@@ -7,8 +7,8 @@
 //
 // Usage: npm run build && node scripts/probe-claude-cli.mjs [case ...]
 // Cases: agents (a, b), worktree-branch (c), settings-merge (d), append-system-prompt (e),
-// budget (f), flags (g), station-policy (h). No case runs them all. Every stream-json line goes to
-// scripts/.probe-out/<run>.jsonl (gitignored); the summary goes to stdout and summary.json.
+// budget (f), flags (g), station-policy (h), limits (#50, spends nothing). No case runs them all.
+// Every stream-json line goes to scripts/.probe-out/<run>.jsonl (gitignored); the summary goes to stdout and summary.json.
 //
 // It never runs inside this checkout or in HOME, and never writes ~/.claude/settings.json.
 import { spawn, spawnSync } from 'node:child_process';
@@ -47,7 +47,7 @@ if (!version) fail(`cannot read a version from \`claude --version\`: ${versionRu
 if (cmpVersion(version, MIN_VERSION) < 0) fail(`claude ${version} is below ${MIN_VERSION}`);
 
 if (!existsSync(serverDist)) fail('packages/server is not built: run `npm run build` first');
-const { agentsJson, buildChefArgs } = await import(pathToFileURL(serverDist).href);
+const { agentsJson, askPlanLimits, buildChefArgs } = await import(pathToFileURL(serverDist).href);
 const STATION_NAMES = Object.keys(JSON.parse(agentsJson()));
 
 // --- throwaway repo --------------------------------------------------------------------------
@@ -656,6 +656,8 @@ const CASES = {
   'append-system-prompt': caseAppend,
   budget: caseBudget,
   flags: caseFlags,
+  // What the server reads from get_usage. `null` for the account: an API key, or signed out.
+  limits: async () => ({ limits: await askPlanLimits() }),
   'station-policy': async () => ({
     asIs: await caseStationPolicy('station-policy'),
     // The same without disallowedTools, to tell its effect from the allow rules'.

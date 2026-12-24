@@ -561,6 +561,20 @@ comes later; the server already stores and sends them.
 - With `--crew` a page gets `crew.cards` after the `snapshot` (the latest 100), then
   `crew.card.created` and `crew.card.updated`. The user's comments stay in the database.
 
+### Claude plan limits (#50)
+
+With `--crew`, the server asks the user's own `claude` for the plan limits (`crew/plan-limits.ts`):
+the `get_usage` control request, in a process that starts no conversation, spends no tokens and
+writes no transcript. The user's hooks and MCP servers are off for it, or they would run each time.
+
+- Asked every 2 minutes while a page is open, less and less often after failures (up to 30 minutes).
+- Pages get `crew.limits { limits }`: the 5-hour window, the week, and weekly limits of single
+  models, each with a percentage and a reset time. `null` (API key, signed out, unknown) means show
+  nothing.
+- **Guard**: from 90% of the 5-hour window on, `talk`, `assign` and `send-back` get
+  `usage_cap_reached`, checked on figures at most 3 minutes old. When the limits can't be read the
+  run starts: the daily $ cap still holds.
+
 ### After a crash (#54)
 
 A server started with `--crew` first cleans up what a crashed one left (`crew/recovery.ts`):

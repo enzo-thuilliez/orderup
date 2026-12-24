@@ -548,6 +548,23 @@ export interface CookPeek {
 
 // ─── Crew events ─────────────────────────────────────────────────────────────────────────
 
+/** One limit window of the user's Claude plan. */
+export interface PlanWindow {
+  /** 0 to 100. */
+  usedPct: number;
+  /** Epoch ms, or null when unknown. */
+  resetsAt: number | null;
+}
+
+/** Claude plan limits, as the user's own `claude` reports them (ADR-017 point 3). */
+export interface PlanLimits {
+  /** Null when the CLI does not report it. */
+  fiveHour: PlanWindow | null;
+  week: PlanWindow | null;
+  /** Weekly limits of single models, when the plan has some. */
+  models: ({ name: string } & PlanWindow)[];
+}
+
 /** Server → client crew progress, broadcast to every client. */
 export type CrewEvent =
   | {
@@ -573,6 +590,8 @@ export type CrewEvent =
   | { type: 'crew.cards'; cards: ReportCard[] }
   | { type: 'crew.card.created'; card: ReportCard }
   | { type: 'crew.card.updated'; card: ReportCard }
+  /** Null: no plan limits (API key, signed out) or not known any more. Show nothing. */
+  | { type: 'crew.limits'; limits: PlanLimits | null }
   | { type: 'crew.peek'; peek: CookPeek }
   | {
       type: 'crew.tickets';
