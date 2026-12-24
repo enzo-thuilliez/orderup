@@ -76,6 +76,17 @@ export function stationSpot(slot: number): Spot {
   return { ...base, x: base.x + lap * 0.45 * (lap % 2 ? 1 : -1) };
 }
 
+/**
+ * Where the stock pot of a slot stands, on the counter of its station: left of the board, or on
+ * the right for the second cook of a shared station. No room for a third.
+ */
+export function potSpot(slot: number): Point | null {
+  const lap = Math.floor(slot / STATIONS.length);
+  if (lap > 1) return null;
+  const { x, facing } = STATIONS[mod(slot, STATIONS.length)]!;
+  return { x: x + (lap ? 0.82 : -0.78), z: (facing === 0 ? ISLAND.z : BACK_COUNTER.z) + 0.2 };
+}
+
 export function passSpot(slot: number): Spot {
   const n = STATIONS.length;
   const lap = Math.floor(slot / n);

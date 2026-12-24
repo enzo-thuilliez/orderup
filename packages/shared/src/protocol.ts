@@ -67,6 +67,16 @@ export interface TokenUsage {
 }
 
 /** A commis cook: a subagent working for its chef. */
+/** How full the model's context is, for the chef's own conversation (subagents have theirs). */
+export interface ContextUsage {
+  /** Tokens sent with the last request. Null from a compaction until the next answer. */
+  used: number | null;
+  /** The model's window, from Claude Code's hooks. Null when it didn't say. */
+  window: number | null;
+  /** Model id, when known. */
+  model: string | null;
+}
+
 export interface SubagentView {
   /** Stable for as long as the commis is there. */
   subagentId: string;
@@ -104,6 +114,8 @@ export interface SessionView {
   failure?: FailureReason;
   activity: Activity | null;
   tokens: TokenUsage;
+  /** Absent until something is known. */
+  context?: ContextUsage;
   subagents: SubagentView[];
   /** Epoch ms. */
   startedAt: number;

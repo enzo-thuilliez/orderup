@@ -41,6 +41,9 @@ export const LEAVE_AFTER_MS = 10 * MINUTE;
 /** The bell stops ringing for a session nobody answered for this long. */
 export const ABANDONED_AFTER_MS = 120 * MINUTE;
 
+/** What hooks don't tell: read from the transcript for every session. */
+const TRANSCRIPT_ONLY: ReadonlySet<SessionEvent['type']> = new Set(['usage', 'compact']);
+
 /**
  * Holds live sessions, feeds events through the reducer and tells subscribers what changed.
  *
@@ -120,7 +123,7 @@ export class SessionStore {
       else if (event.type === 'tool.end' && event.background && !this.#subagentHooks) {
         event = { ...event, background: false };
       }
-    } else if (this.#hooked.has(event.sessionId) && event.type !== 'usage') {
+    } else if (this.#hooked.has(event.sessionId) && !TRANSCRIPT_ONLY.has(event.type)) {
       // An interrupt or a failure older than the last hook (a transcript read late) is already
       // over. Hooks installed by an older OrderUp have neither event.
       const last = this.#sessions.get(event.sessionId)?.updatedAt ?? Infinity;

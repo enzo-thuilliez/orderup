@@ -41,7 +41,8 @@ export class TranscriptParser {
     if (!isObject(entry)) return [];
     const type = str(entry.type);
     const message = obj(entry.message);
-    if ((type !== 'user' && type !== 'assistant') || !message) return [];
+    const compacted = type === 'system' && entry.subtype === 'compact_boundary';
+    if (((type !== 'user' && type !== 'assistant') || !message) && !compacted) return [];
 
     const sessionId = str(entry.sessionId) ?? fallbackSessionId;
     const cwd = str(entry.cwd);
@@ -49,11 +50,13 @@ export class TranscriptParser {
     const base = { sessionId, at, ...(cwd ? { cwd } : {}) };
     // Subagent (sidechain) lines count towards tokens but don't drive the chef's state.
     const sidechain = entry.isSidechain === true;
+    if (!message) return sidechain ? [] : [{ ...base, type: 'compact' }];
     const events: SessionEvent[] = [];
 
     if (type === 'assistant') {
       const tokens = this.#addUsage(sessionId, message);
-      if (tokens) events.push({ ...base, type: 'usage', tokens });
+      const context = sidechain ? null : contextOf(message);
+      if (tokens) events.push({ ...base, type: 'usage', tokens, ...(context ? { context } : {}) });
       if (sidechain) return events;
       if (entry.isApiErrorMessage === true) {
         events.push({ ...base, type: 'failure', reason: failureReason(entry.error) });
@@ -84,7 +87,8 @@ export class TranscriptParser {
     }
 
     // type === 'user'
-    if (sidechain || entry.isMeta === true) return events;
+    // The summary a compaction leaves is not something the user asked.
+    if (sidechain || entry.isMeta === true || entry.isCompactSummary === true) return events;
     const content = message.content;
     if (typeof content === 'string') {
       if (isInterrupt(content)) events.push({ ...base, type: 'interrupt' });
@@ -395,6 +399,18 @@ export class TranscriptTail {
 async function listJsonl(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { recursive: true }).catch(() => [] as string[]);
   return entries.filter((name) => name.endsWith('.jsonl')).map((name) => path.join(dir, name));
+}
+
+/** What the last request put in the context: Claude Code's own `/context` counts the same. */
+function contextOf(message: Json): { used: number; model: string | null } | null {
+  const usage = obj(message.usage);
+  if (!usage) return null;
+  const used =
+    num(usage.input_tokens) +
+    num(usage.cache_read_input_tokens) +
+    num(usage.cache_creation_input_tokens);
+  // 0: a line Claude Code wrote itself, such as an API error.
+  return used > 0 ? { used, model: str(message.model) } : null;
 }
 
 function blocks(content: unknown): Json[] {

@@ -21,9 +21,15 @@ export function normalizeHook(payload: unknown, now = Date.now()): SessionEvent 
   if (!sessionId || !name) return null;
 
   const cwd = str(payload.cwd);
-  const base = { sessionId, at: now, ...(cwd ? { cwd } : {}) };
   // Set on every hook that fires inside a subagent (Claude Code 2.1.69+).
   const agentId = str(payload.agent_id);
+  const base = {
+    sessionId,
+    at: now,
+    ...(cwd ? { cwd } : {}),
+    // A subagent may run another model, in a context of its own.
+    ...(agentId ? {} : modelOf(payload)),
+  };
   const by = agentId ? { by: agentId } : {};
 
   switch (name) {
@@ -82,6 +88,16 @@ export function normalizeHook(payload: unknown, now = Date.now()): SessionEvent 
     default:
       return null;
   }
+}
+
+/** Model and context window, on the hooks of a turn once it has called the API. */
+function modelOf(payload: Json): { model?: string; contextWindow?: number } {
+  const model = str(payload.model);
+  const size = obj(payload.context_window)?.context_window_size;
+  return {
+    ...(model ? { model } : {}),
+    ...(typeof size === 'number' && size > 0 ? { contextWindow: size } : {}),
+  };
 }
 
 const FAILURES: Record<string, FailureReason> = {

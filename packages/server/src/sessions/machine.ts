@@ -1,4 +1,5 @@
 import type {
+  ContextUsage,
   CookState,
   CrewCookState,
   CrewRunStatus,
@@ -20,6 +21,9 @@ export type SessionEvent = {
   at: number;
   cwd?: string;
   repo?: string | null;
+  /** The chef's model and its context window, when a hook gives them. */
+  model?: string;
+  contextWindow?: number;
 } & (
   | { type: 'session.start' }
   | { type: 'prompt' }
@@ -59,7 +63,14 @@ export type SessionEvent = {
    */
   | { type: 'interrupt' }
   /** Absolute totals for the session, not a delta. */
-  | { type: 'usage'; tokens: TokenUsage }
+  | {
+      type: 'usage';
+      tokens: TokenUsage;
+      /** The chef's context at its last answer. Absent for a subagent's. */
+      context?: { used: number; model: string | null };
+    }
+  /** The conversation was compacted: its size is unknown until the next answer. */
+  | { type: 'compact' }
   | { type: 'idle' }
   | { type: 'end' }
   // Crew only (#19): fed by the crew runner's stream, never by hooks or transcripts.
@@ -190,6 +201,20 @@ function endSubagentCall(
   return s.subagents.filter((a) => (a === linked ? background : a !== called));
 }
 
+function contextOf(
+  before: ContextUsage | undefined,
+  event: SessionEvent,
+): { context?: ContextUsage } {
+  const { used, window, model } = before ?? { used: null, window: null, model: null };
+  const next: ContextUsage = {
+    used: event.type === 'compact' ? null : (event.type === 'usage' && event.context?.used) || used,
+    window: event.contextWindow ?? window,
+    model: event.model ?? ((event.type === 'usage' && event.context?.model) || model),
+  };
+  const known = next.used !== null || next.window !== null || next.model !== null;
+  return known ? { context: next } : {};
+}
+
 /** Events that say nothing about the chef's own turn: a failure stays on display. */
 const KEEPS_FAILURE: ReadonlySet<SessionEvent['type']> = new Set([
   'session.start',
@@ -197,6 +222,7 @@ const KEEPS_FAILURE: ReadonlySet<SessionEvent['type']> = new Set([
   'subagent.start',
   'subagent.stop',
   'usage',
+  'compact',
 ]);
 
 function reduceState(prev: SessionView | undefined, event: SessionEvent): SessionView | null {
@@ -209,6 +235,7 @@ function reduceState(prev: SessionView | undefined, event: SessionEvent): Sessio
     cwd: base.cwd || (event.cwd ?? ''),
     repo: base.repo ?? event.repo ?? null,
     updatedAt: Math.max(base.updatedAt, event.at),
+    ...contextOf(base.context, event),
   };
 
   switch (event.type) {
@@ -276,6 +303,8 @@ function reduceState(prev: SessionView | undefined, event: SessionEvent): Sessio
     }
     case 'usage':
       return { ...s, tokens: event.tokens };
+    case 'compact':
+      return s;
     case 'interrupt': {
       const subagents = s.subagents.filter((a) => a.agentId !== undefined);
       return { ...s, state: 'idle', activity: null, subagents };

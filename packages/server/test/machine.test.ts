@@ -44,6 +44,25 @@ describe('reduce', () => {
     expect(states).toEqual(['working', 'working', 'waiting', 'working', 'done']);
   });
 
+  it('follows the context: size from usage, window from hooks, unknown after a compaction', () => {
+    const tokens = { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 };
+    const views = run(
+      { type: 'session.start' },
+      { type: 'usage', tokens, context: { used: 35_200, model: 'm1' } },
+      { type: 'tool.start', tool: 'Bash', target: null, model: 'm1', contextWindow: 1_000_000 },
+      { type: 'usage', tokens },
+      { type: 'compact' },
+      { type: 'usage', tokens, context: { used: 9_000, model: 'm2' } },
+    );
+    expect(views[0]).not.toHaveProperty('context');
+    expect(views[1]?.context).toEqual({ used: 35_200, window: null, model: 'm1' });
+    expect(views[2]?.context).toEqual({ used: 35_200, window: 1_000_000, model: 'm1' });
+    // A subagent's usage has no context: the chef's is unchanged.
+    expect(views[3]?.context).toEqual(views[2]?.context);
+    expect(views[4]).toMatchObject({ state: 'working', context: { used: null } });
+    expect(views[5]?.context).toEqual({ used: 9_000, window: 1_000_000, model: 'm2' });
+  });
+
   it('shows a turn that failed until the chef goes on', () => {
     const failure = { type: 'failure', reason: 'rate_limit' } as const;
     const views = run(

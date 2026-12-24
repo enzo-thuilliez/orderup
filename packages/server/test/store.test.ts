@@ -191,6 +191,16 @@ describe('SessionStore', () => {
     }
   });
 
+  it('takes a compaction from the transcript, also for hooked sessions', () => {
+    const { store } = setup();
+    store.apply({ sessionId: 's1', at: 0, type: 'prompt', contextWindow: 200_000 }, 'hook');
+    store.apply({ sessionId: 's1', at: 1, type: 'compact' }, 'transcript');
+    expect(store.get('s1')).toMatchObject({
+      state: 'working',
+      context: { used: null, window: 200_000 },
+    });
+  });
+
   it('takes a failure from the transcript when the installed hooks lack StopFailure', () => {
     const { store } = setup();
     store.apply({ sessionId: 's1', at: 10, type: 'prompt' }, 'hook');

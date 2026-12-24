@@ -37,6 +37,8 @@ export const palette = {
   mug: 0x5e8c9c,
   steam: 0xfff4e6,
   smoke: 0x2e2824,
+  glass: 0xdfeef0,
+  broth: 0xe8b04a,
   coffee: 0x4a2c1a,
   ticket: 0xfff8ea,
   ticketInk: 0x3b2a1f,
