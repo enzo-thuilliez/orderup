@@ -70,6 +70,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Server: after a crash, `orderup --crew` marks the interrupted runs as failed, gives their
   cards back to you, and removes crew worktrees that hold no work. It names the ones it keeps
   because their changes are nowhere else.
+- Server: with `--crew`, the kitchen knows how much of your Claude plan's 5-hour and weekly
+  limits is used, and starts no new chef run from 90% of the 5-hour limit on. The gauge that
+  shows it comes later.
 
 ### Fixed
 
