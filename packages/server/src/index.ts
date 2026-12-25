@@ -14,7 +14,7 @@ import { CrewRunner, type RunnerOptions } from './crew/runner.js';
 import { defaultTokenPath, generateToken, removeTokenFile, writeTokenFile } from './crew/token.js';
 import { createGuard, createRequestHandler } from './http.js';
 import { openDatabase, Repository } from './persistence/index.js';
-import { SessionStore, type StoreOptions } from './sessions/store.js';
+import { SessionStore, type StoreOptions, LEAVE_AFTER_MS } from './sessions/store.js';
 import { normalizeHook } from './sources/hooks.js';
 import { TranscriptTail } from './sources/transcripts.js';
 import { attachWebSocket } from './ws.js';
@@ -223,7 +223,10 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     : null;
   void tail?.start().catch(() => undefined);
 
-  const ticker = setInterval(() => store.tick(), 15_000);
+  const ticker = setInterval(() => {
+    store.tick();
+    tail?.release((sessionId) => store.get(sessionId) !== undefined, LEAVE_AFTER_MS);
+  }, 15_000);
   ticker.unref();
 
   return {
