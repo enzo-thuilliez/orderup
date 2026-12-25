@@ -97,6 +97,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Dependabot no longer proposes major TypeScript upgrades; those need a deliberate migration.
 - Kitchen (web): much lighter to leave open. About 75 draw calls instead of 450 with 5 cooks,
   and fewer frames when nobody moves or the kitchen is empty.
+- Live demo: try the kitchen in the browser at https://enzo-thuilliez.github.io/orderup/
+  before installing anything.
 
 ## [0.1.0] - 2026-09-27
 
