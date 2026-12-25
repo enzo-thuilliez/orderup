@@ -15,7 +15,17 @@ const RUN_FACTOR = 1.8;
 const TURN_SPEED = 2.2;
 const ORBIT_TARGET = new THREE.Vector3(1.8, 0.6, -0.8);
 const ORBIT_START = new THREE.Vector3(9, 9.5, 12.5);
+/** Where the camera goes to look at one cook, from the cook. It sits left of centre: the panel is on the right. */
+const VISIT_TARGET = new THREE.Vector3(1, 1, 0);
+const VISIT_CAMERA = new THREE.Vector3(2.2, 3.4, 7);
+const FLY_SECONDS = 0.8;
 const WALK_START = new THREE.Vector3(0, EYE_HEIGHT, 2.4);
+
+interface Flight {
+  from: { position: THREE.Vector3; target: THREE.Vector3 };
+  to: { position: THREE.Vector3; target: THREE.Vector3 };
+  t: number;
+}
 
 export class CameraRig {
   mode: CameraMode = 'orbit';
@@ -24,6 +34,7 @@ export class CameraRig {
   private readonly keys = new Set<string>();
   private readonly orbitPose = { position: ORBIT_START.clone(), target: ORBIT_TARGET.clone() };
   private readonly walkPose = { position: WALK_START.clone(), quaternion: new THREE.Quaternion() };
+  private flight: Flight | null = null;
   private readonly listeners = new Set<(mode: CameraMode) => void>();
 
   constructor(
@@ -46,10 +57,17 @@ export class CameraRig {
     const m = new THREE.Matrix4().lookAt(WALK_START, new THREE.Vector3(0, 1.1, -1.2), camera.up);
     this.walkPose.quaternion.setFromRotationMatrix(m);
 
+    // Taking the camera by hand cancels a flight.
+    this.orbit.addEventListener('start', () => (this.flight = null));
+
     dom.addEventListener('click', () => {
       if (this.mode === 'walk' && !this.look.isLocked) this.lock();
     });
-    this.look.addEventListener('lock', () => this.emit());
+    this.look.addEventListener('lock', () => {
+      // The browser grants the lock late: the walk may be over, and a locked mouse can't click.
+      if (this.mode !== 'walk') this.look.unlock();
+      this.emit();
+    });
     this.look.addEventListener('unlock', () => this.emit());
   }
 
@@ -67,6 +85,7 @@ export class CameraRig {
 
   setMode(mode: CameraMode): void {
     if (mode === this.mode) return;
+    this.flight = null;
     if (mode === 'walk') {
       this.orbitPose.position.copy(this.camera.position);
       this.orbitPose.target.copy(this.orbit.target);
@@ -89,6 +108,17 @@ export class CameraRig {
     }
     this.keys.clear();
     this.emit();
+  }
+
+  /** Go and look at a cook, in the overview. `instant` for prefers-reduced-motion. */
+  visit(p: Point, instant: boolean): void {
+    this.setMode('orbit');
+    const cook = new THREE.Vector3(p.x, 0, p.z);
+    this.flight = {
+      from: { position: this.camera.position.clone(), target: this.orbit.target.clone() },
+      to: { position: cook.clone().add(VISIT_CAMERA), target: cook.clone().add(VISIT_TARGET) },
+      t: instant ? 1 : 0,
+    };
   }
 
   lock(): void {
@@ -138,6 +168,15 @@ export class CameraRig {
 
   update(dt: number): void {
     if (this.mode === 'orbit') {
+      if (this.flight) {
+        const { from, to } = this.flight;
+        const t = Math.min(1, this.flight.t + dt / FLY_SECONDS);
+        this.flight.t = t;
+        const k = t * t * (3 - 2 * t);
+        this.camera.position.lerpVectors(from.position, to.position, k);
+        this.orbit.target.lerpVectors(from.target, to.target, k);
+        if (t === 1) this.flight = null;
+      }
       this.orbit.update();
       return;
     }

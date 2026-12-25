@@ -216,8 +216,8 @@
       }
       .hud-perf {
         position: absolute;
-        top: 60px;
-        left: 14px;
+        top: 14px;
+        left: 60px;
         padding: 4px 8px;
         border-radius: 6px;
         background: rgb(43 29 20 / 0.7);
@@ -306,9 +306,63 @@
         font-size: 12px;
         opacity: 0.75;
       }
-      .alerts :focus-visible {
+      .alerts :focus-visible,
+      .panel-actions :focus-visible {
         outline: 2px solid var(--copper);
         outline-offset: 2px;
+      }
+
+      /* Waiting cooks, longest wait first */
+      .needs-you {
+        position: absolute;
+        top: 58px;
+        left: 14px;
+        width: 210px;
+        max-height: 40vh;
+        overflow: auto;
+        padding: 8px;
+        border-radius: 12px;
+        background: rgb(43 29 20 / 0.78);
+        pointer-events: auto;
+      }
+      .needs-you h2 {
+        margin: 0 4px 6px;
+        font-size: 13px;
+      }
+      .needs-you ul {
+        display: grid;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .needs-you button {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--tomato);
+        color: var(--ticket);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .needs-you button span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .needs-you-time {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .needs-you :focus-visible,
+      .panel-head :focus-visible {
+        outline: 2px solid var(--cream);
+        outline-offset: -2px;
       }
 
       /* Cook panel */
@@ -408,6 +462,31 @@
         margin: 0;
         text-align: right;
         font-family: ui-monospace, Menlo, Consolas, monospace;
+      }
+      .panel:focus {
+        outline: none;
+      }
+      .panel-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 10px 14px 12px;
+        border-top: 1px dashed var(--ink);
+      }
+      .panel-actions button {
+        padding: 6px 10px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--copper);
+        color: var(--ticket);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .panel-actions p {
+        flex-basis: 100%;
+        margin: 2px 0 0;
+        font-size: 12px;
       }
       .chat {
         border-top: 1px dashed var(--ink);

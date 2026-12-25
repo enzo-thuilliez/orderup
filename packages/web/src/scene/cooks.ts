@@ -190,6 +190,12 @@ export class Cooks {
     return n;
   }
 
+  /** Where a cook stands, or is walking to. */
+  destination(id: string): Spot | null {
+    const cook = this.cooks.get(id);
+    return cook && !cook.leaving ? this.spot(cook) : null;
+  }
+
   wave(id: string, from: Point): void {
     const cook = this.cooks.get(id);
     if (!cook) return;

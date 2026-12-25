@@ -13,6 +13,7 @@ import {
   type Alerts,
 } from './logic/alerts';
 import { displayName, nearest } from './logic/cook';
+import { needsYou, nextWaiting, trackWaiting } from './logic/needsYou';
 import { loadSettings, saveSettings } from './logic/settings';
 import { Connection, readCommandToken, socketUrl } from './net/connection';
 import { applyMessage, initialState, withStatus, type ConnectionStatus } from './net/store';
@@ -21,6 +22,7 @@ import { Cooks } from './scene/cooks';
 import { buildKitchen } from './scene/kitchen';
 import { AlertSettingsPanel } from './ui/alertSettings';
 import { Hud, hudText } from './ui/hud';
+import { NeedsYouList } from './ui/needsYouList';
 import { Notifier } from './ui/notifier';
 import { Panel } from './ui/panel';
 
@@ -85,7 +87,7 @@ const chimes = new Chimes();
 for (const gesture of ['pointerdown', 'keydown']) {
   window.addEventListener(gesture, () => chimes.unlock(), { capture: true });
 }
-const notifier = new Notifier((id) => openPanel(id));
+const notifier = new Notifier((id) => visit(id));
 const alertSettings = new AlertSettingsPanel(overlay, settings, {
   onChange: (next) => {
     settings = next;
@@ -95,6 +97,9 @@ const alertSettings = new AlertSettingsPanel(overlay, settings, {
   requestPermission: () => notifier.request(),
   permission: () => notifier.permission,
 });
+
+const waitingList = new NeedsYouList(overlay, (id) => visit(id));
+let waitingSince: ReadonlyMap<string, number> = new Map();
 
 const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
 const plainIcon = icon.href;
@@ -128,6 +133,7 @@ let alertState = initialAlerts();
 
 function dispatch(msg: ServerMessage): void {
   state = applyMessage(state, msg);
+  waitingSince = trackWaiting(waitingSince, state.sessions.values());
   dirty = true;
   // Not in the frame loop: a background tab draws no frame, and that is when you need the bell.
   if (state.status === 'incompatible') return;
@@ -157,6 +163,7 @@ function refresh(): void {
   dirty = false;
   cooks.sync(state.sessions);
   panel.update(state.sessions, Date.now());
+  waitingList.update(needsYou(state.sessions, waitingSince), Date.now());
   hud.setText(hudText(state.status, state.sessions.size, { serverProtocol: state.serverProtocol }));
 }
 
@@ -189,6 +196,28 @@ function openPanel(id: string): void {
   rig.unlock();
 }
 
+/** Fly to a cook in the overview and open its panel. */
+function visit(id: string): void {
+  // The scene may lag behind the data: a background tab draws no frame.
+  if (dirty) refresh();
+  const spot = cooks.destination(id);
+  if (!spot) return;
+  rig.visit(spot, reducedMotion);
+  openPanel(id);
+}
+
+/** Whether the keyboard is in the overlay. A mouse click doesn't put it there (see below). */
+function inOverlay(): boolean {
+  return document.activeElement !== null && overlay.contains(document.activeElement);
+}
+
+// A clicked button keeps the focus, and Tab would then move on from it instead of walking.
+overlay.addEventListener('click', (e) => {
+  const focused = document.activeElement;
+  if (e.detail === 0 || alertSettings.open || focused instanceof HTMLInputElement) return;
+  if (inOverlay()) (focused as HTMLElement).blur();
+});
+
 rig.onChange((mode) => hud.setMode(mode, rig.locked));
 hud.setMode(rig.mode, false);
 
@@ -198,8 +227,8 @@ window.addEventListener('keydown', (e) => {
     alertSettings.close();
     return;
   }
-  // Tab walks through the settings while they are open.
-  if (e.code === 'Tab' && alertSettings.open) return;
+  // Tab moves through the overlay once the keyboard is in it.
+  if (e.code === 'Tab' && (alertSettings.open || inOverlay())) return;
   if (e.code === 'Tab') {
     e.preventDefault();
     panel.close();
@@ -208,7 +237,16 @@ window.addEventListener('keydown', (e) => {
   }
   if (typing) return;
   if (e.code === 'Escape') {
+    (document.activeElement as HTMLElement | null)?.blur();
     panel.close();
+    return;
+  }
+  if (e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const id = nextWaiting(needsYou(state.sessions, waitingSince), panel.openId);
+    if (id) {
+      visit(id);
+      panel.focus();
+    }
     return;
   }
   if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -299,6 +337,7 @@ renderer.setAnimationLoop((now) => {
   if (panelTick > 0.5) {
     panelTick = 0;
     panel.update(state.sessions, Date.now());
+    waitingList.update(needsYou(state.sessions, waitingSince), Date.now());
   }
 
   rig.update(dt);
