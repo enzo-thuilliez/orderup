@@ -95,6 +95,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Repo tooling: actions pinned by SHA, PR titles and secrets checked in CI, Dependabot,
   issue forms and labels as code.
 - Dependabot no longer proposes major TypeScript upgrades; those need a deliberate migration.
+- Kitchen (web): much lighter to leave open. About 75 draw calls instead of 450 with 5 cooks,
+  and fewer frames when nobody moves or the kitchen is empty.
 
 ## [0.1.0] - 2026-09-27
 

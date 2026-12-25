@@ -638,8 +638,12 @@ session's usage across its runs.
   bubble, help or mirror the chef otherwise, and wave before shrinking away.
 - `prefers-reduced-motion`: cooks and commis appear at their spot without walking or popping,
   poses hold still, no hops, steam or CSS bubble animations; stove flames and the bell stop.
-- Figures bake each rigid part into one vertex-coloured mesh (7 meshes per cook instead of ~23) and all
-  steam is one instanced mesh.
+- **Draw calls.** Each cook is one skinned mesh with six bones, coloured per vertex. The props
+  of the room merge into a few meshes when it is built (`scene/bake.ts`); only walls (they
+  fade), flames, bell and rail stay apart. Steam and flames are instanced.
+- **Pace.** Full frame rate while something moves: a cook walking, the camera, a change just
+  received. Otherwise 30 fps with cooks at work, 10 fps in an empty kitchen, 2 fps with
+  `prefers-reduced-motion` (`logic/pace.ts`). Browsers draw nothing in a hidden tab.
 - Each session has a ticket on the rail: name, state and total tokens.
 - **Alerts.** `logic/alerts.ts` decides, from each server message, what is worth a sound: the
   bell when a cook starts waiting, a softer "Order up!" when a turn finishes, one sound for

@@ -200,6 +200,15 @@ export class Cooks {
     return cook && !cook.leaving ? this.spot(cook) : null;
   }
 
+  /** Someone is walking, waving, or on the way in or out: draw every frame. */
+  get moving(): boolean {
+    for (const c of this.cooks.values()) {
+      if (c.path.length || c.leaving || this.time < c.waveUntil) return true;
+      for (const s of c.commis.values()) if (s.age < 1 || s.leftFor !== null) return true;
+    }
+    return false;
+  }
+
   wave(id: string, from: Point): void {
     const cook = this.cooks.get(id);
     if (!cook) return;

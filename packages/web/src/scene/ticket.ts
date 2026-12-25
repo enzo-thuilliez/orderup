@@ -16,6 +16,7 @@ const STATE_LABEL: Record<SessionView['state'], string> = {
 };
 
 const geometry = new THREE.PlaneGeometry(0.3, 0.42);
+const clipMaterial = new THREE.MeshStandardMaterial({ color: palette.steel, flatShading: true });
 const clipGeometry = new THREE.BoxGeometry(0.1, 0.05, 0.03);
 
 export class Ticket {
@@ -42,10 +43,7 @@ export class Ticket {
     const paper = new THREE.Mesh(geometry, this.material);
     paper.position.y = -0.23;
     paper.castShadow = true;
-    const clip = new THREE.Mesh(
-      clipGeometry,
-      new THREE.MeshStandardMaterial({ color: palette.steel, flatShading: true }),
-    );
+    const clip = new THREE.Mesh(clipGeometry, clipMaterial);
     this.object.add(paper, clip);
   }
 
