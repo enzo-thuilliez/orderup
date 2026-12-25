@@ -130,6 +130,56 @@ export interface ClientMessage {
   command: Command;
 }
 
+// ─── A cook's changes (ADR-017 point 4) ──────────────────────────────────────────────────
+
+/**
+ * Client → server: what did this cook change? Read-only, and only this client gets the answer. Kept
+ * apart from `ServerMessage` until the cook panel (#23) asks for it.
+ */
+export interface CookChangesRequest {
+  type: 'cook.changes';
+  /** Client-chosen id, echoed in the answer. */
+  id: string;
+  sessionId: string;
+  /** A crew station's id, or null for the session itself. */
+  subagentId: string | null;
+}
+
+export interface ChangedFile {
+  /** Relative to the repo's root. */
+  path: string;
+  /** Lines, or null for a binary or untracked file. */
+  added: number | null;
+  deleted: number | null;
+  /** New and not followed by git yet: not part of `diff`. */
+  untracked: boolean;
+}
+
+export interface CookChanges {
+  /** `HEAD` for an observed session, else the branch the work started from. */
+  base: string;
+  files: ChangedFile[];
+  /** Unified diff, cut at a line end when `truncated`. */
+  diff: string;
+  truncated: boolean;
+}
+
+export type CookChangesError =
+  | 'invalid'
+  | 'unknown_cook'
+  /** The cook works in no directory of its own (a commis, or a station that only reads). */
+  | 'no_worktree'
+  /** The directory is no longer there. */
+  | 'gone'
+  | 'not_a_repo'
+  /** The previous request of this client is still running. */
+  | 'busy'
+  | 'failed';
+
+export type CookChangesReply = { type: 'cook.changes'; id: string } & (
+  { ok: true; changes: CookChanges } | { ok: false; error: CookChangesError }
+);
+
 /** Points at a GitHub issue. */
 export interface TicketRef {
   /** "owner/name". */

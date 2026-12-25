@@ -379,6 +379,24 @@ yet:
   from memory. Without `--crew` it never does.
 - The walls hold three boards: Issues, Pull requests and head chef reports.
 
+### Changes of a cook (#52)
+
+`{ type: 'cook.changes', id, sessionId, subagentId }` asks what a cook changed. Only the client that
+asks gets the answer, nothing is stored, and the web app doesn't ask yet (#23).
+
+| Cook             | Directory                                     | Compared with                    |
+| ---------------- | --------------------------------------------- | -------------------------------- |
+| Observed session | its `cwd`                                     | `HEAD`                           |
+| Head chef        | its task worktree                             | where it left the default branch |
+| Station          | `.claude/worktrees/agent-<agentId>` inside it | where it left the task branch    |
+
+- The request names a cook, never a path: the server only looks where its own sessions work.
+- Read-only git without a shell, and without the repo's own diff programs (`--no-ext-diff`,
+  `--no-textconv`). The diff is cut at 200 KB.
+- Files git doesn't follow yet are listed by name only: their content may be private.
+- A commis, or a station that only reads, has no directory of its own: `no_worktree`. Once the
+  worktree is removed, its changes are part of the chef's.
+
 ### Tickets
 
 `packages/server/src/sources/tickets.ts` (`TicketSource`) turns open GitHub issues into order
