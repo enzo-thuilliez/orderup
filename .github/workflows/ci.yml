@@ -55,6 +55,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      # One at a time: GitHub often lacks macOS machines and cancels a job that waits 15 minutes,
+      # so never ask for two at once.
+      max-parallel: 1
       matrix:
         os: [macos-latest, windows-latest]
         node: ['22.13.0', '24']
