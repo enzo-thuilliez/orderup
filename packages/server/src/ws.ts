@@ -39,6 +39,9 @@ export function attachWebSocket(
       !guard.hostOk(req.headers.host) ||
       !guard.originOk(req.headers.origin)
     ) {
+      // Node leaves this socket without an error listener: a client that already hung up would
+      // otherwise stop the server.
+      socket.on('error', () => socket.destroy());
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
