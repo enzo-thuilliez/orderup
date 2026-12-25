@@ -83,6 +83,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The bell stops when you press Esc or deny a permission, and after 2 hours for a session nobody
   answers, such as a closed terminal. It works with the hooks you have; on Claude Code 2.1.335
   and later, `orderup --install-hooks` adds the one made for this.
+- OrderUp answers a request with an invalid address with an error instead of stopping.
 - OrderUp frees the memory it kept for sessions that left the kitchen.
 - Repo: the PR title check runs again. GitHub now blocks its `pull_request_target` trigger by
   default, which left every pull request unmergeable; it uses `pull_request` instead.

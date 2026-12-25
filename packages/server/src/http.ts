@@ -34,6 +34,12 @@ export function createGuard(getPort: () => number, extraOrigins: readonly string
   };
 }
 
+/** The path a request asks for, or null when it isn't a valid URL: `new URL('//')` throws. */
+export function requestPath({ url = '/' }: IncomingMessage): string | null {
+  const base = 'http://localhost';
+  return URL.canParse(url, base) ? new URL(url, base).pathname : null;
+}
+
 export interface HttpOptions {
   guard: Guard;
   onHook: (payload: unknown) => void;
@@ -57,7 +63,8 @@ export function createRequestHandler({
     if (!guard.hostOk(req.headers.host) || !guard.originOk(req.headers.origin)) {
       return send(res, 403, 'forbidden');
     }
-    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+    const pathname = requestPath(req);
+    if (pathname === null) return send(res, 400, 'bad request');
 
     if (pathname === '/health' && req.method === 'GET') {
       res.setHeader('cache-control', 'no-store');
