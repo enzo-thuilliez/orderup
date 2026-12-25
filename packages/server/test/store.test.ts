@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,6 +9,8 @@ import {
   SessionStore,
   type StoreChange,
 } from '../src/sessions/store.js';
+import type { SessionEvent } from '../src/sessions/machine.js';
+import { normalizeHook } from '../src/sources/hooks.js';
 import { TranscriptTail } from '../src/sources/transcripts.js';
 
 const MIN = 60_000;
@@ -166,6 +168,69 @@ describe('SessionStore', () => {
       throw new Error('boom');
     });
     expect(() => store.apply({ sessionId: 's1', at: 0, type: 'prompt' }, 'hook')).not.toThrow();
+  });
+});
+
+/** Payloads of real sessions (Claude Code 2.1.358), cut down to the fields OrderUp reads. */
+function recorded(name: string): Record<string, unknown>[] {
+  const file = path.join(import.meta.dirname, 'fixtures', `${name}.jsonl`);
+  return readFileSync(file, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+describe('recorded sessions with two parallel Explore subagents', () => {
+  function replay(name: string, skip: string[] = []) {
+    const { store } = setup();
+    return recorded(name)
+      .filter((p) => !skip.includes(p.hook_event_name as string))
+      .map((payload, at) => {
+        const event = normalizeHook(payload, at);
+        if (event) store.apply(event, 'hook');
+        const s = store.get('s1');
+        return { hook: payload.hook_event_name, chef: s?.state, tool: s?.activity?.tool, s };
+      });
+  }
+  const commis = (step: ReturnType<typeof replay>[number]) => step.s?.subagents.length;
+
+  it('keeps background commis until they stop, and the chef at the pass', () => {
+    const steps = replay('subagents-background');
+    const stop = steps.findIndex((x) => x.hook === 'Stop');
+    const firstDone = steps.findIndex((x) => x.hook === 'SubagentStop');
+    expect(steps.slice(stop, firstDone).map((x) => [x.chef, commis(x)])).toEqual(
+      Array.from({ length: firstDone - stop }, () => ['done', 2]),
+    );
+    expect(steps[firstDone - 1]?.s?.subagents.map((a) => a.activity?.tool)).toEqual([
+      'Read',
+      'Read',
+    ]);
+    expect(steps.filter((x) => x.hook === 'SubagentStop').map(commis)).toEqual([1, 0]);
+  });
+
+  it('follows foreground subagents', () => {
+    const steps = replay('subagents-foreground');
+    expect(new Set(steps.map((x) => x.tool))).toEqual(new Set([undefined, 'Agent']));
+    expect(Math.max(...steps.map((x) => commis(x) ?? 0))).toBe(2);
+    expect(steps.filter((x) => x.hook === 'SubagentStop').map(commis)).toEqual([1, 0]);
+  });
+
+  it('behaves as before with hooks installed without SubagentStart and SubagentStop', () => {
+    const steps = replay('subagents-background', ['SubagentStart', 'SubagentStop']);
+    const ends = steps.filter((x, i) => x.hook === 'PostToolUse' && steps[i - 1]?.tool === 'Agent');
+    expect(ends.slice(0, 2).map(commis)).toEqual([0, 0]);
+    expect(steps.at(-2)).toMatchObject({ chef: 'done' });
+  });
+
+  it('gives a quiet background subagent 30 minutes before the coffee break', () => {
+    const { store } = setup();
+    const at = (type: object) => ({ sessionId: 's1', at: 0, ...type }) as SessionEvent;
+    store.apply(at({ type: 'subagent.start', agentId: 'a1', agentType: 'Explore' }), 'hook');
+    store.apply(at({ type: 'stop', running: ['a1'] }), 'hook');
+    store.tick(29 * MIN);
+    expect(store.get('s1')).toMatchObject({ state: 'done', subagents: [{ agentId: 'a1' }] });
+    store.tick(30 * MIN);
+    expect(store.get('s1')).toMatchObject({ state: 'idle', subagents: [] });
   });
 });
 
