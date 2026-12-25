@@ -80,6 +80,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stations, a run the CLI stops on its budget counts as reaching the daily cap, a run no
   longer starts with less than $0.10 of the cap left, and `assign` refuses a ticket repo that
   is not `owner/name`.
+- Subagents running in the background stay next to their chef until they really finish, and
+  show their own work instead of the chef's. Run `orderup --install-hooks` once to add the two
+  hooks this needs; `orderup --doctor` tells you if they are missing.
+- The bell stops when you press Esc or deny a permission, and after 2 hours for a session nobody
+  answers, such as a closed terminal. It works with the hooks you have; on Claude Code 2.1.335
+  and later, `orderup --install-hooks` adds the one made for this.
+- OrderUp frees the memory it kept for sessions that left the kitchen.
 - Repo: the PR title check runs again. GitHub now blocks its `pull_request_target` trigger by
   default, which left every pull request unmergeable; it uses `pull_request` instead.
 

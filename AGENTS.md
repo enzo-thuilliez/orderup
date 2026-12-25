@@ -105,7 +105,9 @@ Run lint, format:check, typecheck, test, build and smoke before proposing a PR. 
   `npm run cli:sandbox`.
 - Hooks installed by OrderUp must never slow down or break Claude Code: short timeout, silent
   failure, exit code 0.
-- No external assets: geometry is procedural, colours come from `web/src/palette.ts`.
+- Assets (ADR-018): only CC0 files or files we own, committed to the repo, each with a row in
+  `ASSETS.md`, within the 3 MB budget. Never a CDN or a download at runtime. Colours come from
+  `web/src/palette.ts`.
 - Prompt text from hooks or transcripts is never stored or broadcast. The one exception
   (ADR-017): the cook panel's live terminal may show it over the token-authenticated crew
   channel, held in memory only. Without `--crew` it shows none.
