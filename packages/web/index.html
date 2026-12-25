@@ -368,6 +368,7 @@
       /* Cook panel */
       .panel {
         position: absolute;
+        z-index: 2;
         top: 14px;
         right: 14px;
         bottom: 60px;
@@ -487,6 +488,31 @@
         flex-basis: 100%;
         margin: 2px 0 0;
         font-size: 12px;
+      }
+      @media (max-width: 760px) {
+        /* The help sits above the status instead of over it. */
+        .hud-status,
+        .hud-help {
+          font-size: 12px;
+        }
+        .hud-help {
+          right: auto;
+          bottom: 48px;
+          left: 14px;
+          max-width: calc(100vw - 48px);
+        }
+      }
+      @media (max-width: 760px) and (orientation: portrait) {
+        /* The panel is a sheet: the cook stays in view above it. */
+        .panel {
+          top: auto;
+          right: 0;
+          bottom: 0;
+          left: 0;
+          width: auto;
+          max-height: 55vh;
+          border-radius: 14px 14px 0 0;
+        }
       }
       .chat {
         border-top: 1px dashed var(--ink);

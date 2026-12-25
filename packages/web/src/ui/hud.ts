@@ -65,15 +65,18 @@ export class Hud {
     if (notice) setIfChanged(this.notice, notice);
   }
 
-  setMode(mode: CameraMode, locked: boolean): void {
+  /** `touch`: no keyboard to walk with, so its keys aren't worth the room. */
+  setMode(mode: CameraMode, locked: boolean, touch = false): void {
     this.crosshair.hidden = mode !== 'walk';
     setIfChanged(
       this.help,
-      mode === 'orbit'
-        ? 'Drag to orbit · scroll to zoom · click a cook for details · N next waiting · Tab to walk'
-        : locked
-          ? 'WASD walk · Shift run · mouse look · E wave · F cook panel · Tab overview'
-          : 'Click to look around · WASD / arrows walk · E wave · F cook panel · Tab overview',
+      mode === 'orbit' && touch
+        ? 'Drag to turn · pinch to zoom · tap a cook for details'
+        : mode === 'orbit'
+          ? 'Drag to orbit · scroll to zoom · click a cook for details · N next waiting · Tab to walk'
+          : locked
+            ? 'WASD walk · Shift run · mouse look · E wave · F cook panel · Tab overview'
+            : 'Click to look around · WASD / arrows walk · E wave · F cook panel · Tab overview',
     );
   }
 
