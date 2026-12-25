@@ -80,6 +80,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - OrderUp frees the memory it kept for sessions that left the kitchen.
 - Repo: the PR title check runs again. GitHub now blocks its `pull_request_target` trigger by
   default, which left every pull request unmergeable; it uses `pull_request` instead.
+- Repo: CI runs the macOS and Windows smoke tests one at a time, so fewer pull requests turn red
+  because GitHub has no macOS machine free.
 
 ### Changed
 
