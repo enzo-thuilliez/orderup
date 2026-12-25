@@ -48,6 +48,11 @@ export type SessionEvent = {
   /** `SubagentStart` / `SubagentStop` hooks. */
   | { type: 'subagent.start'; agentId: string; agentType: string }
   | { type: 'subagent.stop'; agentId: string }
+  /**
+   * The user stopped the turn: Esc, or a denied permission. Nothing is left to answer.
+   * Background subagents carry on (checked on Claude Code 2.1.358).
+   */
+  | { type: 'interrupt' }
   /** Absolute totals for the session, not a delta. */
   | { type: 'usage'; tokens: TokenUsage }
   | { type: 'idle' }
@@ -249,6 +254,10 @@ function reduceState(prev: SessionView | undefined, event: SessionEvent): Sessio
     }
     case 'usage':
       return { ...s, tokens: event.tokens };
+    case 'interrupt': {
+      const subagents = s.subagents.filter((a) => a.agentId !== undefined);
+      return { ...s, state: 'idle', activity: null, subagents };
+    }
     case 'idle':
       return { ...s, state: 'idle', activity: null, subagents: [] };
     case 'crew.claim':

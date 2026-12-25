@@ -14,6 +14,7 @@ describe('normalizeHook', () => {
       type: 'session.start',
     });
     expect(hook('Stop')?.type).toBe('stop');
+    expect(hook('Interrupt', { reason: 'permission_denied' })?.type).toBe('interrupt');
     expect(hook('SessionEnd', { reason: 'exit' })?.type).toBe('end');
   });
 

@@ -58,6 +58,20 @@ describe.skipIf(process.platform === 'win32')('orderup --doctor (temporary HOME)
     expect(level(report.checks, 'server')).toEqual(['warn']);
   });
 
+  it('names the Interrupt hook when Claude Code has it and the install does not', async () => {
+    const settings = file();
+    const port = await freePort();
+    await installHooks({ file: settings, port, claude: '2.1.282', io: quiet });
+    const hooks = async (claude: string) =>
+      (await runDoctor({ file: settings, port, claude })).checks.find((c) => c.name === 'hooks');
+    expect(await hooks('2.1.282')).toMatchObject({ level: 'ok' });
+    expect(await hooks('2.1.335')).toEqual({
+      name: 'hooks',
+      level: 'warn',
+      detail: 'missing for Interrupt. Fix: orderup --install-hooks',
+    });
+  });
+
   it('names the subagent hooks an older install lacks, and how to add them', async () => {
     const settings = file();
     await installHooks({ file: settings, port: await freePort(), claude: CLAUDE, io: quiet });

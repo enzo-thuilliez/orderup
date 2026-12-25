@@ -70,6 +70,8 @@ export function normalizeHook(payload: unknown, now = Date.now()): SessionEvent 
       return agentId ? { ...base, type: 'subagent.stop', agentId } : null;
     case 'Stop':
       return { ...base, type: 'stop', ...stillRunning(payload.background_tasks) };
+    case 'Interrupt':
+      return { ...base, type: 'interrupt' };
     case 'SessionEnd':
       return { ...base, type: 'end' };
     default:

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  ABANDONED_AFTER_MS,
   gitRepoName,
   isUnderTmpdir,
   LEAVE_AFTER_MS,
@@ -152,6 +153,51 @@ describe('SessionStore', () => {
     expect(store.get('b')?.state).toBe('waiting');
   });
 
+  it('stops ringing for a session nobody answered for 2 hours, then lets it walk out', () => {
+    const { store } = setup();
+    store.apply({ sessionId: 's1', at: 0, type: 'waiting' }, 'hook');
+    store.tick(ABANDONED_AFTER_MS - 1);
+    expect(store.get('s1')?.state).toBe('waiting');
+    store.tick(ABANDONED_AFTER_MS);
+    expect(store.get('s1')?.state).toBe('idle');
+    store.tick(ABANDONED_AFTER_MS + LEAVE_AFTER_MS);
+    expect(store.get('s1')).toBeUndefined();
+  });
+
+  it('brings the cook back when the answer comes late, on break or already gone', () => {
+    for (const late of [ABANDONED_AFTER_MS + MIN, ABANDONED_AFTER_MS + 60 * MIN]) {
+      const { store, setNow } = setup();
+      store.apply({ sessionId: 's1', at: 0, type: 'waiting' }, 'hook');
+      setNow(late);
+      store.tick(late);
+      store.apply({ sessionId: 's1', at: late, type: 'tool.end' }, 'hook');
+      expect(store.get('s1')?.state).toBe('working');
+    }
+  });
+
+  it('takes the abandoned delay from its options', () => {
+    const store = new SessionStore({ now: () => 0, abandonedAfterMs: 5 });
+    store.apply({ sessionId: 's1', at: 0, type: 'waiting' }, 'hook');
+    store.tick(5);
+    expect(store.get('s1')?.state).toBe('idle');
+  });
+
+  it('stops ringing on an interrupt, from a hook or from the transcript', () => {
+    for (const source of ['hook', 'transcript'] as const) {
+      const { store } = setup();
+      store.apply({ sessionId: 's1', at: 0, type: 'waiting' }, 'hook');
+      store.apply({ sessionId: 's1', at: 5, type: 'interrupt' }, source);
+      expect(store.get('s1')).toMatchObject({ state: 'idle', activity: null });
+    }
+  });
+
+  it('ignores a transcript interrupt older than the last hook, or for nobody', () => {
+    const { store } = setup();
+    store.apply({ sessionId: 's1', at: 10, type: 'prompt' }, 'hook');
+    store.apply({ sessionId: 's1', at: 5, type: 'interrupt' }, 'transcript');
+    expect(store.get('s1')?.state).toBe('working');
+  });
+
   it('removes a session on end and forgets that hooks owned it', () => {
     const { store, changes } = setup();
     store.apply({ sessionId: 's1', at: 0, type: 'prompt' }, 'hook');
@@ -231,6 +277,18 @@ describe('recorded sessions with two parallel Explore subagents', () => {
     expect(store.get('s1')).toMatchObject({ state: 'done', subagents: [{ agentId: 'a1' }] });
     store.tick(30 * MIN);
     expect(store.get('s1')).toMatchObject({ state: 'idle', subagents: [] });
+  });
+
+  it('keeps background subagents through an interrupt: only the chef stopped', () => {
+    const { store } = setup();
+    const at = (type: object) => ({ sessionId: 's1', at: 0, ...type }) as SessionEvent;
+    store.apply(at({ type: 'subagent.start', agentId: 'a1', agentType: 'Explore' }), 'hook');
+    store.apply(at({ type: 'interrupt' }), 'hook');
+    store.tick(29 * MIN);
+    expect(store.get('s1')).toMatchObject({ state: 'idle', subagents: [{ agentId: 'a1' }] });
+    store.apply(at({ type: 'subagent.stop', agentId: 'a1' }), 'hook');
+    store.tick(LEAVE_AFTER_MS);
+    expect(store.get('s1')).toBeUndefined();
   });
 });
 

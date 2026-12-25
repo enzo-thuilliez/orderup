@@ -12,11 +12,16 @@ export type StoreChange =
 export interface StoreOptions {
   /**
    * `done` → `idle` (coffee break) after this long without events. While a subagent still
-   * works in the background, `staleAfterMs` applies instead.
+   * works in the background, `staleAfterMs` applies instead, here and to `leaveAfterMs`.
    */
   idleAfterMs?: number;
   /** `working` → `idle` after this long without events (terminal closed without SessionEnd). */
   staleAfterMs?: number;
+  /**
+   * `waiting` → `idle` after this long without events: nobody is coming to answer, or the
+   * terminal was closed without SessionEnd. Default: {@link ABANDONED_AFTER_MS}.
+   */
+  abandonedAfterMs?: number;
   /** Idle sessions walk out and are dropped after this long. Default: {@link LEAVE_AFTER_MS}. */
   leaveAfterMs?: number;
   /**
@@ -33,11 +38,15 @@ const MINUTE = 60_000;
 /** An observed cook idle for this long walks out. A new event brings them back. */
 export const LEAVE_AFTER_MS = 10 * MINUTE;
 
+/** The bell stops ringing for a session nobody answered for this long. */
+export const ABANDONED_AFTER_MS = 120 * MINUTE;
+
 /**
  * Holds live sessions, feeds events through the reducer and tells subscribers what changed.
  *
  * When a session has sent at least one hook event, hooks own its state: transcript events
- * for it only contribute token usage (ADR-001).
+ * for it only contribute token usage (ADR-001), and interrupts: Claude Code before 2.1.335 has
+ * no hook for them.
  *
  * A background subagent's commis only outlives the call that launched it once a
  * `SubagentStart` hook was seen: hooks installed before OrderUp listened to it never say when
@@ -64,6 +73,7 @@ export class SessionStore {
   readonly #repoCache = new Map<string, string | null>();
   readonly #idleAfterMs: number;
   readonly #staleAfterMs: number;
+  readonly #abandonedAfterMs: number;
   readonly #leaveAfterMs: number;
   readonly #ignoreCwd: (cwd: string) => boolean;
   readonly #repoOf: (cwd: string) => string | null;
@@ -72,6 +82,7 @@ export class SessionStore {
   constructor(options: StoreOptions = {}) {
     this.#idleAfterMs = options.idleAfterMs ?? 5 * MINUTE;
     this.#staleAfterMs = options.staleAfterMs ?? 30 * MINUTE;
+    this.#abandonedAfterMs = options.abandonedAfterMs ?? ABANDONED_AFTER_MS;
     this.#leaveAfterMs = options.leaveAfterMs ?? LEAVE_AFTER_MS;
     this.#ignoreCwd = options.ignoreCwd ?? isUnderTmpdir;
     this.#repoOf = options.repoOf ?? gitRepoName;
@@ -110,7 +121,9 @@ export class SessionStore {
         event = { ...event, background: false };
       }
     } else if (this.#hooked.has(event.sessionId) && event.type !== 'usage') {
-      return;
+      // An interrupt older than the last hook (a transcript read late) is already over.
+      const last = this.#sessions.get(event.sessionId)?.updatedAt ?? Infinity;
+      if (event.type !== 'interrupt' || event.at < last) return;
     }
     this.#commit(event);
   }
@@ -183,24 +196,25 @@ export class SessionStore {
     return s;
   }
 
-  /**
-   * The next timer for a session, or null when it never times out (`waiting`, or a crew
-   * session whose run is active).
-   */
+  /** The next timer for a session, or null for a crew session whose run is active. */
   #timer(s: SessionView): { type: 'idle' | 'end'; at: number } | null {
     if (this.#crewRunning.has(s.sessionId)) return null;
+    const cooking = s.subagents.length > 0;
     switch (s.state) {
       case 'done':
         return {
           type: 'idle',
-          at: s.updatedAt + (s.subagents.length > 0 ? this.#staleAfterMs : this.#idleAfterMs),
+          at: s.updatedAt + (cooking ? this.#staleAfterMs : this.#idleAfterMs),
         };
       case 'working':
         return { type: 'idle', at: s.updatedAt + this.#staleAfterMs };
       case 'idle':
-        return { type: 'end', at: s.updatedAt + this.#leaveAfterMs };
+        return {
+          type: 'end',
+          at: s.updatedAt + (cooking ? this.#staleAfterMs : this.#leaveAfterMs),
+        };
       case 'waiting':
-        return null;
+        return { type: 'idle', at: s.updatedAt + this.#abandonedAfterMs };
     }
   }
 
