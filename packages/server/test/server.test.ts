@@ -190,6 +190,13 @@ describe('startServer', () => {
     });
   });
 
+  it.each(['//', 'http://['])('answers an invalid path (%s) and keeps running', async (target) => {
+    const { port } = await start();
+    expect(await rawStatus(port, target)).toBe(400);
+    expect(await rawStatus(port, target, ['Connection: Upgrade', 'Upgrade: websocket'])).toBe(403);
+    expect((await rawRequest(port, { path: '/health' })).status).toBe(200);
+  });
+
   it('serves the built web app with SPA fallback and no path traversal', async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'orderup-web-'));
     mkdirSync(path.join(root, 'assets'));
@@ -250,5 +257,24 @@ function postHookWith(port: number, origin: string) {
     path: '/hook',
     headers: { 'content-type': 'application/json', origin },
     body: JSON.stringify({ session_id: 's1', hook_event_name: 'Stop' }),
+  });
+}
+
+/** Sends a request line as it is, which `node:http` would refuse to do. Status 0: no answer. */
+function rawStatus(
+  port: number,
+  target: string,
+  headers: string[] = ['Connection: close'],
+): Promise<number> {
+  return new Promise((resolve, reject) => {
+    let answer = '';
+    const socket = net.connect(port, '127.0.0.1', () => {
+      const lines = [`GET ${target} HTTP/1.1`, `Host: 127.0.0.1:${port}`, ...headers];
+      socket.write(lines.join('\r\n') + '\r\n\r\n');
+    });
+    socket.setTimeout(1000, () => socket.destroy());
+    socket.on('data', (chunk) => (answer += chunk.toString()));
+    socket.on('error', reject);
+    socket.on('close', () => resolve(Number(answer.split(' ')[1] ?? 0)));
   });
 }

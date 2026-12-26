@@ -9,7 +9,7 @@ import {
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { createCrewChannel, isCrewCommandMessage } from './crew/channel.js';
 import type { CrewController } from './crew/controller.js';
-import type { Guard } from './http.js';
+import { requestPath, type Guard } from './http.js';
 import type { SessionStore } from './sessions/store.js';
 
 export interface KitchenSocketOptions {
@@ -33,9 +33,8 @@ export function attachWebSocket(
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
   server.on('upgrade', (req, socket, head) => {
-    const { pathname } = new URL(req.url ?? '/', 'http://localhost');
     if (
-      pathname !== '/ws' ||
+      requestPath(req) !== '/ws' ||
       !guard.hostOk(req.headers.host) ||
       !guard.originOk(req.headers.origin)
     ) {
