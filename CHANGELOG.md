@@ -91,6 +91,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - OrderUp keeps running when a program asks for a WebSocket connection it refuses, then hangs up.
 - Repo: the PR title check runs again. GitHub now blocks its `pull_request_target` trigger by
   default, which left every pull request unmergeable; it uses `pull_request` instead.
+- Repo: CI runs one of its two macOS smoke tests on an Intel machine, to depend less on GitHub's
+  Apple silicon machines: when none is free, a pull request turns red.
 
 ### Changed
 
