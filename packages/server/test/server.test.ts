@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { PROTOCOL_VERSION, type ServerMessage } from 'orderup-shared';
@@ -143,6 +144,20 @@ describe('startServer', () => {
       await expect(connect(port, 'https://evil.example')).rejects.toThrow(/403/);
     });
 
+    it('keeps running when a refused WebSocket client hangs up without reading', async () => {
+      const { port } = await start();
+      const uncaught: unknown[] = [];
+      const note = (error: unknown) => uncaught.push(error);
+      process.on('uncaughtException', note);
+      try {
+        for (let i = 0; i < 20; i++) await askAndHangUp(port);
+        expect((await rawRequest(port, { path: '/health' })).status).toBe(200);
+      } finally {
+        process.off('uncaughtException', note);
+      }
+      expect(uncaught).toEqual([]);
+    });
+
     it('accepts extra allowed origins (Vite dev server)', async () => {
       const { port } = await start({ allowedOrigins: ['http://localhost:5173'] });
       const { ws } = await kitchen(port, 'http://localhost:5173');
@@ -210,6 +225,24 @@ describe('startServer', () => {
     expect(store.get('t1')?.state).toBe('working');
   });
 });
+
+/** Asks for a WebSocket from a foreign origin, then resets the connection at once. */
+function askAndHangUp(port: number): Promise<void> {
+  return new Promise((resolve) => {
+    const socket = net.connect(port, '127.0.0.1', () => {
+      const request = [
+        'GET /ws HTTP/1.1',
+        `Host: 127.0.0.1:${port}`,
+        'Connection: Upgrade',
+        'Upgrade: websocket',
+        'Origin: https://evil.example',
+      ];
+      socket.write(request.join('\r\n') + '\r\n\r\n', () => socket.resetAndDestroy());
+    });
+    socket.on('error', () => undefined);
+    socket.on('close', () => setTimeout(resolve, 5));
+  });
+}
 
 function postHookWith(port: number, origin: string) {
   return rawRequest(port, {
