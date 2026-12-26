@@ -134,13 +134,13 @@ describe('addOurHooksText / removeOurHooksText', () => {
 
   it('drops events it no longer hooks, and keeps empty user events', () => {
     const legacy = JSON.stringify(
-      { hooks: { PreCompact: [], SubagentStop: [{ hooks: [oldHook] }] } },
+      { hooks: { PreCompact: [], TeammateIdle: [{ hooks: [oldHook] }] } },
       null,
       2,
     );
     const result = addOurHooksText(legacy, opts);
     expectModel(legacy, result, withOurHooks);
-    expect(JSON.parse(result).hooks.SubagentStop).toBeUndefined();
+    expect(JSON.parse(result).hooks.TeammateIdle).toBeUndefined();
     expect(JSON.parse(result).hooks.PreCompact).toEqual([]);
   });
 

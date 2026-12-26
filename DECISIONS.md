@@ -728,3 +728,40 @@ ones, supersede them instead.
 - **Follow-ups:**
   - Verify `get_usage` on the real CLI with `scripts/probe-claude-cli.mjs` (#50).
   - The observed price table: where it comes from and how it is updated when prices change.
+
+## ADR-018: Bundled glTF assets
+
+- **Status:** proposed (2026-12-24). Replaces the AGENTS.md hard rule "No external assets".
+- **Context:** Every shape in the kitchen is a box, cylinder or cone built in code. That kept the
+  package at 182 kB and free of licence questions, but it has reached its limit: stations look
+  alike, and so do the cooks. The 0.3 milestone needs real models and sound.
+- **Decision:**
+  - **1. Files committed to the repo.** glTF models and audio are committed, shipped in the npm
+    package and served from `127.0.0.1`. No CDN and no download at runtime: the observer still
+    makes no network call.
+  - **2. Sources, in order.** CC0 kits, then our own Blender work, then AI generation for a few
+    hero pieces, on a plan that gives us ownership of the output.
+  - **3. Licence.** Only CC0 assets or assets we own. Each one has a row in `ASSETS.md`: file,
+    source, author, licence, tool, date. CI fails on an asset without a row.
+  - **4. Budget.** 3 MB of assets in the npm package, 150 draw calls for the room, 5,000
+    triangles per cook. CI fails above the size budget.
+  - **5. Colour.** Assets take their colours from one shared atlas generated from
+    `web/src/palette.ts`, which stays the only source of colours, so a theme (#34) can still
+    recolour everything.
+  - **6. Plain three.js.** React Three Fiber would mean rewriting a working scene for no visible
+    gain.
+  - **7. `WebGLRenderer`.** Revisit `WebGPURenderer` when an effect needs it.
+- **Sources considered** (terms read on 2026-12-24, except where noted):
+
+  | Option                                                                                 | Terms                                                                                          | Verdict                                                                                         |
+  | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+  | [KayKit Restaurant Bits](https://kaylousberg.itch.io/restaurant-bits)                  | CC0. 140+ models on one atlas, glTF included                                                   | Base kit. Other games use it too: recolour it and add our own pieces                            |
+  | [KayKit Character Animations](https://kaylousberg.itch.io/kaykit-character-animations) | CC0. 161 humanoid clips, glTF included                                                         | Base clips. Made for KayKit rigs: another skeleton needs retargeting                            |
+  | [Blender Lab MCP](https://www.blender.org/lab/mcp-server/)                             | Our own work. Requirements not rechecked: the page blocks automated readers                    | Signature pieces and clean-up, on the maintainer's machine. It runs generated Python in Blender |
+  | [Meshy](https://www.meshy.ai/terms-of-use)                                             | Free plan: Meshy owns the output and licenses it as CC BY 4.0. Paid plan: the customer owns it | Hero pieces, paid plan only. Never publish them on Meshy's community page, which makes them CC0 |
+  | Tripo, Rodin                                                                           | Not read yet                                                                                   | Read the output terms before any use                                                            |
+  | [Hunyuan3D 2.1](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/main/LICENSE)    | The licence does not apply in the EU, the UK and South Korea                                   | Do not use                                                                                      |
+
+- **Consequences:** The package grows from 182 kB to at most about 3.2 MB. Procedural geometry
+  stays until each piece is replaced, so the kitchen never goes through a half-built release. The
+  pipeline and its checks come with #103.

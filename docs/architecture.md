@@ -46,31 +46,61 @@ idle for 10 min ──▶ walks out (removed)
 
 ### Hook → state
 
-| Hook event                           | State / effect                          | In the kitchen                        |
-| ------------------------------------ | --------------------------------------- | ------------------------------------- |
-| `SessionStart`                       | create session, `idle`                  | A cook arrives                        |
-| `UserPromptSubmit`                   | `working`                               | New ticket, cook heads to the station |
-| `PreToolUse`                         | `working`, activity = tool + target     | Cooking; bubble shows file or command |
-| `PostToolUse`, `PostToolUseFailure`  | `working`, activity kept until the next | Keeps cooking                         |
-| `PreToolUse` for `Task`/`Agent`      | add subagent, keyed by `tool_use_id`    | A commis appears next to the chef     |
-| `PostToolUse` for `Task`/`Agent`     | remove that subagent                    | The commis leaves                     |
-| `PermissionRequest`, `Notification`  | `waiting`                               | The bell rings at the pass            |
-| `Notification` of type `idle_prompt` | ignored (the turn is already `done`)    |                                       |
-| `Stop`                               | `done`, subagents cleared               | Plate at the pass, "Order up!"        |
-| `SessionEnd`                         | remove session                          | Cook leaves by the back door          |
+| Hook event                           | State / effect                                                                 | In the kitchen                        |
+| ------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------- |
+| `SessionStart`                       | create session, `idle`                                                         | A cook arrives                        |
+| `UserPromptSubmit`                   | `working`                                                                      | New ticket, cook heads to the station |
+| `PreToolUse`                         | `working`, activity = tool + target                                            | Cooking; bubble shows file or command |
+| `PostToolUse`, `PostToolUseFailure`  | `working`, activity kept until the next                                        | Keeps cooking                         |
+| `PreToolUse` for `Task`/`Agent`      | add subagent, keyed by `tool_use_id`                                           | A commis appears next to the chef     |
+| `PostToolUse` for `Task`/`Agent`     | remove that subagent, unless it was only launched in the background            | The commis leaves, or keeps working   |
+| `SubagentStart`                      | link the subagent to its `agent_id`, or add it                                 | The commis is there                   |
+| Tool hooks with a linked `agent_id`  | activity of that subagent, not the chef's                                      | The commis cooks                      |
+| `SubagentStop`                       | remove that subagent; unknown ids ignored                                      | The commis leaves                     |
+| `PermissionRequest`, `Notification`  | `waiting`                                                                      | The bell rings at the pass            |
+| `Notification` of type `idle_prompt` | ignored (the turn is already `done`)                                           |                                       |
+| `Stop`                               | `done`, subagents cleared except linked ones still running                     | Plate at the pass, "Order up!"        |
+| `Interrupt`                          | `idle`: the user pressed Esc or denied a permission; linked subagents carry on | Back from the pass, coffee break      |
+| `SessionEnd`                         | remove session                                                                 | Cook leaves by the back door          |
 
-Subagent tool calls report the parent's `session_id`, so they show as the chef's activity.
-Background subagents return from `Task` immediately, so their commis leaves early (V0 limit).
+#### Subagents
+
+What Claude Code 2.1.358 sends for two parallel `Explore` subagents (recorded in
+`packages/server/test/fixtures/subagents-*.jsonl`):
+
+- Hooks fired inside a subagent carry the parent's `session_id` plus `agent_id` and
+  `agent_type`. `tool_use_id` is then the id of the subagent's own tool call.
+- `SubagentStart` has no `tool_use_id`. The two ids only meet in the `Agent` call's
+  `PostToolUse`: its `tool_use_id`, and `tool_response.agentId`, which equals `agent_id`.
+- In the background, `PostToolUse` fires at launch with `status: "async_launched"`, within a
+  millisecond of `SubagentStart`. In the foreground it fires after `SubagentStop`, with
+  `status: "completed"`.
+- `Stop` lists the subagents still running in `background_tasks`, with their `agent_id` as `id`.
+
+So a commis appears at `PreToolUse`, keyed by `tool_use_id`, and `SubagentStart` links the
+oldest unlinked commis of its type to the `agent_id`. Two parallel subagents of one type may be
+linked crosswise: they look the same, and every later event goes by `agent_id`. Hooks run in the
+background, so `PostToolUse` and `SubagentStart` are handled in either order.
+
+- A subagent asking for permission rings the chef's bell, until that subagent goes on.
+- Hooks installed before OrderUp listened to `SubagentStart` keep the old behaviour: a background
+  commis leaves at launch and its work shows as the chef's. `orderup --doctor` names the missing
+  events; `orderup --install-hooks` adds them. Sessions followed by transcript only behave the
+  same way.
 
 ### Timers (store)
 
-| Condition                           | Effect          | In the kitchen          |
-| ----------------------------------- | --------------- | ----------------------- |
-| `done` with no events for 5 min     | `idle`          | Coffee break out back   |
-| `working` with no events for 30 min | `idle`          | Terminal closed quietly |
-| `idle` with no events for 10 min    | session removed | Cook walks out          |
+| Condition                                                  | Effect          | In the kitchen          |
+| ---------------------------------------------------------- | --------------- | ----------------------- |
+| `done` with no events for 5 min                            | `idle`          | Coffee break out back   |
+| `done` with a subagent still working, no events for 30 min | `idle`          | Coffee break out back   |
+| `working` with no events for 30 min                        | `idle`          | Terminal closed quietly |
+| `waiting` with no events for 2 h                           | `idle`          | The bell stops ringing  |
+| `idle` with no events for 10 min                           | session removed | Cook walks out          |
+| `idle` with a subagent still working, no events for 30 min | session removed | Cook walks out          |
 
-`waiting` never times out: the bell keeps ringing until someone answers. A cook who walked out
+After 2 h (`abandonedAfterMs`) nobody is coming to answer, or the terminal was closed without a
+`SessionEnd`: one ghost must not make the bell meaningless. A cook who walked out
 comes back with the next event for their session.
 
 Each timer fires at the time it fell due (`updatedAt` + delay), not at the tick that notices
@@ -93,31 +123,55 @@ transcript never flashes its intermediate states.
   count towards their session's ticket.
 - **State**, only for sessions that never sent a hook (ADR-001):
 
-| Transcript line                                   | Event                    |
-| ------------------------------------------------- | ------------------------ |
-| User message (not meta, not a slash-command echo) | `prompt` → `working`     |
-| Assistant `tool_use`                              | `tool.start` → `working` |
-| User `tool_result`                                | `tool.end`               |
-| Assistant with `stop_reason: end_turn`, no tool   | `stop` → `done`          |
+| Transcript line                                   | Event                                              |
+| ------------------------------------------------- | -------------------------------------------------- |
+| User message (not meta, not a slash-command echo) | `prompt` → `working`                               |
+| Assistant `tool_use`                              | `tool.start` → `working`                           |
+| User `tool_result`                                | `tool.end`                                         |
+| Assistant with `stop_reason: end_turn`, no tool   | `stop` → `done`                                    |
+| User text `[Request interrupted by user…`         | `interrupt` → `idle`, also for sessions with hooks |
 
 `waiting` is not detectable from transcripts (permission prompts aren't written there).
+
+- **Memory:** once a session has left the kitchen and its files have been quiet for 10 min, its
+  usage per message is freed and only a byte offset per file is kept. If the session goes on, its
+  files are read again up to that offset, for the totals only, before the new lines.
+
+### Denied permissions and Esc
+
+Checked on Claude Code 2.1.358, in the terminal:
+
+| The user                             | Hook                                     | Transcript                                   |
+| ------------------------------------ | ---------------------------------------- | -------------------------------------------- |
+| Answers No, or Esc at the prompt     | `Interrupt`, `reason: permission_denied` | `[Request interrupted by user for tool use]` |
+| Answers No and says what to do       | none; the next event of the turn follows | the rejected `tool_result` only              |
+| Presses Esc while Claude is replying | `Interrupt`, `reason: stop`              | `[Request interrupted by user]`              |
+
+`Interrupt` exists since 2.1.335. Before 2.1.101, one unknown event name in `settings.json` made
+Claude Code ignore the whole file, so OrderUp only installs it when the version is known to have
+it. Older versions, and hooks installed earlier, rely on the transcript line; it is ignored when
+older than the session's last hook.
 
 ## Hook events
 
 All hook payloads share `session_id`, `transcript_path`, `cwd`, `hook_event_name` and usually
 `permission_mode`. Event-specific fields OrderUp uses:
 
-| Event                               | Fields used                              |
-| ----------------------------------- | ---------------------------------------- |
-| `SessionStart`                      | none beyond the common ones              |
-| `UserPromptSubmit`                  | none (`prompt` is never read)            |
-| `PreToolUse`                        | `tool_name`, `tool_input`, `tool_use_id` |
-| `PostToolUse`, `PostToolUseFailure` | `tool_name`, `tool_use_id`               |
-| `PermissionRequest`                 | none beyond the common ones              |
-| `Notification`                      | `notification_type`, `message`           |
-| `Stop`, `SessionEnd`                | none beyond the common ones              |
+| Event                               | Fields used                                                       |
+| ----------------------------------- | ----------------------------------------------------------------- |
+| `SessionStart`                      | none beyond the common ones                                       |
+| `UserPromptSubmit`                  | none (`prompt` is never read)                                     |
+| `PreToolUse`                        | `tool_name`, `tool_input`, `tool_use_id`                          |
+| `PostToolUse`, `PostToolUseFailure` | `tool_name`, `tool_use_id`, `tool_response.agentId` and `.status` |
+| `PermissionRequest`                 | none beyond the common ones                                       |
+| `Notification`                      | `notification_type`, `message`                                    |
+| `SubagentStart`                     | `agent_id`, `agent_type`                                          |
+| `SubagentStop`                      | `agent_id`                                                        |
+| `Stop`                              | `background_tasks[].id`                                           |
+| `Interrupt`, `SessionEnd`           | none beyond the common ones                                       |
 
-Other events (`SubagentStart`, `SubagentStop`, `PreCompact`, …) are accepted and ignored.
+Tool, permission and notification hooks also use `agent_id` when they fire inside a subagent.
+Other events (`PreCompact`, …) are accepted and ignored.
 Payloads differ across Claude Code versions (checked against 2.1.x): every field except
 `session_id` and `hook_event_name` is optional.
 
@@ -602,9 +656,31 @@ session's usage across its runs.
   bubble, help or mirror the chef otherwise, and wave before shrinking away.
 - `prefers-reduced-motion`: cooks and commis appear at their spot without walking or popping,
   poses hold still, no hops, steam or CSS bubble animations; stove flames and the bell stop.
-- Figures bake each rigid part into one vertex-coloured mesh (7 meshes per cook instead of ~23) and all
-  steam is one instanced mesh.
+- **Draw calls.** Each cook is one skinned mesh with six bones, coloured per vertex. The props
+  of the room merge into a few meshes when it is built (`scene/bake.ts`); only walls (they
+  fade), flames, bell and rail stay apart. Steam and flames are instanced.
+- **Pace.** Full frame rate while something moves: a cook walking, the camera, a change just
+  received. Otherwise 30 fps with cooks at work, 10 fps in an empty kitchen, 2 fps with
+  `prefers-reduced-motion` (`logic/pace.ts`). Browsers draw nothing in a hidden tab.
 - Each session has a ticket on the rail: name, state and total tokens.
+- **Alerts.** `logic/alerts.ts` decides, from each server message, what is worth a sound: the
+  bell when a cook starts waiting, a softer "Order up!" when a turn finishes, one sound for
+  everything within 1.5 s, nothing for cooks already waiting in a `snapshot` (page load,
+  reconnect). It runs as messages arrive, not in the frame loop, so it works in a background
+  tab. The tab title and icon count the waiting cooks. Sounds are synthesised (Web Audio) and
+  only start after a click or a key press, as browsers require. Browser notifications are
+  opt-in, show when the page is not focused, and carry the cook's name and tool only. Settings
+  live in `localStorage`.
+- **Window size.** The overview starts where every spot a cook can stop at is visible, whatever
+  the window's shape (`logic/framing.ts`), and follows it until someone moves the camera. Tall
+  windows look along the room. Labels of cooks near an edge slide back into the window. Under
+  760 px the help stacks above the status, and in portrait the cook panel is a bottom sheet. On
+  touch screens a tap near a cook opens its panel, and the keyboard help is hidden.
+- **Needs you.** Waiting cooks are listed top left, longest wait first (`logic/needsYou.ts`). A
+  wait starts at the `updatedAt` first seen for it. Going to a cook flies the overview camera
+  there (it jumps with `prefers-reduced-motion`) and opens its panel. The panel copies the
+  directory, or `cd … && claude --resume …` (`logic/resume.ts`), quoted for a POSIX shell, or
+  for PowerShell when the path is a Windows one. Crew sessions get no resume command.
 - **Demo.** `?demo` replaces the WebSocket with a scripted feed (`demo/script.ts`): five cooks,
   commis and one crew cook through every state, looping every 15 s. It goes through the same
   reducer as live data. `?demo=N` (up to 40) adds time-shifted copies for load testing, and
@@ -625,4 +701,6 @@ session's usage across its runs.
 | Arrow keys    | Walk and turn without the mouse                                                      |
 | E             | Wave at the cook in front of you; it waves back                                      |
 | F             | Open / close the cook panel: live activity (observed) or chat (crew, V1 placeholder) |
+| N             | Go to the next waiting cook and open its panel; Tab then moves through its buttons   |
+| M             | Sound and notification settings                                                      |
 | Esc           | Close the panel, release the mouse                                                   |

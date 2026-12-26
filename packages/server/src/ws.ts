@@ -13,7 +13,7 @@ import { createCrewChannel, isCrewCommandMessage } from './crew/channel.js';
 import { cookChanges } from './crew/changes.js';
 import type { CrewController } from './crew/controller.js';
 import type { CrewCooks } from './crew/cooks.js';
-import type { Guard } from './http.js';
+import { requestPath, type Guard } from './http.js';
 import type { SessionStore } from './sessions/store.js';
 
 export interface KitchenSocketOptions {
@@ -39,12 +39,14 @@ export function attachWebSocket(
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
   server.on('upgrade', (req, socket, head) => {
-    const { pathname } = new URL(req.url ?? '/', 'http://localhost');
     if (
-      pathname !== '/ws' ||
+      requestPath(req) !== '/ws' ||
       !guard.hostOk(req.headers.host) ||
       !guard.originOk(req.headers.origin)
     ) {
+      // Node leaves this socket without an error listener: a client that already hung up would
+      // otherwise stop the server.
+      socket.on('error', () => socket.destroy());
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }

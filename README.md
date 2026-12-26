@@ -23,7 +23,8 @@ station, sessions waiting for you ring the bell at the pass, finished ones plate
 "Order up!", and quiet ones take a coffee break out back. Subagents show up as commis cooks
 next to their chef, and token usage runs on the ticket rail.
 
-> **Status:** early (0.1). See [ROADMAP.md](ROADMAP.md).
+> **Status:** early (0.1). OrderUp watches your sessions. A crew you can give work to is being
+> built and is not released yet. See [ROADMAP.md](ROADMAP.md).
 
 ## Quick start
 

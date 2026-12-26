@@ -56,6 +56,13 @@ trust dialog. Deny rules (no force pushes, no pushes to `main`) apply either way
   (`npx changeset`) if `orderup-cli` needs a release for it. See
   [docs/releasing.md](docs/releasing.md).
 
+## Adding a model or a sound
+
+Read [ADR-018](DECISIONS.md#adr-018-bundled-gltf-assets) first. In short: CC0 or made by us,
+committed to the repo, a row in `ASSETS.md` with its source and licence, 3 MB for all of them
+together. Generated models need a plan that gives you ownership of the output: Meshy's free plan
+does not.
+
 ## Testing hooks safely
 
 Never test the hook installer against your real `~/.claude/settings.json`. Run the CLI

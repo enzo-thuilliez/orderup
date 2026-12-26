@@ -217,7 +217,7 @@
       .hud-perf {
         position: absolute;
         top: 14px;
-        left: 14px;
+        left: 60px;
         padding: 4px 8px;
         border-radius: 6px;
         background: rgb(43 29 20 / 0.7);
@@ -252,9 +252,123 @@
         display: none !important;
       }
 
+      /* Sound and notification settings */
+      .alerts {
+        position: absolute;
+        top: 14px;
+        left: 14px;
+        z-index: 1;
+        pointer-events: auto;
+      }
+      .alerts-button {
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border: 0;
+        border-radius: 10px;
+        background: rgb(43 29 20 / 0.6);
+        color: inherit;
+        font-size: 17px;
+        cursor: pointer;
+      }
+      .alerts-box {
+        display: grid;
+        gap: 10px;
+        width: 250px;
+        margin-top: 8px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--ticket);
+        color: var(--ink);
+        box-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
+      }
+      .alerts-box label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .alerts-box input {
+        accent-color: var(--copper);
+      }
+      .alerts-test {
+        justify-self: end;
+        padding: 3px 10px;
+        border: 1px solid var(--copper);
+        border-radius: 8px;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      .alerts-hint {
+        margin: 0;
+        font-size: 12px;
+        opacity: 0.75;
+      }
+      .alerts :focus-visible,
+      .panel-actions :focus-visible {
+        outline: 2px solid var(--copper);
+        outline-offset: 2px;
+      }
+
+      /* Waiting cooks, longest wait first */
+      .needs-you {
+        position: absolute;
+        top: 58px;
+        left: 14px;
+        width: 210px;
+        max-height: 40vh;
+        overflow: auto;
+        padding: 8px;
+        border-radius: 12px;
+        background: rgb(43 29 20 / 0.78);
+        pointer-events: auto;
+      }
+      .needs-you h2 {
+        margin: 0 4px 6px;
+        font-size: 13px;
+      }
+      .needs-you ul {
+        display: grid;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .needs-you button {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--tomato);
+        color: var(--ticket);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .needs-you button span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .needs-you-time {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .needs-you :focus-visible,
+      .panel-head :focus-visible {
+        outline: 2px solid var(--cream);
+        outline-offset: -2px;
+      }
+
       /* Cook panel */
       .panel {
         position: absolute;
+        z-index: 2;
         top: 14px;
         right: 14px;
         bottom: 60px;
@@ -349,6 +463,56 @@
         margin: 0;
         text-align: right;
         font-family: ui-monospace, Menlo, Consolas, monospace;
+      }
+      .panel:focus {
+        outline: none;
+      }
+      .panel-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 10px 14px 12px;
+        border-top: 1px dashed var(--ink);
+      }
+      .panel-actions button {
+        padding: 6px 10px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--copper);
+        color: var(--ticket);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .panel-actions p {
+        flex-basis: 100%;
+        margin: 2px 0 0;
+        font-size: 12px;
+      }
+      @media (max-width: 760px) {
+        /* The help sits above the status instead of over it. */
+        .hud-status,
+        .hud-help {
+          font-size: 12px;
+        }
+        .hud-help {
+          right: auto;
+          bottom: 48px;
+          left: 14px;
+          max-width: calc(100vw - 48px);
+        }
+      }
+      @media (max-width: 760px) and (orientation: portrait) {
+        /* The panel is a sheet: the cook stays in view above it. */
+        .panel {
+          top: auto;
+          right: 0;
+          bottom: 0;
+          left: 0;
+          width: auto;
+          max-height: 55vh;
+          border-radius: 14px 14px 0 0;
+        }
       }
       .chat {
         border-top: 1px dashed var(--ink);
