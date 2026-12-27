@@ -28,14 +28,31 @@ export type SessionEvent = {
       target: string | null;
       /** Set when the tool spawns a subagent (Task/Agent): a commis appears. */
       subagent?: { id: string; type: string | null };
+      /** `agent_id` of the subagent making the call; absent for the chef's own. */
+      by?: string;
     }
   | {
       type: 'tool.end';
       /** Set when a subagent tool call finishes: its commis leaves. */
       subagentId?: string;
+      /** `agent_id` of the subagent that call launched, when the result reports it. */
+      agentId?: string;
+      /** The call only launched the subagent, which keeps running: its commis stays. */
+      background?: boolean;
+      /** `agent_id` of the subagent making the call; absent for the chef's own. */
+      by?: string;
     }
-  | { type: 'waiting' }
-  | { type: 'stop' }
+  | { type: 'waiting'; by?: string }
+  /** `running`: `agent_id`s of the subagents still at work, when the hook lists them. */
+  | { type: 'stop'; running?: string[] }
+  /** `SubagentStart` / `SubagentStop` hooks. */
+  | { type: 'subagent.start'; agentId: string; agentType: string }
+  | { type: 'subagent.stop'; agentId: string }
+  /**
+   * The user stopped the turn: Esc, or a denied permission. Nothing is left to answer.
+   * Background subagents carry on (checked on Claude Code 2.1.358).
+   */
+  | { type: 'interrupt' }
   /** Absolute totals for the session, not a delta. */
   | { type: 'usage'; tokens: TokenUsage }
   | { type: 'idle' }
@@ -114,6 +131,60 @@ function withCrewState(s: SessionView, event: SessionEvent): SessionView {
   };
 }
 
+/** The commis linked to this `agent_id`, if any. */
+function commisOf(s: SessionView, agentId: string | undefined): SubagentView | undefined {
+  return agentId === undefined ? undefined : s.subagents.find((a) => a.agentId === agentId);
+}
+
+function withoutCommis(s: SessionView, gone: SubagentView): SessionView {
+  return afterAnswer(s, { ...s, subagents: s.subagents.filter((a) => a !== gone) });
+}
+
+function withCommis(s: SessionView, commis: SubagentView, patch: Partial<SubagentView>) {
+  const subagents = s.subagents.map((a) => (a === commis ? { ...a, ...patch } : a));
+  return afterAnswer(s, { ...s, subagents });
+}
+
+/**
+ * The bell a commis rang stops once no commis waits any more. The chef then shows as working:
+ * Claude Code prompts it again when its subagents finish, and that turn ends with a `stop`.
+ */
+function afterAnswer(before: SessionView, after: SessionView): SessionView {
+  const waits = (s: SessionView) => s.subagents.some((a) => a.state === 'waiting');
+  return after.state === 'waiting' && waits(before) && !waits(after)
+    ? { ...after, state: 'working' }
+    : after;
+}
+
+/** `SubagentStart`: links the oldest unlinked commis of that type, or adds one. */
+function startSubagent(s: SessionView, agentId: string, type: string): SessionView {
+  if (commisOf(s, agentId)) return s;
+  const pending = s.subagents.find((a) => a.agentId === undefined && a.type === type);
+  if (pending) return withCommis(s, pending, { agentId });
+  const commis = { subagentId: agentId, agentId, type, state: 'working' as const, activity: null };
+  return { ...s, subagents: [...s.subagents, commis] };
+}
+
+/**
+ * The end of an `Agent` call. Hooks run in the background, so it may arrive before or after
+ * the `SubagentStart` of the subagent it launched.
+ */
+function endSubagentCall(
+  s: SessionView,
+  event: Extract<SessionEvent, { type: 'tool.end' }>,
+): SubagentView[] {
+  const { subagentId, agentId, background } = event;
+  const linked = commisOf(s, agentId);
+  // Parallel subagents of one type may be linked crosswise: `agent_id` wins over the call id.
+  const called = s.subagents.find(
+    (a) => a.subagentId === subagentId && (agentId === undefined || a.agentId === undefined),
+  );
+  if (background && agentId !== undefined && !linked) {
+    return s.subagents.map((a) => (a === called ? { ...a, agentId } : a));
+  }
+  return s.subagents.filter((a) => (a === linked ? background : a !== called));
+}
+
 function reduceState(prev: SessionView | undefined, event: SessionEvent): SessionView | null {
   if (event.type === 'end') return null;
 
@@ -132,6 +203,11 @@ function reduceState(prev: SessionView | undefined, event: SessionEvent): Sessio
       return { ...s, state: 'working', activity: null };
     case 'tool.start': {
       const { subagent } = event;
+      const by = commisOf(s, event.by);
+      if (by) {
+        const activity = { tool: event.tool, target: event.target, since: event.at };
+        return withCommis(s, by, { state: 'working', activity });
+      }
       const subagents =
         subagent && !s.subagents.some((a) => a.subagentId === subagent.id)
           ? [
@@ -152,18 +228,36 @@ function reduceState(prev: SessionView | undefined, event: SessionEvent): Sessio
       };
     }
     case 'tool.end': {
-      const { subagentId } = event;
-      const subagents = subagentId
-        ? s.subagents.filter((a) => a.subagentId !== subagentId)
-        : s.subagents;
+      const by = commisOf(s, event.by);
+      if (by) return withCommis(s, by, { state: 'working' });
+      const subagents = event.subagentId ? endSubagentCall(s, event) : s.subagents;
       return { ...s, state: 'working', subagents };
     }
-    case 'waiting':
-      return { ...s, state: 'waiting' };
-    case 'stop':
-      return { ...s, state: 'done', activity: null, subagents: [] };
+    case 'waiting': {
+      // Whoever asks, the user answers in the chef's terminal: the bell rings for the chef.
+      const by = commisOf(s, event.by);
+      return { ...(by ? withCommis(s, by, { state: 'waiting' }) : s), state: 'waiting' };
+    }
+    case 'stop': {
+      const { running } = event;
+      const subagents = s.subagents.filter(
+        ({ agentId }) => agentId !== undefined && (running?.includes(agentId) ?? true),
+      );
+      return { ...s, state: 'done', activity: null, subagents };
+    }
+    case 'subagent.start':
+      return startSubagent(s, event.agentId, event.agentType);
+    case 'subagent.stop': {
+      // Claude Code also sends it for internal agents that never had a commis.
+      const gone = commisOf(s, event.agentId);
+      return gone ? withoutCommis(s, gone) : s;
+    }
     case 'usage':
       return { ...s, tokens: event.tokens };
+    case 'interrupt': {
+      const subagents = s.subagents.filter((a) => a.agentId !== undefined);
+      return { ...s, state: 'idle', activity: null, subagents };
+    }
     case 'idle':
       return { ...s, state: 'idle', activity: null, subagents: [] };
     case 'crew.claim':
