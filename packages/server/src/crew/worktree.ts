@@ -63,7 +63,7 @@ export function git(repoPath: string, args: readonly string[]): Promise<string> 
   });
 }
 
-function withoutGitConfigEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function withoutGitConfigEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(env)) {
     if (

@@ -48,6 +48,7 @@ export {
   type StationTool,
 } from './crew/stations.js';
 export { buildChefSystemPrompt } from './crew/chef-prompt.js';
+export { cookChanges, MAX_DIFF_BYTES, type Workplace } from './crew/changes.js';
 export { CrewCooks } from './crew/cooks.js';
 export {
   assignPrompt,
@@ -182,6 +183,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
 
   let crewDb: ReturnType<typeof openDatabase> | null = null;
   let runner: CrewRunner | null = null;
+  let cooks: CrewCooks | null = null;
   let crewController: CrewController = new DisabledCrewController();
   if (crewToken !== null) {
     try {
@@ -193,13 +195,13 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     }
     const repository = new Repository(crewDb);
     // The chef and its stations appear in the kitchen as crew cooks.
-    const cooks = new CrewCooks(store);
+    const crewCooks = (cooks = new CrewCooks(store));
     const onEvent = options.runner?.onEvent;
     runner = new CrewRunner({
       ...options.runner,
       repository,
       onEvent: (event) => {
-        cooks.onRunnerEvent(event);
+        crewCooks.onRunnerEvent(event);
         onEvent?.(event);
       },
     });
@@ -212,6 +214,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     serverVersion: version,
     crewToken,
     crewController,
+    crewWorkplace: (sessionId, subagentId) => cooks?.workplace(sessionId, subagentId),
   });
 
   const projectsDir = options.projectsDir ?? defaultProjectsDir();
