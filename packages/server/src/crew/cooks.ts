@@ -1,6 +1,7 @@
 import type { SessionStore } from '../sessions/store.js';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import type { CookLogs } from '../sources/cook-log.js';
 import { isSubagentTool } from '../sources/hooks.js';
 import type { Workplace } from './changes.js';
 import type { RunnerEvent } from './runner.js';
@@ -29,10 +30,29 @@ export class CrewCooks {
     { cwd: string; branch: string; agents: Map<string, string> }
   >();
 
+  /** A run's prompt, until the CLI says which session it belongs to. */
+  readonly #prompts = new Map<string, string>();
+
   constructor(
     private readonly store: SessionStore,
     private readonly now: () => number = Date.now,
+    private readonly logs?: CookLogs,
   ) {}
+
+  /** Fills the crew's cook logs from the chef process (`RunnerOptions.terminal`). */
+  readonly terminal = {
+    prompt: (runId: string, text: string) => {
+      this.#prompts.set(runId, text);
+    },
+    line: (runId: string, line: string) => {
+      const run = this.#runs.get(runId);
+      if (!run?.sessionId) return;
+      const prompt = this.#prompts.get(runId);
+      if (prompt !== undefined) this.logs?.addPrompt(run.sessionId, prompt, this.now());
+      this.#prompts.delete(runId);
+      this.logs?.addStreamLine(line, run.sessionId, run.cwd, this.now());
+    },
+  };
 
   onRunnerEvent(event: RunnerEvent): void {
     switch (event.type) {
@@ -123,6 +143,7 @@ export class CrewCooks {
       case 'run.ended': {
         const sessionId = this.#sessionOf(event.runId);
         this.#runs.delete(event.runId);
+        this.#prompts.delete(event.runId);
         if (sessionId) {
           this.store.apply(
             { sessionId, at: this.now(), type: 'crew.end', status: event.status },
