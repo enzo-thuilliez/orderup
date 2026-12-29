@@ -3,10 +3,10 @@
  * `animate` drives the limbs for a pose; the caller decides position and heading.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BELL_PERIOD, blendInto, smoothing, type Carry, type Motion } from '../logic/anim';
 import { palette } from '../palette';
-import { boxGeo, mat, mesh, ownMat } from './materials';
+import { mergePieces, type Piece } from './bake';
+import { boxGeo, mat, mesh } from './materials';
 import { COUNTER_HEIGHT } from './kitchen';
 
 export type { Motion };
@@ -207,7 +207,7 @@ const geo = {
   bellDome: new THREE.SphereGeometry(0.085, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2),
 };
 
-/** One material for every baked body part: the palette colours live in the vertices. */
+/** One material for every cook and prop: the palette colours live in the vertices. */
 const bodyMat = new THREE.MeshStandardMaterial({
   vertexColors: true,
   flatShading: true,
@@ -215,18 +215,16 @@ const bodyMat = new THREE.MeshStandardMaterial({
   metalness: 0,
 });
 
-type Piece = { geometry: THREE.BufferGeometry; color: number; matrix: THREE.Matrix4 };
-
 function piece(
   geometry: THREE.BufferGeometry,
-  color: number,
+  color: THREE.ColorRepresentation,
   [x, y, z]: readonly [number, number, number] = [0, 0, 0],
   [sx, sy, sz]: readonly [number, number, number] = [1, 1, 1],
-  rotY = 0,
+  [rx, ry]: readonly [number, number] = [0, 0],
 ): Piece {
   const matrix = new THREE.Matrix4().compose(
     new THREE.Vector3(x, y, z),
-    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0)),
     new THREE.Vector3(sx, sy, sz),
   );
   return { geometry, color, matrix };
@@ -234,39 +232,86 @@ function piece(
 
 const bakedCache = new Map<string, THREE.BufferGeometry>();
 
-/** Merge pieces into one geometry with per-vertex colours. Built once, shared by every cook. */
+/** Merged geometry, built once per key and shared by every cook. */
 function baked(key: string, pieces: () => Piece[]): THREE.BufferGeometry {
   let g = bakedCache.get(key);
-  if (g) return g;
-  const parts = pieces().map(({ geometry, color, matrix }) => {
-    const p = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-    for (const name of Object.keys(p.attributes)) {
-      if (name !== 'position' && name !== 'normal') p.deleteAttribute(name);
-    }
-    p.applyMatrix4(matrix);
-    const c = new THREE.Color(color);
-    const n = p.attributes.position!.count;
-    const colors = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
-    p.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    return p;
-  });
-  g = mergeGeometries(parts)!;
-  for (const p of parts) p.dispose();
-  bakedCache.set(key, g);
+  if (!g) bakedCache.set(key, (g = mergePieces(pieces())));
   return g;
+}
+
+/** Joints, at rest, in metres from the feet. Their order is the bone index in the geometry. */
+type Joint = 'body' | 'head' | 'rightArm' | 'leftArm' | 'rightLeg' | 'leftLeg';
+const JOINTS: Record<Joint, readonly [number, number, number]> = {
+  body: [0, 0, 0],
+  head: [0, 1.25, 0],
+  rightArm: [-0.33, 0.97, 0],
+  leftArm: [0.33, 0.97, 0],
+  rightLeg: [-0.12, 0.4, 0],
+  leftLeg: [0.12, 0.4, 0],
+};
+const JOINT_NAMES = Object.keys(JOINTS) as Joint[];
+
+/** Every rigid part of a cook, each placed relative to its joint. */
+function parts(apron: THREE.ColorRepresentation, commis: boolean): Record<Joint, Piece[]> {
+  const leg = () => [
+    piece(geo.leg, palette.trousers, [0, -0.2, 0]),
+    piece(geo.shoe, palette.trousers, [0, -0.38, 0.04], [1, 0.6, 1.3]),
+  ];
+  const arm = () => [
+    piece(geo.arm, palette.jacket, [0, -0.2, 0]),
+    piece(geo.hand, palette.skin, [0, -0.42, 0]),
+  ];
+  const buttons = (
+    [
+      [-0.08, 0.93],
+      [0.08, 0.93],
+      [-0.08, 0.86],
+      [0.08, 0.86],
+    ] as const
+  ).map(([x, y]) => piece(geo.button, palette.trousers, [x, y, 0.245]));
+  // The face is on the +z side.
+  const face = [-1, 1].flatMap((s) => [
+    piece(geo.eye, palette.eye, [s * 0.09, 0.02, 0.235], [1, 1.3, 0.6]),
+    piece(geo.blush, palette.blush, [s * 0.16, -0.06, 0.225], [1, 1, 1], [0, s * 0.55]),
+  ]);
+  const hat = commis
+    ? [piece(geo.cap, palette.hat, [0, 0.1, 0], [1.02, 0.7, 1.02])]
+    : [
+        piece(geo.hatBand, palette.hat, [0, 0.26, 0]),
+        piece(geo.hatPuff, palette.hat, [0, 0.46, 0], [1, 0.85, 1]),
+      ];
+  return {
+    body: [
+      piece(geo.torso, palette.jacket, [0, 0.7, 0]),
+      ...buttons,
+      piece(geo.apron, apron, [0, 0.6, 0.27]),
+      piece(geo.band, apron, [0, 0.8, 0]),
+    ],
+    head: [piece(geo.head, palette.skin), ...face, ...hat],
+    rightArm: arm(),
+    leftArm: arm(),
+    rightLeg: leg(),
+    leftLeg: leg(),
+  };
+}
+
+/** The whole cook as one skinned geometry: one draw call, whatever the number of parts. */
+function cookGeometry(apron: THREE.ColorRepresentation, commis: boolean): THREE.BufferGeometry {
+  const key = `${commis ? 'commis' : 'chef'}-${new THREE.Color(apron).getHexString()}`;
+  return baked(key, () => {
+    const byJoint = parts(apron, commis);
+    return JOINT_NAMES.flatMap((name, bone) => {
+      const rest = new THREE.Matrix4().makeTranslation(...JOINTS[name]);
+      return byJoint[name].map((p) => ({ ...p, bone, matrix: rest.clone().multiply(p.matrix) }));
+    });
+  });
 }
 
 export class CookFigure {
   readonly root = new THREE.Group();
-  private readonly body = new THREE.Group();
-  private readonly head = new THREE.Group();
-  private readonly rightArm = new THREE.Group();
-  private readonly leftArm = new THREE.Group();
-  private readonly rightLeg = new THREE.Group();
-  private readonly leftLeg = new THREE.Group();
+  private readonly joints: Record<Joint, THREE.Bone>;
+  private readonly skeleton: THREE.Skeleton;
   private readonly props = new Map<PropName, THREE.Object3D>();
-  private readonly apronMat: THREE.MeshStandardMaterial;
   private readonly bellDome: THREE.Object3D;
   private current: PropName | null = null;
   /** Limb angles shown now; they blend towards each frame's target so poses never snap. */
@@ -276,144 +321,99 @@ export class CookFigure {
     apron: THREE.ColorRepresentation,
     readonly commis = false,
   ) {
-    this.apronMat = ownMat(palette.jacket);
-    this.apronMat.color.set(apron);
-    const variant = commis ? 'commis' : 'chef';
-
-    // Each rigid part is one baked, vertex-coloured mesh (one draw call) instead of a mesh per
-    // piece, so a figure costs 7 draw calls rather than ~23. Keeps 20 cooks cheap.
-    // Legs pivot at the hip.
-    const legGeo = baked('leg', () => [
-      piece(geo.leg, palette.trousers, [0, -0.2, 0]),
-      piece(geo.shoe, palette.trousers, [0, -0.38, 0.04], [1, 0.6, 1.3]),
-    ]);
-    for (const [leg, x] of [
-      [this.rightLeg, -0.12],
-      [this.leftLeg, 0.12],
-    ] as const) {
-      leg.position.set(x, 0.4, 0);
-      leg.add(mesh(legGeo, bodyMat));
-      this.root.add(leg);
-    }
-
-    const torsoGeo = baked('torso', () => [
-      piece(geo.torso, palette.jacket, [0, 0.7, 0]),
-      ...(
-        [
-          [-0.08, 0.93],
-          [0.08, 0.93],
-          [-0.08, 0.86],
-          [0.08, 0.86],
-        ] as const
-      ).map(([x, y]) => piece(geo.button, palette.trousers, [x, y, 0.245])),
-    ]);
-    const apronGeo = baked('apron', () => [
-      piece(geo.apron, palette.jacket, [0, 0.6, 0.27]),
-      piece(geo.band, palette.jacket, [0, 0.8, 0]),
-    ]);
-    this.body.add(mesh(torsoGeo, bodyMat), mesh(apronGeo, this.apronMat));
-
-    // Head with a face on the +z side.
-    this.head.position.set(0, 1.25, 0);
-    const headGeo = baked(`head-${variant}`, () => {
-      const parts = [piece(geo.head, palette.skin)];
-      for (const s of [-1, 1]) {
-        parts.push(piece(geo.eye, palette.eye, [s * 0.09, 0.02, 0.235], [1, 1.3, 0.6]));
-        parts.push(piece(geo.blush, palette.blush, [s * 0.16, -0.06, 0.225], [1, 1, 1], s * 0.55));
-      }
-      if (commis) {
-        parts.push(piece(geo.cap, palette.hat, [0, 0.1, 0], [1.02, 0.7, 1.02]));
-      } else {
-        parts.push(piece(geo.hatBand, palette.hat, [0, 0.26, 0]));
-        parts.push(piece(geo.hatPuff, palette.hat, [0, 0.46, 0], [1, 0.85, 1]));
-      }
-      return parts;
+    const bones = JOINT_NAMES.map((name) => {
+      const bone = new THREE.Bone();
+      bone.position.set(...JOINTS[name]);
+      return bone;
     });
-    this.head.add(mesh(headGeo, bodyMat));
-    this.body.add(this.head);
+    this.joints = Object.fromEntries(JOINT_NAMES.map((n, i) => [n, bones[i]!])) as Record<
+      Joint,
+      THREE.Bone
+    >;
+    // Head and arms bob with the body; the legs stay on the floor.
+    const { body, head, rightArm, leftArm, rightLeg, leftLeg } = this.joints;
+    body.add(head, rightArm, leftArm);
+    this.root.add(body, rightLeg, leftLeg);
 
-    // Arms pivot at the shoulder; the right hand holds most props.
-    const armGeo = baked('arm', () => [
-      piece(geo.arm, palette.jacket, [0, -0.2, 0]),
-      piece(geo.hand, palette.skin, [0, -0.42, 0]),
-    ]);
-    for (const [arm, x] of [
-      [this.rightArm, -0.33],
-      [this.leftArm, 0.33],
-    ] as const) {
-      arm.position.set(x, 0.97, 0);
-      arm.add(mesh(armGeo, bodyMat));
-      this.body.add(arm);
-    }
-    this.root.add(this.body);
+    const skin = new THREE.SkinnedMesh(cookGeometry(apron, commis), bodyMat);
+    skin.castShadow = true;
+    skin.receiveShadow = true;
+    // Room for raised arms and steps: the limits are only computed for the rest pose.
+    skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.4);
+    this.root.add(skin);
+    this.root.updateMatrixWorld(true);
+    this.skeleton = new THREE.Skeleton(bones);
+    skin.bind(this.skeleton);
 
     this.buildProps();
     this.bellDome = this.props.get('bell')!.children[1]!;
   }
 
   private buildProps(): void {
-    const steel = mat(palette.steel, { roughness: 0.35 });
-    const wood = mat(palette.woodDark);
-    const inHand = (o: THREE.Object3D) => {
-      o.position.set(0, -0.46, 0);
-      this.rightArm.add(o);
-      return o;
+    const { body, rightArm } = this.joints;
+    const add = (name: PropName, parent: THREE.Object3D, meshes: THREE.Mesh[]) => {
+      const prop = new THREE.Group();
+      prop.add(...meshes);
+      prop.visible = false;
+      parent.add(prop);
+      this.props.set(name, prop);
+      return prop;
     };
+    const flat = -Math.PI / 2;
 
-    const knife = new THREE.Group();
-    knife.add(mesh(geo.handle, wood, 0, 0, 0), mesh(geo.blade, steel, 0, -0.01, 0.16));
-    this.props.set('knife', inHand(knife));
-
-    const ladle = new THREE.Group();
-    const stick = mesh(geo.stick, steel, 0, -0.1, 0.05);
-    stick.rotation.x = 0.4;
-    ladle.add(stick, mesh(geo.bowl, steel, 0, -0.27, 0.12));
-    this.props.set('ladle', inHand(ladle));
-
-    const spoon = new THREE.Group();
-    const s2 = mesh(geo.stick, wood, 0, 0, 0.1);
-    s2.rotation.x = Math.PI / 2;
-    s2.scale.set(1, 0.6, 1);
-    spoon.add(s2, mesh(geo.bowl, wood, 0, 0, 0.22));
-    this.props.set('spoon', inHand(spoon));
-
-    const card = new THREE.Group();
-    const paper = mesh(geo.card, mat(palette.ticket), 0, 0, 0.1);
-    paper.rotation.x = -0.5;
-    card.add(paper);
-    this.props.set('card', inHand(card));
-
-    const mug = new THREE.Group();
-    mug.add(mesh(geo.mug, mat(palette.mug), 0, 0, 0.06));
-    const coffee = mesh(geo.coffee, mat(palette.coffee), 0, 0.056, 0.06);
-    coffee.rotation.x = -Math.PI / 2;
-    mug.add(coffee);
-    this.props.set('mug', inHand(mug));
+    // In the right hand.
+    for (const [name, pieces] of [
+      [
+        'knife',
+        () => [
+          piece(geo.handle, palette.woodDark),
+          piece(geo.blade, palette.steel, [0, -0.01, 0.16]),
+        ],
+      ],
+      [
+        'ladle',
+        () => [
+          piece(geo.stick, palette.steel, [0, -0.1, 0.05], [1, 1, 1], [0.4, 0]),
+          piece(geo.bowl, palette.steel, [0, -0.27, 0.12]),
+        ],
+      ],
+      [
+        'spoon',
+        () => [
+          piece(geo.stick, palette.woodDark, [0, 0, 0.1], [1, 0.6, 1], [-flat, 0]),
+          piece(geo.bowl, palette.woodDark, [0, 0, 0.22]),
+        ],
+      ],
+      ['card', () => [piece(geo.card, palette.ticket, [0, 0, 0.1], [1, 1, 1], [-0.5, 0])]],
+      [
+        'mug',
+        () => [
+          piece(geo.mug, palette.mug, [0, 0, 0.06]),
+          piece(geo.coffee, palette.coffee, [0, 0.056, 0.06], [1, 1, 1], [flat, 0]),
+        ],
+      ],
+    ] as const) {
+      add(name, rightArm, [
+        mesh(
+          baked(name, () => [...pieces()]),
+          bodyMat,
+        ),
+      ]).position.y = -0.46;
+    }
 
     // Held in front with both hands.
-    const plate = new THREE.Group();
-    plate.position.set(0, 0.99, 0.42);
-    plate.add(mesh(geo.plate, mat(palette.plate), 0, 0, 0));
-    const food = mesh(geo.food, mat(palette.tomato), -0.04, 0.07, 0);
-    const herb = mesh(geo.food, mat(palette.leaf), 0.07, 0.06, 0.03);
-    herb.scale.setScalar(0.6);
-    plate.add(food, herb);
-    this.body.add(plate);
-    this.props.set('plate', plate);
+    const plate = baked('plate', () => [
+      piece(geo.plate, palette.plate),
+      piece(geo.food, palette.tomato, [-0.04, 0.07, 0]),
+      piece(geo.food, palette.leaf, [0.07, 0.06, 0.03], [0.6, 0.6, 0.6]),
+    ]);
+    add('plate', body, [mesh(plate, bodyMat)]).position.set(0, 0.99, 0.42);
 
     // The bell sits on the pass in front of the cook, not in its hand.
-    const bell = new THREE.Group();
-    bell.position.set(-0.3, COUNTER_HEIGHT, 0.7);
-    bell.add(mesh(geo.bellBase, mat(palette.darkSteel), 0, 0.012, 0));
-    bell.add(mesh(geo.bellDome, mat(palette.brass, { roughness: 0.3 }), 0, 0.025, 0));
-    this.root.add(bell);
-    this.props.set('bell', bell);
-
-    for (const p of this.props.values()) p.visible = false;
-  }
-
-  setApron(color: THREE.ColorRepresentation): void {
-    this.apronMat.color.set(color);
+    add('bell', this.root, [
+      mesh(geo.bellBase, mat(palette.darkSteel), 0, 0.012, 0),
+      mesh(geo.bellDome, mat(palette.brass, { roughness: 0.3 }), 0, 0.025, 0),
+    ]).position.set(-0.3, COUNTER_HEIGHT, 0.7);
   }
 
   /** Show the prop for `motion` (none while walking, except a plate being carried). */
@@ -443,12 +443,13 @@ export class CookFigure {
     }
     const l = dt > 0 ? blendInto(this.limbs, target, smoothing(BLEND_RATE, dt)) : target;
     if (l !== this.limbs) Object.assign(this.limbs, l);
-    this.rightArm.rotation.set(l.rightX, 0, l.rightZ);
-    this.leftArm.rotation.set(l.leftX, 0, l.leftZ);
-    this.rightLeg.rotation.x = l.legSwing;
-    this.leftLeg.rotation.x = -l.legSwing;
-    this.body.position.y = l.bob;
-    this.head.rotation.set(l.headX, 0, l.headZ);
+    const { body, head, rightArm, leftArm, rightLeg, leftLeg } = this.joints;
+    rightArm.rotation.set(l.rightX, 0, l.rightZ);
+    leftArm.rotation.set(l.leftX, 0, l.leftZ);
+    rightLeg.rotation.x = l.legSwing;
+    leftLeg.rotation.x = -l.legSwing;
+    body.position.y = l.bob;
+    head.rotation.set(l.headX, 0, l.headZ);
     if (this.current === 'bell') {
       const c = t % BELL_PERIOD;
       this.bellDome.position.y = 0.025 - (c < 0.5 ? Math.abs(Math.sin(c * 4 * Math.PI)) * 0.01 : 0);
@@ -456,7 +457,7 @@ export class CookFigure {
   }
 
   dispose(): void {
-    this.apronMat.dispose();
+    this.skeleton.dispose();
     this.root.removeFromParent();
   }
 }

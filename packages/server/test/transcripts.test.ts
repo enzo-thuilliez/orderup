@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SessionEvent } from '../src/sessions/machine.js';
 import { TranscriptParser, TranscriptTail } from '../src/sources/transcripts.js';
 import { waitFor } from './helpers.js';
@@ -36,6 +36,16 @@ describe('TranscriptParser', () => {
     expect(events).toEqual([
       { sessionId: 's1', at: Date.parse(T), cwd: '/code/app', type: 'prompt' },
     ]);
+  });
+
+  it('tells an interrupt from a prompt', () => {
+    const parse = (content: unknown) =>
+      new TranscriptParser().parse(line({ type: 'user', message: { content } }), 'f')[0]?.type;
+    const text = (t: string) => [{ type: 'text', text: t }];
+    expect(parse(text('[Request interrupted by user for tool use]'))).toBe('interrupt');
+    expect(parse(text('[Request interrupted by user]'))).toBe('interrupt');
+    expect(parse('[Request interrupted by user]')).toBe('interrupt');
+    expect(parse(text('why was my request interrupted by user?'))).toBe('prompt');
   });
 
   it('ignores meta lines, local command echoes and unknown types', () => {
@@ -173,5 +183,69 @@ describe('TranscriptTail', () => {
     const dir = path.join(mkdtempSync(path.join(os.tmpdir(), 'orderup-missing-')), 'projects');
     tail = new TranscriptTail({ projectsDir: dir, onEvents: () => undefined, retryMs: 10 });
     await expect(tail.start()).resolves.toBeUndefined();
+  });
+
+  describe('release', () => {
+    const LATER = 3600_000;
+    const usage = (events: SessionEvent[]) => events.filter((e) => e.type === 'usage');
+
+    /** A session of one main and one subagent transcript, read to the end. */
+    async function session() {
+      const s = setup();
+      const main = path.join(s.project, 's1.jsonl');
+      const sub = path.join(s.project, 's1', 'subagents', 'agent-a1.jsonl');
+      mkdirSync(path.dirname(sub), { recursive: true });
+      writeFileSync(main, assistant('m1', []) + '\n');
+      writeFileSync(sub, assistant('m2', []).replace('{', '{"isSidechain":true,') + '\n');
+      await tail!.start();
+      expect(usage(s.events)).toHaveLength(2);
+      s.events.length = 0;
+      return { ...s, main };
+    }
+
+    it('keeps totals right, subagents included, when the session comes back', async () => {
+      const { events, main } = await session();
+      tail!.release(() => false, 0, Date.now() + LATER);
+      appendFileSync(main, assistant('m3', []) + '\n');
+      await waitFor(() => usage(events).length > 0 || undefined);
+      // Three messages of 10 input tokens, and only the new line's event.
+      expect(events).toMatchObject([{ type: 'usage', tokens: { input: 30, output: 15 } }]);
+    });
+
+    it('does not bring a cook back for a line without news', async () => {
+      const { events, main } = await session();
+      tail!.release(() => false, 0, Date.now() + LATER);
+      appendFileSync(main, line({ type: 'last-prompt' }) + '\n');
+      appendFileSync(main, line({ type: 'user', message: { content: 'hi' } }) + '\n');
+      await waitFor(() => events.length > 0 || undefined);
+      expect(events.map((e) => e.type)).toEqual(['prompt']);
+    });
+
+    it('resumes a line that was half written when released', async () => {
+      const { events, main } = await session();
+      const next = assistant('m3', [{ type: 'text', text: 'crème brûlée' }]) + '\n';
+      const cut = Buffer.from(next).indexOf(Buffer.from('è')) + 1;
+      appendFileSync(main, Buffer.from(next).subarray(0, cut));
+      await new Promise((r) => setTimeout(r, 100));
+      tail!.release(() => false, 0, Date.now() + LATER);
+      appendFileSync(main, Buffer.from(next).subarray(cut));
+      await waitFor(() => usage(events).length > 0 || undefined);
+      expect(usage(events)).toMatchObject([{ tokens: { input: 30 } }]);
+    });
+
+    it('frees only quiet sessions that left the kitchen', async () => {
+      await session();
+      const forget = vi.spyOn(TranscriptParser.prototype, 'forget');
+      try {
+        tail!.release((id) => id === 's1', 0, Date.now() + LATER);
+        tail!.release(() => false, LATER);
+        expect(forget).not.toHaveBeenCalled();
+        tail!.release(() => false, 0, Date.now() + LATER);
+        tail!.release(() => false, 0, Date.now() + LATER);
+        expect(forget.mock.calls).toEqual([['s1']]);
+      } finally {
+        forget.mockRestore();
+      }
+    });
   });
 });

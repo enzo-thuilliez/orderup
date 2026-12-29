@@ -6,7 +6,7 @@ import { agentFilesStatus } from './agents.js';
 import { CREW_MIN_CLAUDE_VERSION, supportsCrew, type AuthStatus } from './claude.js';
 import { hookOptions } from './hooks.js';
 import { versionManagerOf } from './node-path.js';
-import { hasOurHooks, hookStatus, ourHooks, readSettings } from './settings.js';
+import { hasOurHooks, hookEvents, hookStatus, ourHooks, readSettings } from './settings.js';
 
 export type Level = 'ok' | 'warn' | 'FAIL';
 
@@ -152,7 +152,8 @@ export async function runDoctor(options: {
     add('hooks', 'FAIL', `can't read ${file}: ${(err as Error).message}`);
     return done();
   }
-  const status = hookStatus(settings);
+  const wanted = hookEvents(hookOptions(options.port, claude, process.execPath));
+  const status = hookStatus(settings, wanted);
   const entries = ourHooks(settings);
   if (!status.installed) {
     add('hooks', 'FAIL', `no OrderUp hooks in ${file}. ${REINSTALL}`);

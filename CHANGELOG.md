@@ -12,6 +12,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - ADR-016: the V1 crew is a head chef plus fixed stations (hot, garde-manger, commis, pastry,
   dish) run as Claude Code subagents. The user talks only to the head chef, reports land on a
   whiteboard, and cooks can be peeked at read-only.
+- Kitchen (web): the bell rings for real. A sound when a cook needs you and a softer one when
+  a turn finishes, an opt-in browser notification that opens the cook's panel, and the number
+  of waiting cooks in the tab title and icon. Settings under the bell button or `M`.
 - Wire protocol: crew types for V1, per ADR-016: the fixed stations, `Ticket`, report cards,
   `talk` / `assign` / `stop` / `approve` / `send-back` commands addressed to the head chef
   only (with a `parseCrewCommand` validator) and their typed `ack` / `error` replies, peek
@@ -54,6 +57,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Docs: a "Working from an issue" section in `AGENTS.md` for coding agents: dependencies to
   check first, branch and PR body shape, CHANGELOG and conflict rules, one sqlite migration per
   open PR, `gh api` for GitHub, and the checks to run before pushing.
+- Kitchen (web): a "Needs you" list of waiting cooks, longest wait first. Click one, or press
+  `N`, to fly to it and open its panel, which copies its directory or the command that resumes
+  the session.
 - ADR-017: one kitchen per repo, picked on arrival from local checkouts, with a HUD (cooks,
   cost, tokens, spend, plan limits), a cook panel with a live terminal and a Changes tab, and
   Issues, Pull requests and reports boards on the walls. Prompt text may show in the terminal
@@ -73,6 +79,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Stale and throwaway cooks leave the kitchen: an idle cook walks out after 10 minutes,
   sessions already stale when OrderUp starts never appear, and sessions under the temp dir
   are ignored.
+- Kitchen (web): readable in small windows and on phones. The overview starts with every cook
+  in view, labels stay inside the window, the help no longer covers the status, and a tap on a
+  cook opens its panel.
 - Server: the crew runner, finished. The head chef and its stations show up in the kitchen
   as crew cooks. Writing stations can edit and commit without a prompt they cannot answer
   (never push), denied tool calls and station branches are reported, a chef run keeps going
@@ -80,14 +89,27 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stations, a run the CLI stops on its budget counts as reaching the daily cap, a run no
   longer starts with less than $0.10 of the cap left, and `assign` refuses a ticket repo that
   is not `owner/name`.
+- Subagents running in the background stay next to their chef until they really finish, and
+  show their own work instead of the chef's. Run `orderup --install-hooks` once to add the two
+  hooks this needs; `orderup --doctor` tells you if they are missing.
+- The bell stops when you press Esc or deny a permission, and after 2 hours for a session nobody
+  answers, such as a closed terminal. It works with the hooks you have; on Claude Code 2.1.335
+  and later, `orderup --install-hooks` adds the one made for this.
+- OrderUp answers a request with an invalid address with an error instead of stopping.
+- OrderUp frees the memory it kept for sessions that left the kitchen.
+- OrderUp keeps running when a program asks for a WebSocket connection it refuses, then hangs up.
 - Repo: the PR title check runs again. GitHub now blocks its `pull_request_target` trigger by
   default, which left every pull request unmergeable; it uses `pull_request` instead.
+- Repo: CI runs one of its two macOS smoke tests on an Intel machine, to depend less on GitHub's
+  Apple silicon machines: when none is free, a pull request turns red.
 
 ### Changed
 
 - Repo tooling: actions pinned by SHA, PR titles and secrets checked in CI, Dependabot,
   issue forms and labels as code.
 - Dependabot no longer proposes major TypeScript upgrades; those need a deliberate migration.
+- Kitchen (web): much lighter to leave open. About 75 draw calls instead of 450 with 5 cooks,
+  and fewer frames when nobody moves or the kitchen is empty.
 
 ## [0.1.0] - 2026-09-27
 
