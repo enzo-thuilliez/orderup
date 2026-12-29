@@ -29,7 +29,7 @@ npm run dev      # server on http://127.0.0.1:7717, kitchen on http://localhost:
 | `npm run smoke`        | Pack `orderup-cli`, install it, run it     |
 | `npm run demo:record`  | Record `docs/assets/demo.gif` from `?demo` |
 
-CI runs `lint`, `format:check`, `typecheck`, `test`, `build` and `smoke` on Node 22.13 and 24, on every push to `main` and every PR, then smoke-tests the packed CLI on macOS and Windows. The `ci-pass` check is green only if all of it is.
+CI runs `lint`, `format:check`, `typecheck`, `test`, `build` and `smoke` on Node 22.13 and 24, on every push to `main` and every PR, then smoke-tests the packed CLI on macOS and Windows. The `ci-pass` check is green only if all of it is, except the smoke test on Apple silicon Macs: GitHub often has no machine for it, so it doesn't block a merge and is checked before each release.
 
 ## Workflow
 

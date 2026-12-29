@@ -35,7 +35,7 @@ attestation that links it to the workflow run and commit that built it.
    - **Deployment branches and tags**: selected, `main` and the tag pattern `v*`.
 2. **Rules** → the `main` ruleset → **Require status checks**: replace the `ci (node …)`
    checks with the single `ci-pass` check. It passes only when the whole Node matrix and
-   the macOS/Windows smoke tests pass.
+   the Windows and Intel macOS smoke tests pass.
 3. Optional: a tag ruleset on `v*` that restricts creation to you.
 
 ## Day to day: changesets
@@ -55,19 +55,22 @@ notes still go under `Unreleased` in [CHANGELOG.md](../CHANGELOG.md).
 5. Open the PR, wait for `ci-pass`, merge.
 6. Optional dry run: **Actions** → **Release** → **Run workflow** on `main`, with **dry-run**
    checked. It runs every check, the smoke test and `npm publish --dry-run`.
-7. Tag the merge commit and push the tag. This starts the real publish:
+7. In the CI run of that commit on `main`, check that `smoke (macos-latest, node 24)`, the Apple
+   silicon test, is green: `ci-pass` doesn't need it. If it was cancelled, GitHub had no machine:
+   re-run it until it has run.
+8. Tag the merge commit and push the tag. This starts the real publish:
 
    ```sh
    git fetch origin && git tag vx.y.z origin/main && git push origin vx.y.z
    ```
 
-8. Approve the `npm` environment deployment in the run. The workflow checks that the tag
+9. Approve the `npm` environment deployment in the run. The workflow checks that the tag
    matches the package version and that the version isn't on npm yet, runs the full CI
    sequence and the smoke test, and runs `npm publish --dry-run`: it fails if npm would
    auto-correct `packages/cli/package.json` (fix with `npm pkg fix -w orderup-cli`). Then it
    publishes with provenance.
-9. Verify: `npm view orderup-cli version`, the provenance badge on the npm page, and
-   `npx orderup-cli@x.y.z --version` from another directory.
+10. Verify: `npm view orderup-cli version`, the provenance badge on the npm page, and
+    `npx orderup-cli@x.y.z --version` from another directory.
 
 A manual **Run workflow** with dry-run unchecked also publishes, but only from `main`.
 
