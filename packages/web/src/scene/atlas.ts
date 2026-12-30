@@ -14,10 +14,10 @@ export const ATLAS_SIZE = 64;
 const GLOW: Record<string, number> = { flame: 0.95, lampLight: 0.75 };
 /** Roughness and metalness of what is not matt. */
 const FINISH: Record<string, readonly [number, number]> = {
-  steel: [0.32, 0.55],
-  darkSteel: [0.45, 0.35],
-  copper: [0.3, 0.6],
-  brass: [0.28, 0.55],
+  steel: [0.36, 0.3],
+  darkSteel: [0.42, 0.3],
+  copper: [0.32, 0.35],
+  brass: [0.3, 0.35],
   enamel: [0.3, 0],
   blue: [0.34, 0],
   tape: [0.4, 0],
@@ -40,26 +40,27 @@ export function slotOf(name: string): number {
   return slots.indexOf(name) + 0.5;
 }
 
-export interface AtlasTextures {
-  color: THREE.DataTexture;
-  /** Colour of the light it gives: black for nearly all. */
-  glow: THREE.DataTexture;
-  /** Roughness in green, metalness in blue. */
-  finish: THREE.DataTexture;
+export function atlasTexture(): THREE.DataTexture {
+  return strip(THREE.SRGBColorSpace, hexOf);
 }
 
-export function atlasTextures(): AtlasTextures {
-  return {
-    color: strip(THREE.SRGBColorSpace, hexOf),
-    glow: strip(THREE.SRGBColorSpace, (name) => {
-      const c = new THREE.Color(hexOf(name)).multiplyScalar(GLOW[name] ?? 0);
-      return c.getHex();
-    }),
-    finish: strip(THREE.NoColorSpace, (name) => {
-      const [rough, metal] = FINISH[name] ?? MATT;
-      return (Math.round(rough * 255) << 8) | Math.round(metal * 255);
-    }),
-  };
+/** Colour of the light each slot gives: black for nearly all. */
+export function glowTexture(): THREE.DataTexture {
+  const c = new THREE.Color();
+  return strip(THREE.SRGBColorSpace, (name) =>
+    c
+      .set(hexOf(name))
+      .multiplyScalar(GLOW[name] ?? 0)
+      .getHex(),
+  );
+}
+
+/** Roughness in green and metalness in blue, for `roughnessMap` and `metalnessMap`. */
+export function finishTexture(): THREE.DataTexture {
+  return strip(THREE.NoColorSpace, (name) => {
+    const [rough, metal] = FINISH[name] ?? MATT;
+    return (Math.round(rough * 255) << 8) | Math.round(metal * 255);
+  });
 }
 
 function hexOf(name: string): number {

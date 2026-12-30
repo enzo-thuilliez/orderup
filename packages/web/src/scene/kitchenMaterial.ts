@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ATLAS_SIZE, atlasTextures, slotOf } from './atlas';
+import { ATLAS_SIZE, atlasTexture, finishTexture, glowTexture, slotOf } from './atlas';
 
 /** Palette colours times the baked shade. Metal and enamel shine, fire and lamps glow. */
 export class KitchenMaterial extends THREE.MeshStandardMaterial {
@@ -7,11 +7,11 @@ export class KitchenMaterial extends THREE.MeshStandardMaterial {
   readonly fire = { value: 1 };
 
   constructor() {
-    const { color, glow, finish } = atlasTextures();
+    const finish = finishTexture();
     super({
-      map: color,
+      map: atlasTexture(),
       vertexColors: true,
-      emissiveMap: glow,
+      emissiveMap: glowTexture(),
       emissive: 0xffffff,
       roughnessMap: finish,
       metalnessMap: finish,

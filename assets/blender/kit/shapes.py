@@ -79,7 +79,7 @@ def inset(outline, d):
 
 
 # Largest radius (m) a turned shape may have for each count of sides: small things need few.
-SIDES = ((0.0095, 5), (0.016, 6), (0.03, 8), (0.05, 10), (0.085, 12), (0.13, 14), (0.18, 17), (0.25, 22))
+SIDES = ((0.0095, 5), (0.018, 6), (0.03, 8), (0.055, 10), (0.09, 12), (0.12, 14), (0.18, 18), (0.25, 22))
 
 
 class Kit:
@@ -90,6 +90,16 @@ class Kit:
         self.frame = np.eye(4)
         self.name = ""
         self.shade = 1.0
+        self.smooth = False
+
+    @contextmanager
+    def fine(self):
+        """As many sides as asked, for what is looked at up close."""
+        before, self.smooth = self.smooth, True
+        try:
+            yield self
+        finally:
+            self.smooth = before
 
     @contextmanager
     def light(self, shade):
@@ -121,6 +131,8 @@ class Kit:
             self.frame = before
 
     def sides(self, r, asked):
+        if self.smooth:
+            return asked
         r *= float(np.linalg.norm(self.frame[:3, 0]))
         return min(asked, next((n for limit, n in SIDES if r <= limit), asked))
 
@@ -201,7 +213,8 @@ class Kit:
         rings, w = [], []
         shape = ((r - b, 0, SOFT), (r, b, 1.0), (top, h - b, SOFT), (top - b, h, 1.0))
         # Small ones sit on something: nobody sees their foot.
-        for rr, hh, ww in shape if r > 0.06 else ((r, 0, 1.0), *shape[2:]):
+        small = ((r, 0, 1.0), *shape[2:]) if b else ((r, 0, 1.0), (top, h, 1.0))
+        for rr, hh, ww in shape if r > 0.06 else small:
             rings.append([(x + px, y + hh, z + pz) for px, pz in ellipse(max(rr, 1e-4), n=n)])
             w.append(ww)
         self.loft(color, rings, w[:-1], tone=tone, caps=(r > 0.06, True))

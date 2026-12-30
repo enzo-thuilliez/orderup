@@ -50,8 +50,8 @@ def counter(k, w, d):
         around.append((x + n[0] * out, z + n[1] * out))
     low, high = 0.12, HEIGHT - 0.075
     n = len(around)
-    points = [(x, y, z) for y in (low, 0.3, high - 0.1, high) for x, z in around]
-    faces = [(q * n + i, q * n + i + 1, (q + 1) * n + i + 1, (q + 1) * n + i) for q in range(3) for i in range(n - 1)]
+    points = [(x, y, z) for y in (low, high) for x, z in around]
+    faces = [(q * n + i, q * n + i + 1, (q + 1) * n + i + 1, (q + 1) * n + i) for q in range(1) for i in range(n - 1)]
     k.add("blue", points, faces, crease=70)
 
     def slab(color, grow, y, h, bevel, **more):
@@ -61,7 +61,7 @@ def counter(k, w, d):
     k.prism("navy", rounded_rect(w - 0.26, bd - 0.1, 0.2, 5), 0.13, bevel=0)
     k.prism("brass", rounded_rect(w - 0.04, d - 0.04, 0.3, 7), 0.024, bevel=0.006, under=0.006, y=0.118)
     slab("brass", -0.02, HEIGHT - 0.086, 0.026, 0.006)
-    slab("enamel", 0.0, HEIGHT - 0.062, 0.062, 0.02, seg=3)
+    slab("counterTop", 0.0, HEIGHT - 0.062, 0.062, 0.02, seg=3)
     # The foot rail.
     y, z = 0.2, d / 2 + 0.12
     k.pipe("brass", [(-w / 2 + 0.5, y, z), (w / 2 - 0.5, y, z)], 0.022, n=14)
@@ -70,6 +70,9 @@ def counter(k, w, d):
         k.pipe("brass", [(x, 0.0, z), (x, y, z)], 0.014, n=10)
         k.cylinder("brass", 0.035, 0.012, x, 0, z, n=14, bevel=0.004)
         k.ball("brass", 0.03, x, y, z, n=12, m=8)
+    # Behind the round ends.
+    for s in (-1, 1):
+        k.box("counter", 0.36, HEIGHT - 0.19, 0.04, s * (half - 0.16), 0.12, -front + 0.03, bevel=0.006)
     # Cooks' side: five open shelves with plates ready to go.
     each = (w - 0.7) / 5
     with k.at(0, 0, 0, ry=180):
@@ -114,15 +117,16 @@ def gantry(stage, k, w):
 def on_top(stage, k):
     y = HEIGHT
     # The service bell on its own stand.
-    k.cylinder("darkSteel", 0.155, 0.022, 0, y, 0, n=36, bevel=0.007)
-    k.lathe("brass", [(0.16, 0.0), (0.165, 0.006), (0.158, 0.012)], n=36, y=y, crease=60, caps=(False, False))
+    with k.fine():
+        k.cylinder("darkSteel", 0.155, 0.022, 0, y, 0, n=32, bevel=0.007)
+        k.lathe("brass", [(0.158, 0.0), (0.168, 0.005), (0.158, 0.012)], n=32, y=y, crease=60, caps=(False, False))
     k.cylinder("darkSteel", 0.03, 0.04, 0, y + 0.02, 0, n=14, bevel=0.004)
     stage.place(k, "bell-dome", 0, y, 0, role="bell")
     stage.place(k, "bell-button", 0, y, 0, role="bell-button")
     # The spike with the tickets already served.
-    with k.at(0.42, y, 0.08):
-        k.cylinder("blue", 0.075, 0.022, n=26, bevel=0.008)
-        k.lathe("steel", [(0.006, 0.02), (0.0045, 0.2), (0.0005, 0.23)], n=10, crease=60)
+    with k.at(0.42, y, 0.08), k.fine():
+        k.cylinder("blue", 0.1, 0.024, n=26, bevel=0.008)
+        k.lathe("steel", [(0.006, 0.02), (0.0045, 0.2), (0.0005, 0.23)], n=8, crease=60)
         for i in range(4):
             stage.place(k, "spike-ticket", 0, 0.034 + i * 0.013, 0, ry=(i * 53) % 90 - 40, role="spike-ticket")
     printer(k, -0.62, 0.06, y)
@@ -152,6 +156,7 @@ def printer(k, x, z, y):
         points = [p for r in rings for p in r]
         faces = [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(3) for j in range(n)]
         faces += [tuple(range(n - 1, -1, -1)), tuple(range(3 * n, 4 * n))]
+        faces = [f[::-1] for f in faces]
         k.add("blue", points, faces, [1e-3] * n + [1] * n + [1e-3] * n + [1, 1], crease=48)
         # Paper feeding out over the front.
         paper = [(0.085, 0.112), (0.1, 0.14), (0.13, 0.16), (0.17, 0.158), (0.2, 0.135)]
@@ -166,7 +171,7 @@ def printer(k, x, z, y):
 
 
 def cloche(k, x, z, y):
-    with k.at(x, y, z):
+    with k.at(x, y, z), k.fine():
         food.plates(k, count=1, r=0.24, rim="blue", n=36)
         k.lathe("steel", [(0.195, 0.022), (0.2, 0.026), (0.196, 0.034), (0.188, 0.06), (0.165, 0.11), (0.12, 0.15), (0.06, 0.172), (0.001, 0.177)], n=36, crease=60)
         k.lathe("brass", [(0.012, 0.172), (0.01, 0.19), (0.022, 0.198), (0.026, 0.212), (0.018, 0.226), (0.001, 0.23)], n=18, crease=60)
@@ -184,7 +189,7 @@ def burger(k, x, z, y):
             with k.at(0, 0.0755, 0, ry=20):
                 k.box("mustard", 0.135, 0.006, 0.135, bevel=0.002)
             k.lathe("bun", [(0.076, 0.081), (0.083, 0.09), (0.08, 0.108), (0.062, 0.13), (0.034, 0.142), (0.001, 0.145)], n=24, crease=80)
-            for i in range(14):
+            for i in range(12):
                 a, r = i * 137.5, 0.058 * math.sqrt((i + 0.5) / 14)
                 k.ball("cream", 0.0055, r * math.cos(a), 0.1425 - 4.6 * r * r * 1.1, r * math.sin(a), n=6, m=4, sy=0.7)
         for i in range(12):
@@ -195,9 +200,9 @@ def burger(k, x, z, y):
 def spaghetti(k, x, z, y):
     with k.at(x, y, z):
         food.plates(k, count=1, r=0.19, rim="blue", n=32)
-        for i in range(9):
+        for i in range(8):
             r = 0.03 + 0.009 * i
-            path = [((r + 0.006 * math.sin(3 * a + i)) * math.cos(a), 0.022 + 0.05 * (1 - (r / 0.12) ** 1.5) + 0.006 * math.sin(4 * a + i * 2), (r + 0.006 * math.sin(3 * a + i)) * math.sin(a)) for a in (2 * math.pi * q / 18 for q in range(18))]
+            path = [((r + 0.006 * math.sin(3 * a + i)) * math.cos(a), 0.022 + 0.05 * (1 - (r / 0.12) ** 1.5) + 0.006 * math.sin(4 * a + i * 2), (r + 0.006 * math.sin(3 * a + i)) * math.sin(a)) for a in (2 * math.pi * q / 14 for q in range(14))]
             k.pipe("mustard", path[::-1], 0.0095, n=6, closed=True, tone=0.92 + 0.04 * (i % 3))
         k.ball("tomato", 0.05, 0, 0.066, 0, n=16, m=8, sy=0.55, lump=0.12, seed=2)
         for i in range(3):
@@ -253,14 +258,15 @@ def stool(k):
     h = 0.68
     k.lathe("brass", [(0.17, 0), (0.172, 0.01), (0.12, 0.024), (0.04, 0.04), (0.024, 0.07)], n=26, crease=50)
     k.pipe("brass", [(0, 0.05, 0), (0, h - 0.05, 0)], 0.022, n=14)
-    ring = [(0.13 * math.cos(a), 0.24, 0.13 * math.sin(a)) for a in (2 * math.pi * i / 24 for i in range(24))]
+    ring = [(0.13 * math.cos(a), 0.24, 0.13 * math.sin(a)) for a in (2 * math.pi * i / 18 for i in range(18))]
     k.pipe("brass", ring[::-1], 0.011, n=8, closed=True)
     for i in range(3):
         a = 2 * math.pi * i / 3
         k.pipe("brass", [(0.02 * math.cos(a), 0.24, 0.02 * math.sin(a)), (0.13 * math.cos(a), 0.24, 0.13 * math.sin(a))], 0.008, n=8)
     k.lathe("brass", [(0.06, h - 0.06), (0.17, h - 0.035), (0.19, h - 0.03), (0.192, h - 0.012), (0.18, h - 0.008)], n=28, crease=50)
-    k.lathe("blue", [(0.178, h - 0.012), (0.196, h + 0.004), (0.2, h + 0.026), (0.188, h + 0.048), (0.14, h + 0.06), (0.001, h + 0.054)], n=28, crease=80)
-    k.lathe("cream", [(0.2, h + 0.022), (0.206, h + 0.027), (0.2, h + 0.032)], n=28, crease=80, caps=(False, False))
+    with k.fine():
+        k.lathe("blue", [(0.178, h - 0.012), (0.196, h + 0.004), (0.2, h + 0.026), (0.188, h + 0.048), (0.14, h + 0.06), (0.001, h + 0.054)], n=28, crease=80)
+        k.lathe("cream", [(0.2, h + 0.022), (0.206, h + 0.027), (0.2, h + 0.032)], n=28, crease=80, caps=(False, False))
     k.ball("cream", 0.014, 0, h + 0.054, 0, n=10, m=6, sy=0.5)
 
 
@@ -272,12 +278,12 @@ def chair(k):
     for sx in (-1, 1):
         k.pipe("wood", [(sx * 0.12, h - 0.02, 0.12), (sx * 0.15, 0.0, 0.17)], [0.017, 0.013], n=10)
         k.pipe("wood", [(sx * 0.13, h - 0.02, -0.11), (sx * 0.15, 0.0, -0.19)], [0.017, 0.013], n=10)
-    hoop = [(0.115 * math.cos(a), 0.2, 0.115 * math.sin(a)) for a in (2 * math.pi * i / 20 for i in range(20))]
+    hoop = [(0.115 * math.cos(a), 0.2, 0.115 * math.sin(a)) for a in (2 * math.pi * i / 14 for i in range(14))]
     k.pipe("wood", [(x * 1.16, y, z * 1.2 - 0.005) for x, y, z in hoop][::-1], 0.009, n=8, closed=True)
 
     def back(w, top, r):
         path = [(-w, h - 0.02, -0.13), (-w * 1.04, h + 0.2, -0.17)]
-        path += [(-w * 1.04 * math.cos(a), h + 0.2 + (top - 0.2) * math.sin(a), -0.17 - 0.06 * math.sin(a)) for a in (math.pi * i / 14 for i in range(1, 14))]
+        path += [(-w * 1.04 * math.cos(a), h + 0.2 + (top - 0.2) * math.sin(a), -0.17 - 0.06 * math.sin(a)) for a in (math.pi * i / 9 for i in range(1, 9))]
         path += [(w * 1.04, h + 0.2, -0.17), (w, h - 0.02, -0.13)]
         k.pipe("wood", path, r, n=10)
 

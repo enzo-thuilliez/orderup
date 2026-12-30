@@ -17,7 +17,7 @@ const STATE_LABEL: Record<SessionView['state'], string> = {
 
 const geometry = curled(new THREE.PlaneGeometry(0.3, 0.42, 1, 6), 0.05);
 const clipMaterial = new THREE.MeshStandardMaterial({ color: palette.brass, roughness: 0.35 });
-const clipGeometry = new THREE.CylinderGeometry(0.018, 0.018, 0.02, 14).rotateX(Math.PI / 2);
+const clipGeometry = new THREE.CylinderGeometry(0.014, 0.014, 0.024, 14).rotateX(Math.PI / 2);
 
 export class Ticket {
   readonly object = new THREE.Group();
@@ -44,7 +44,7 @@ export class Ticket {
     paper.position.y = -0.23;
     paper.castShadow = true;
     const clip = new THREE.Mesh(clipGeometry, clipMaterial);
-    clip.position.set(0, -0.045, 0.008);
+    clip.position.set(0, -0.022, 0.004);
     this.object.add(paper, clip);
   }
 

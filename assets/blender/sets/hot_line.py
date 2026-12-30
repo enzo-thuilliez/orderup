@@ -55,6 +55,8 @@ def build(stage):
         with k.group("counters"):
             for n, (a, b) in enumerate(runs):
                 worktop(k, b - a - 0.012, depth, "counterTop", (a + b) / 2)
+                # Dark behind the joints between the cabinets.
+                k.box("navy", b - a - 0.03, HEIGHT - 0.2, 0.02, (a + b) / 2, 0.1, depth / 2 - 0.5, bevel=0)
                 if n == 0:
                     wood_store(k, xs[0], depth)
                     pieces = [(a, xs[0] - 0.5), (xs[0] + 0.5, b)]

@@ -77,8 +77,8 @@ def plant(k, kind, seed):
             k.leaf("leaf", 0.26 + 0.05 * (i % 3), 0.026, 0.04 * c, y, 0.04 * s, ry=90 - a, lift=76 - 4 * (i % 5), curl=40, tone=0.8 + 0.06 * (i % 4))
         return
     k.ball("leaf", 0.075, 0, y + 0.05, 0, n=8, m=5, tone=0.6)
-    for i in range(20):
-        t = i / 20
+    for i in range(15):
+        t = i / 15
         a = i * 137.5 + seed * 30
         c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
         out = 0.085 * math.sqrt(t)

@@ -48,6 +48,8 @@ def floor(k, room):
     def field(xs, zs, shift=0):
         for i in range(len(xs) - 1):
             for j in range(len(zs) - 1):
+                if zs[j + 1] < -5.05:
+                    continue  # under the back counter
                 color = "floorTile" if (i + j + shift) % 2 else "floorGrout"
                 tile(color, xs[i], xs[i + 1], zs[j], zs[j + 1], 1 - 0.07 * rng.random())
 
@@ -103,7 +105,7 @@ def rim(k, length, height, x=0.0):
 
 def back_wall(k, room, high):
     w = room["maxX"] - room["minX"]
-    with k.light(0.5):
+    with k.light(0.15):
         k.box("wall", w + 2 * THICK, high, THICK, 0, 0, room["minZ"] - THICK / 2, bevel=0, r=0)
     with k.at(room["minX"], 0, room["minZ"]):
         with k.light(0):
@@ -130,7 +132,7 @@ def clock(k, x, y):
 
 def pierced(k, length, high, holes, x=0.0):
     """A wall along x, THICK deep behind z = 0, with arched holes: (middle, half-width, straight height, sill)."""
-    with k.light(0.5):
+    with k.light(0.15):
         edge = x
         for cx, hw, straight, sill in sorted(holes):
             slab(k, edge, cx - hw, 0, high)
@@ -154,7 +156,8 @@ def pierced(k, length, high, holes, x=0.0):
 def slab(k, a, b, low, high):
     if b - a < 1e-3 or high - low < 1e-3:
         return
-    k.box("wall", b - a, high - low, THICK, (a + b) / 2, low, -THICK / 2, bevel=0, r=0)
+    # A hair wider: no light through the seams.
+    k.box("wall", b - a + 0.004, high - low, THICK, (a + b) / 2, low, -THICK / 2, bevel=0, r=0)
 
 
 def window(k, cx, hw, straight, sill, herbs=True):
@@ -206,7 +209,7 @@ def right_wall(k, room, high, door):
     with k.at(room["maxX"], 0, room["minZ"], ry=-90):
         # x runs from the back to the front here.
         u, v = a - room["minZ"], b - room["minZ"]
-        with k.light(0.5):
+        with k.light(0.15):
             slab(k, 0, u, 0, high)
             slab(k, u, v, door["height"], high)
             slab(k, v, d, 0, high)
@@ -233,11 +236,51 @@ def right_wall(k, room, high, door):
                 k.pipe("brass", [(x, 1.72, 0.03), (x, 1.72, 0.07), (x, 1.75, 0.085)], 0.008, n=8)
                 if i < 3:
                     apron(k, x, 1.7, 0.06, ("blue", "cream", "tape")[i])
+        with k.at(v + 7.6, 0, 0):
+            menu(k)
         with k.at(v + 4.4, 0, 0):
             shelf(k, 1.6, 0, 1.5, 0.0)
             for i, kind in enumerate(("bushy", "broad", "tall", "bushy")):
                 food.herb(k, (i - 1.5) * 0.36, 0.14, 1.545, kind, ry=i * 60)
     door_leaf(k, room, door, b)
+
+
+def menu(k):
+    """The menu on a slate: three plates with their price, and TODAY in chalk."""
+    w, h, y = 1.5, 1.15, 1.18
+    k.box("wood", w, h, 0.045, 0, y, 0.022, bevel=0.012, under=0.012)
+    k.box("navy", w - 0.14, h - 0.14, 0.02, 0, y + 0.07, 0.045, bevel=0)
+    z = 0.058
+    chalk(k, "TODAY", 0, y + h - 0.32, 0.15, z, "cream", 0.009)
+    k.box("mustard", 0.56, 0.01, 0.004, 0, y + h - 0.37, z, bevel=0)
+    for i, (color, wide) in enumerate((("tomato", 0.5), ("basil", 0.38), ("mustard", 0.45))):
+        row = y + 0.58 - i * 0.19
+        with k.at(-0.5, row, z - 0.004, rx=90):
+            k.cylinder("plate", 0.062, 0.006, n=20, bevel=0.002)
+            k.cylinder(color, 0.036, 0.016, n=14, bevel=0.008)
+        for j, part in enumerate((1.0, 0.62)):
+            k.box("cream", wide * part, 0.013, 0.004, -0.38 + wide * part / 2, row + 0.018 - 0.045 * j, z, bevel=0, tone=1 - 0.25 * j)
+        dots = 3 - i % 2
+        for j in range(dots):
+            with k.at(0.36 + j * 0.07, row, z - 0.002, rx=90):
+                k.cylinder("mustard", 0.02, 0.005, n=10, bevel=0.001)
+    # Chalks on the ledge.
+    k.box("wood", w * 0.5, 0.02, 0.06, 0, y - 0.02, 0.06, bevel=0.005)
+    for i, color in enumerate(("cream", "tomato", "cream")):
+        with k.at(-0.12 + i * 0.11, y + 0.008, 0.07, rz=90):
+            k.cylinder(color, 0.008, 0.07, n=8, bevel=0.002)
+
+
+def chalk(k, text, x, y, size, z, color, r):
+    """A word in tubes, centred on x."""
+    gap = 0.26
+    width = (sum(LETTERS[c][0] + gap for c in text) - gap) * size
+    at = x - width / 2
+    for c in text:
+        wide, strokes = LETTERS[c]
+        for stroke in strokes:
+            k.pipe(color, [(at + px * size, y + py * size, z) for px, py in stroke], r, n=5)
+        at += (wide + gap) * size
 
 
 def apron(k, x, y, z, color):
@@ -276,6 +319,9 @@ LETTERS = {
     "R": (0.54, [[(0, 0), (0, 1), (0.24, 1), *bend(0.24, 0.74, 0.28, 0.26, 90, -90)[1:], (0.0, 0.48)], [(0.26, 0.48), (0.54, 0)]]),
     "D": (0.58, [[(0, 0), (0, 1), (0.18, 1), *bend(0.18, 0.5, 0.4, 0.5, 90, -90, 14)[1:], (0, 0)]]),
     "E": (0.46, [[(0.46, 1), (0, 1), (0, 0), (0.46, 0)], [(0, 0.5), (0.38, 0.5)]]),
+    "T": (0.56, [[(0.28, 0), (0.28, 1)], [(0, 1), (0.56, 1)]]),
+    "A": (0.6, [[(0, 0), (0.3, 1), (0.6, 0)], [(0.11, 0.36), (0.49, 0.36)]]),
+    "Y": (0.56, [[(0.28, 0), (0.28, 0.46)], [(0, 1), (0.28, 0.46), (0.56, 1)]]),
     "U": (0.56, [[(0, 1), (0, 0.29), *bend(0.28, 0.29, 0.28, 0.29, 180, 360)[1:], (0.56, 1)]]),
     "P": (0.52, [[(0, 0), (0, 1), (0.24, 1), *bend(0.24, 0.72, 0.28, 0.28, 90, -90)[1:], (0, 0.44)]]),
 }

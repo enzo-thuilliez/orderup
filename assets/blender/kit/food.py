@@ -45,9 +45,9 @@ def lettuce(k, x=0.0, z=0.0, y=0.0, r=0.11, seed=1):
                 petal(k, r * size, r * 1.15, a, lift, tone=0.78 + 0.07 * ((i + ring) % 3))
 
 
-def petal(k, length, width, turn, lift, tone=1.0, color="leaf"):
+def petal(k, length, width, turn, lift, tone=1.0, color="leaf", fine=False):
     """A cupped salad leaf with a wavy edge, seen from both sides."""
-    rows = [(0.0, 0.3), (0.5, 1.0), (1.0, 0.5)]
+    rows = [(0.0, 0.3), (0.3, 0.9), (0.62, 1.0), (0.88, 0.7), (1.0, 0.2)] if fine else [(0.0, 0.3), (0.5, 1.0), (1.0, 0.5)]
     points = []
     with k.at(ry=turn, rx=-lift):
         for i, (t, w) in enumerate(rows):
@@ -115,7 +115,7 @@ def plates(k, x=0.0, z=0.0, y=0.0, count=5, r=0.15, color="plate", rim=None, n=2
         last = i == count - 1
         side = [(r * 0.97, y0 + 0.012), (r, y0 + 0.016), (r * 0.995, y0 + 0.021)]
         # Between two plates only the edge shows.
-        k.lathe(color, side if i else [(r * 0.6, y0), *side], n=n, x=x, z=z, crease=50, caps=(False, False))
+        k.lathe(color, [(r * 0.93, y0 - 0.0005) if i else (r * 0.6, y0), *side], n=n, x=x, z=z, crease=50, caps=(False, False))
         k.lathe(rim or color, [(r * 0.995, y0 + 0.021), (r * 0.93, y0 + 0.0215)], n=n, x=x, z=z, crease=80, caps=(False, False))
         if last:
             k.lathe(color, [(r * 0.93, y0 + 0.0215), (r * 0.68, y0 + 0.0105), (0.001, y0 + 0.0095)], n=n, x=x, z=z, crease=50)
@@ -159,7 +159,7 @@ def pan(k, r=0.15, color="darkSteel", grip="wood", length=0.24):
 
 def hook(k, x, y, z, color="brass"):
     """An S-hook over a rail at (x, y, z), its low end 0.055 below."""
-    path = k.arc((x, y, z), 0.022, 200, 20, 6, "zy") + k.arc((x, y - 0.04, z + 0.013), 0.012, 0, -200, 6, "zy")
+    path = k.arc((x, y, z), 0.022, 200, 20, 4, "zy") + k.arc((x, y - 0.04, z + 0.013), 0.012, 0, -200, 4, "zy")
     k.pipe(color, path, 0.005, n=6)
 
 
@@ -210,7 +210,7 @@ def jar(k, fill, x=0.0, z=0.0, y=0.0, r=0.055, h=0.13, cap="wood", label=True):
     k.cylinder(cap, r * 0.92, 0.034, x, y + h, z, n=18, bevel=0.007)
     if label:
         # A paper label with a blue line, round the front.
-        for color, low, high, out in (("cream", 0.28, 0.66, 0.0012), ("blue", 0.42, 0.52, 0.002)):
+        for color, low, high, out in (("cream", 0.28, 0.66, 0.003), ("blue", 0.42, 0.52, 0.0055)):
             rings = [
                 [((r + out) * math.sin(a), y + h * q, (r + out) * math.cos(a)) for a in np.linspace(-0.8, 0.8, 6)]
                 for q in (low, high)
@@ -223,7 +223,7 @@ def bottle(k, color, x=0.0, z=0.0, y=0.0, r=0.04, h=0.26, cap="brass", label="cr
     k.lathe(color, [(r - 0.008, 0), (r - 0.002, 0.003), (r, 0.012), (r, h * 0.52), (r * 0.86, h * 0.62), (r * 0.42, h * 0.76), (r * 0.38, h * 0.93), (r * 0.46, h * 0.935), (r * 0.46, h * 0.96)], n=16, x=x, y=y, z=z, crease=50)  # fmt: skip
     k.cylinder(cap, r * 0.42, 0.024, x, y + h * 0.955, z, n=12, bevel=0.005)
     if label:
-        k.lathe(label, [(r + 0.0012, h * 0.14), (r + 0.0012, h * 0.42)], n=16, x=x, y=y, z=z, caps=(False, False))
+        k.lathe(label, [(r + 0.003, h * 0.14), (r + 0.003, h * 0.42)], n=16, x=x, y=y, z=z, caps=(False, False))
 
 
 def herb(k, x=0.0, z=0.0, y=0.0, kind="bushy", s=1.0, ry=0.0, band="blue"):
@@ -234,8 +234,8 @@ def herb(k, x=0.0, z=0.0, y=0.0, kind="bushy", s=1.0, ry=0.0, band="blue"):
         k.lathe(band, [(r * 0.94, h - 0.034), (r * 1.08, h - 0.032), (r * 1.1, h - 0.004), (r * 1.06, h), (r * 0.94, h - 0.002), (r * 0.9, h - 0.02)], n=18, crease=50)
         k.lathe("coffee", [(r * 0.91, h - 0.022), (r * 0.5, h - 0.012), (0.001, h - 0.01)], n=12, crease=80)
         if kind == "bushy":
-            for i in range(26):
-                t = i / 26
+            for i in range(19):
+                t = i / 19
                 a = i * 137.5
                 out = 0.075 * math.sqrt(t)
                 with k.at(out * math.cos(math.radians(a)), h + 0.09 - 0.07 * t, out * math.sin(math.radians(a))):

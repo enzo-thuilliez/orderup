@@ -51,11 +51,11 @@ def hollow(k, w, h, d, x, y, z, inside=(0.7, 0.5, 0.6), at=(0.0, 0.0), color="co
 def handle(k, w, x, y, z, color="brass", r=0.011, out=0.045):
     """A bar standing off a front."""
     c = 0.018
-    path = [(-w / 2, 0), (-w / 2, out - c), (-w / 2 + c, out), (w / 2 - c, out), (w / 2, out - c), (w / 2, 0)]
+    path = [(-w / 2, 0), (-w / 2, out - c), (-w / 2 + c * 0.3, out - c * 0.3), (-w / 2 + c, out), (w / 2 - c, out), (w / 2 - c * 0.3, out - c * 0.3), (w / 2, out - c), (w / 2, 0)]
     k.pipe(color, [(x + px, y, z + pz) for px, pz in path], r, n=10, caps=False)
     for s in (-1, 1):
         with k.at(x + s * w / 2, y, z, rx=90):
-            k.cylinder(color, r * 1.7, 0.008, n=12, bevel=0.003)
+            k.cylinder(color, r * 1.7, 0.008, bevel=0)
 
 
 def upright(k, h, x, y, z, color="brass", r=0.011, out=0.045):

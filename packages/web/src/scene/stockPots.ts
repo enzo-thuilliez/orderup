@@ -39,7 +39,7 @@ export class StockPots {
         color: palette.glass,
         roughness: 0.08,
         transparent: true,
-        opacity: 0.3,
+        opacity: 0.2,
         depthWrite: false,
       }),
       MAX_POTS,

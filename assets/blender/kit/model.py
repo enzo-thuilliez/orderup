@@ -73,14 +73,16 @@ def mesh_of(parts):
                     if g == i or unit[g] @ unit[i] > limit
                 )
                 n = n / np.linalg.norm(n)
-                k = (number, key[v], tuple(np.round(n, 2)), tuple(np.round(tone[v], 3)))
-                if k not in index:
-                    index[k] = len(points)
+                same = index.setdefault((number, key[v], tuple(np.round(tone[v], 3))), [])
+                # Close enough (4 degrees) to share a vertex.
+                corner[v] = next((q for q in same if normals[q] @ n > 0.9975), None)
+                if corner[v] is None:
+                    corner[v] = len(points)
+                    same.append(len(points))
                     points.append(p[v])
                     normals.append(n)
                     tones.append(tone[v])
                     strength.append(part.shade * THIN.get(part.color, 1))
-                corner[v] = index[k]
             for t in triangulate(p, f):
                 ids = tuple(corner[v] for v in t)
                 if len(set(ids)) == 3:

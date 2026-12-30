@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ATLAS_SIZE, atlasTextures } from '../packages/web/src/scene/atlas';
+import { ATLAS_SIZE, atlasTexture } from '../packages/web/src/scene/atlas';
 import slots from '../packages/web/src/scene/atlas.json';
 import { palette } from '../packages/web/src/palette';
 import { STATIONS } from '../packages/web/src/logic/layout';
@@ -17,7 +17,7 @@ describe('atlas', () => {
   it('has one pixel per colour of the palette it lists', () => {
     expect(new Set(slots).size).toBe(slots.length);
     expect(slots.length).toBeLessThanOrEqual(ATLAS_SIZE);
-    const { data } = atlasTextures().color.image;
+    const { data } = atlasTexture().image;
     const i = slots.indexOf('copper') * 4;
     const hex = (data![i]! << 16) | (data![i + 1]! << 8) | data![i + 2]!;
     expect(hex).toBe(palette.copper);

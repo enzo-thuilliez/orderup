@@ -6,8 +6,17 @@
 // no row in ASSETS.md, or when the assets are too big (ADR-018). CI runs it.
 import { NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
-import { dedup, flatten, getBounds, join, meshopt, prune, weld } from '@gltf-transform/functions';
-import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
+import {
+  dedup,
+  flatten,
+  getBounds,
+  join,
+  meshopt,
+  prune,
+  simplify,
+  weld,
+} from '@gltf-transform/functions';
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -25,7 +34,7 @@ const output = path.join(root, 'packages/web/public/assets');
 const slots = JSON.parse(readFileSync(path.join(root, 'packages/web/src/scene/atlas.json')));
 const { check } = parseArgs({ options: { check: { type: 'boolean', default: false } } }).values;
 
-await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
+await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO()
   .registerExtensions([EXTMeshoptCompression, KHRMeshQuantization])
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
@@ -81,6 +90,8 @@ async function convert(file) {
     join({ keepNamed }),
     weld(),
     dedup(),
+    // Drops the points nobody would miss: 2 mm off at most on the whole kitchen.
+    simplify({ simplifier: MeshoptSimplifier, ratio: 0, error: 0.0001 }),
     // The atlas is not in the file, so its coordinates look unused.
     prune({ keepAttributes: true }),
     // Fine enough for a hair's breadth on a model as wide as the kitchen.

@@ -132,9 +132,10 @@ def drawer(k):
 
 def bell_dome(k):
     r = 0.15
-    k.lathe("brass", [(r, 0.034), (r * 1.03, 0.038), (r * 1.02, 0.046), (r * 0.985, 0.052), (r * 0.95, 0.085), (r * 0.78, 0.128), (r * 0.5, 0.158), (r * 0.2, 0.17), (0.001, 0.171)], n=36, crease=60, caps=(False, False))
-    k.lathe("brass", [(0.001, 0.05), (r, 0.034)], n=36, crease=60, tone=0.6, caps=(False, False))
-    k.lathe("brass", [(0.03, 0.166), (0.03, 0.176), (0.022, 0.181), (0.001, 0.182)], n=18, crease=50)
+    with k.fine():
+        k.lathe("brass", [(r, 0.034), (r * 1.03, 0.038), (r * 1.02, 0.046), (r * 0.985, 0.052), (r * 0.95, 0.085), (r * 0.78, 0.128), (r * 0.5, 0.158), (r * 0.2, 0.17), (0.001, 0.171)], n=36, crease=60, caps=(False, False))
+        k.lathe("brass", [(0.001, 0.05), (r, 0.034)], n=36, crease=60, tone=0.6, caps=(False, False))
+        k.lathe("brass", [(0.03, 0.166), (0.03, 0.176), (0.022, 0.181), (0.001, 0.182)], n=18, crease=50)
 
 
 def bell_button(k):
@@ -186,8 +187,9 @@ def spike_ticket(k):
     points = [(x, y, z) for z, y in rows for x in (-0.05, 0.05)]
     front = [(i * 2 + 1, i * 2, i * 2 + 2, i * 2 + 3) for i in range(3)]
     k.add("cream", points, front + [f[::-1] for f in front], crease=60)
-    stripe = [(x, 0.0012, z) for z in (-0.024, -0.008) for x in (-0.04, 0.04)]
-    k.add("blue", stripe, [(1, 0, 2, 3)])
+    for color, z0, z1, wide in (("tomato", 0.05, 0.08, 0.05), ("ticketInk", 0.026, 0.034, 0.036), ("ticketInk", 0.008, 0.016, 0.028), ("ticketInk", -0.045, -0.037, 0.036)):
+        lift = [0.003 + 0.2 * max(0, z - 0.03) for z in (z0, z1)]
+        k.add(color, [(x, y, z) for z, y in ((z0, lift[0]), (z1, lift[1])) for x in (-wide, wide)], [(1, 0, 2, 3)])
 
 
 MODELS = {

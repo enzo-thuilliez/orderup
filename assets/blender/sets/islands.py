@@ -177,12 +177,13 @@ def salad(stage, k, i, w, d):
         tub(k, x, z0, y + 0.046, tw - 0.012, td, what)
     # The big bowl the cook tosses.
     with k.at(0, y, -0.22):
-        k.lathe("wood", [(0.1, 0), (0.11, 0.008), (0.19, 0.06), (0.235, 0.13), (0.245, 0.15), (0.232, 0.153), (0.18, 0.085), (0.001, 0.06)], n=30, crease=50)
+        with k.fine():
+            k.lathe("wood", [(0.1, 0), (0.11, 0.008), (0.19, 0.06), (0.235, 0.13), (0.245, 0.15), (0.232, 0.153), (0.18, 0.085), (0.001, 0.06)], n=30, crease=50)
         for n in range(24):
             a = n * 137.5
-            r = 0.165 * math.sqrt((n + 0.5) / 24)
-            with k.at(r * math.cos(math.radians(a)), 0.085 + 0.055 * (1 - (r / 0.17) ** 2), r * math.sin(math.radians(a))):
-                food.petal(k, 0.1, 0.085, 90 - a, 28 + 9 * (n % 3), tone=0.84 + 0.05 * (n % 4), color="basil" if n % 3 == 0 else "leaf")
+            r = 0.12 * math.sqrt((n + 0.5) / 24)
+            with k.at(r * math.cos(math.radians(a)), 0.105 + 0.05 * (1 - (r / 0.12) ** 2), r * math.sin(math.radians(a))):
+                food.petal(k, 0.1, 0.085, 90 - a, 28 + 9 * (n % 3), tone=0.84 + 0.05 * (n % 4), color="basil" if n % 3 == 0 else "leaf", fine=True)
         for n, (px, pz) in enumerate(((0.06, 0.07), (-0.09, 0.03), (0.02, -0.09), (0.12, -0.03), (-0.04, 0.12))):
             k.ball("tomato", 0.028, px, 0.165 - 1.4 * (px * px + pz * pz), pz, n=12, m=7)
         for n, (px, pz) in enumerate(((-0.03, 0.0), (0.09, 0.1), (-0.12, -0.05))):
@@ -222,7 +223,7 @@ def tub(k, x, z, y, w, d, what):
         py = base + 0.026 + 0.028 * (1 - q * q)
         with k.at(x + px, py, z + pz, ry=a, rx=(n * 29) % 40 - 20):
             if what == "leaf":
-                food.petal(k, 0.075, 0.065, 0, 30, tone=0.85 + 0.05 * (n % 4), color="basil" if n % 2 else "leaf")
+                food.petal(k, 0.075, 0.065, 0, 30, tone=0.85 + 0.05 * (n % 4), color="basil" if n % 2 else "leaf", fine=True)
             elif what == "tomato":
                 k.ball("tomato", 0.027, 0, 0.008, 0, n=11, m=6)
             elif what == "corn":
