@@ -168,8 +168,12 @@ export function play(act: Act, stage: Stage): Played {
   const pose = standing();
   const out: Played = { pose, mood: 'calm', props: {} };
   ACTS[act](out, stage.t, stage);
+  if (!stage.commis) for (const kind of IN_THE_KITCHEN) delete out.props[kind];
   return out;
 }
+
+/** What the stations and the pass already have: a cook doesn't bring a second one. */
+const IN_THE_KITCHEN: readonly HeldProp[] = ['veg', 'pot', 'bowl', 'dough', 'pin', 'bell'];
 
 /** The moment of an act to hold when nothing may move (prefers-reduced-motion). */
 export const STILL: Partial<Record<Act, number>> = {
