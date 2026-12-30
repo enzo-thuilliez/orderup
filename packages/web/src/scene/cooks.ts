@@ -48,6 +48,7 @@ import {
 } from '../logic/cook';
 import { keepInside } from '../logic/framing';
 import {
+  COFFEE_TABLE,
   DOOR,
   OFFSTAGE,
   headingTo,
@@ -81,9 +82,12 @@ const BLEND_SECONDS = 0.5;
 const NOTICE = 3;
 const GLANCE_SECONDS = 2.2;
 const GLANCE_EVERY = 8;
+/** Steam and smoke rise next to the cook: its face tells how it goes. Radians from ahead. */
+const BESIDE = 0.85;
 /** Eyes and mug of a cook, from the floor. */
 const EYE_HEIGHT = 1.5;
 const TOAST_HEIGHT = 1.16;
+const TOAST_AHEAD = 0.32;
 
 interface Label {
   object: CSS2DObject;
@@ -274,7 +278,10 @@ export class Cooks {
       const mate = reduced || greet ? undefined : pairs.get(cook.id);
       let face = this.spot(cook).facing;
       if (greet && cook.greetFrom) face = headingTo(cook.pos, cook.greetFrom);
-      else if (mate) face = headingTo(cook.pos, mate.other);
+      else if (mate) {
+        // Half way between the table and the other: face to face, their noses would touch.
+        face += angleTo(face, headingTo(cook.pos, mate.other)) * 0.5;
+      }
       let turning = false;
       if (!moving) {
         turning = !reduced && Math.abs(angleTo(cook.heading, face)) > PIVOT_FROM;
@@ -341,10 +348,11 @@ export class Cooks {
         still: reduced,
       });
       if (this.held) figure.drawProps(this.held);
-      if (plan.steam && !cook.leaving) this.steam.add(cook.pos, cook.heading, t, cook.seed);
+      if (plan.steam && !cook.leaving)
+        this.steam.add(cook.pos, cook.heading + BESIDE, t, cook.seed);
       // With reduced motion the smoke stays, still: it is information, not decoration.
       if (plan.smoke && !cook.leaving) {
-        this.smoke.add(cook.pos, cook.heading, reduced ? 0 : t, cook.seed);
+        this.smoke.add(cook.pos, cook.heading + BESIDE, reduced ? 0 : t, cook.seed);
       }
 
       if (!cook.leaving) {
@@ -519,13 +527,19 @@ export class Cooks {
     for (const [a, b] of pairUp(spots)) {
       const { first, second, toast } = chatting(a.seed, this.time);
       if (!first || !second) continue;
-      // Each mug stops on its own side of the middle.
-      const mug = (from: Point, to: Point) =>
+      // Over the table, each mug on its own side of the middle.
+      const middle = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+      const ahead = headingTo(middle, COFFEE_TABLE);
+      const mug = (own: Point) =>
         toast
-          ? new THREE.Vector3(mixed(from.x, to.x, 0.43), TOAST_HEIGHT, mixed(from.z, to.z, 0.43))
+          ? new THREE.Vector3(
+              mixed(middle.x, own.x, 0.14) + Math.sin(ahead) * TOAST_AHEAD,
+              TOAST_HEIGHT,
+              mixed(middle.z, own.z, 0.14) + Math.cos(ahead) * TOAST_AHEAD,
+            )
           : null;
-      mates.set(a.id, { other: b, playing: first, toast: mug(a, b) });
-      mates.set(b.id, { other: a, playing: second, toast: mug(b, a) });
+      mates.set(a.id, { other: b, playing: first, toast: mug(a) });
+      mates.set(b.id, { other: a, playing: second, toast: mug(b) });
     }
     return mates;
   }

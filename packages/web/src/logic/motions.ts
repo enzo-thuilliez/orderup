@@ -982,7 +982,7 @@ const ACTS: Record<Act, Player> = {
     ]);
     alive(pose, t);
     holdMug(out, 0);
-    pose.spine.pitch = go * 0.08;
+    pose.spine.pitch = go * 0.02;
     pose.head.roll = go * 0.1;
     hand(pose, 'right', {
       out: 0.2 - go * 0.06,

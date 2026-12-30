@@ -803,24 +803,32 @@ session's usage across its runs.
   the pass and its spot at the patio coffee table. Past ten cooks, slots wrap with a small offset.
   Cooks walk between spots through the island gaps and the back door (`logic/layout.ts`).
 
-| State     | Where           | Animation                                                                                                 | Bubble                               |
-| --------- | --------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `working` | Own station     | By tool: chop (Edit/Write), stir (Bash), taste (Read/Grep), read (Web), direct (Task). Steam when cooking | `Tool · file or command`             |
-| `waiting` | The pass        | Rings the bell and bounces with each ring; the pass bell rings too                                        | "!" and "Chef! Need you at the pass" |
-| `done`    | The pass        | Carries the plate there, hops and holds it up                                                             | "Order up!" pops on arrival          |
-| `idle`    | Patio, out back | Sips coffee, now and then stretches or looks around; rhythm and order differ per cook                     | none                                 |
+| State     | Where           | Animation                                                                                                                                                      | Bubble                               |
+| --------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `working` | Own station     | By tool and station: chop, knead or toss a salad (Edit/Write), stir, flip the pan or scrub (Bash), read the recipe card (Read/Grep), taste (Web), brief (Task) | `Tool · file or command`             |
+| `waiting` | The pass        | Rings the bell and looks around for you; the pass bell rings too                                                                                               | "!" and "Chef! Need you at the pass" |
+| `done`    | The pass        | Carries the plate there, puts it down, cheers, then stands by it                                                                                               | "Order up!" pops on arrival          |
+| `idle`    | Patio, out back | Sips coffee, stretches, looks around; neighbours chat and clink mugs                                                                                           | none                                 |
 
 - Cooks present when the page loads start at their spot; later ones walk in through the back
   door, and removed sessions walk out through it. Between states cooks walk, and limb poses
   blend over about a quarter second.
 - The state → animation mapping and its transitions are pure (`logic/anim.ts`): `planFor` picks
   the motion, prop, steam, "!" and hop; `stepTrack` stamps arrival at a spot and fires the
-  one-shot cues ("Order up!", first ring).
-- Commis (subagents) pop in beside their chef at 0.68 scale, work with their own pose and
+  one-shot cues ("Order up!", first ring). `logic/acts.ts` turns the motion into what the hands
+  do at that kind of station, and adds the scenes that play once: taking an order from the rail,
+  serving, a commis handing something over, greetings. `logic/motions.ts` has a pose for every
+  act at any time; `scene/figure.ts` blends from one to the next and lets hat, neckerchief and
+  apron follow on springs (`logic/spring.ts`).
+- **Looks.** `logic/look.ts` picks hat, hair, skin and neckerchief from the session id, so a cook
+  looks the same after a reload. The head chef and the crew wear a tall toque with a star.
+- Cooks notice you: they look at the mouse, greet on a click (or `E`), and look up when you walk by.
+- Commis (subagents) pop in beside their chef, a third smaller, work with their own pose and
   bubble, help or mirror the chef otherwise, and wave before shrinking away.
 - `prefers-reduced-motion`: cooks and commis appear at their spot without walking or popping,
   poses hold still, no hops, steam or CSS bubble animations; stove flames and the bell stop.
-- **Draw calls.** Each cook is one skinned mesh with six bones, coloured per vertex. The props
+- **Draw calls.** Each cook is one skinned mesh, coloured per vertex: the parts of its look,
+  merged from `cook.glb`. What cooks hold is instanced for the whole kitchen (`scene/cook/`). The props
   of the room merge into a few meshes when it is built (`scene/bake.ts`); only walls (they
   fade), flames, bell and rail stay apart. Steam and flames are instanced.
 - **Pace.** Full frame rate while something moves: a cook walking, the camera, a change just

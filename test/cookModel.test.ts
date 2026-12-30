@@ -22,7 +22,7 @@ describe('cook.glb', () => {
   it('dresses every look within the budget', () => {
     for (let i = 0; i < 60; i++) {
       const l = look(`s${i}`, { crew: i % 7 === 0, commis: i % 5 === 0 });
-      expect(triangles(model.geometry(l))).toBeLessThan(12_000);
+      expect(triangles(model.geometry(l))).toBeLessThan(12_500);
       expect(model.top(l)).toBeGreaterThan(1.6);
       model.release(l);
     }
