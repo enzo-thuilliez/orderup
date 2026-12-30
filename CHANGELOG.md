@@ -161,6 +161,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Opening the page prints an order ticket with the real steps, then a cloche lifts on the
   kitchen. When something is wrong (OrderUp not running, connection lost, no 3D, empty
   kitchen), a screen says what happened, what still works and what to do.
+- Small order tickets tell you what just happened: a cook needs you, finished or stopped and
+  why, with a button that takes you there. Similar ones are grouped, and they wait while you
+  read them.
 
 ## [0.1.0] - 2026-09-27
 
