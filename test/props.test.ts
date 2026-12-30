@@ -46,12 +46,16 @@ describe('loadProps', () => {
     }
     for (const g of [...Object.values(geometry), ...parts.values()]) {
       const uv = g.attributes.uv!;
+      // One check per model, not per point: the kitchen has hundreds of thousands of them.
+      let outside = 0;
+      let offCentre = 0;
       for (let i = 0; i < uv.count; i++) {
         const slot = uv.getX(i) * ATLAS_SIZE;
-        expect(Math.floor(slot)).toBeLessThan(slots.length);
+        if (!(Math.floor(slot) < slots.length)) outside++;
         // The middle of the pixel: compression must not push it into the next colour.
-        expect(Math.abs((slot % 1) - 0.5)).toBeLessThan(0.1);
+        if (!(Math.abs((slot % 1) - 0.5) < 0.1)) offCentre++;
       }
+      expect({ outside, offCentre }).toEqual({ outside: 0, offCentre: 0 });
     }
   });
 

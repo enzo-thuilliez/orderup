@@ -18,12 +18,14 @@ import { BoardPanel } from './boardPanel';
 import { CookList } from './cookList';
 import { CookPanel } from './cookPanel';
 import { HostedCard } from './hostedCard';
-import type { HudText } from './hud';
 import { KitchenButton, KitchenPicker } from './kitchenPicker';
 import { NeedsYouList } from './needsYouList';
 import { ReportCardView } from './reportCard';
+import { Screens, type ScreenHooks, type ScreenState } from './screens';
 import { ServiceReport, type LoadRecap } from './serviceReport';
 import { ChefCard } from './talkForm';
+import { toaster } from './toaster';
+import { Toasts, type ToastHooks } from './toasts';
 import './hud.css';
 
 export interface OverlayOptions {
@@ -33,6 +35,8 @@ export interface OverlayOptions {
   hosted: boolean;
   loadRecap: LoadRecap;
   desk: CookDesk;
+  screens: ScreenHooks;
+  toasts: ToastHooks;
   /** The button that leads to the head chef. */
   onChef: () => void;
   onPick: (id: string) => void;
@@ -45,7 +49,9 @@ export class Overlay {
   readonly sessions = signal<ReadonlyMap<string, SessionView>>(new Map());
   readonly waiting = signal<readonly WaitingCook[]>([]);
   readonly now = signal(0);
-  readonly hud = signal<HudText>({ status: '', notice: null });
+  readonly status = signal('');
+  /** What is wrong, or missing, and what to do about it. */
+  readonly screen = signal<ScreenState | null>(null);
   readonly help = signal('');
   readonly mode = signal<CameraMode>('orbit');
   /** What the walker can do with who, or what, is in front. */
@@ -82,7 +88,13 @@ export class Overlay {
     private readonly options: OverlayOptions,
   ) {
     this.settings = signal(options.settings);
-    const App = () => this.view();
+    const App = () => (
+      <>
+        {this.view()}
+        <Toasts toaster={toaster} hooks={options.toasts} />
+        <Screens screen={this.screen} hooks={options.screens} />
+      </>
+    );
     render(<App />, parent);
   }
 
@@ -124,8 +136,7 @@ export class Overlay {
     return (
       <>
         {hosted && <HostedCard />}
-        <div class="hud-status">{this.hud.value.status}</div>
-        {this.hud.value.notice && <div class="hud-notice">{this.hud.value.notice}</div>}
+        <div class="hud-status">{this.status}</div>
         <div class="hud-help">{this.help}</div>
         {this.prompt.value && <div class="hud-prompt">{this.prompt}</div>}
         {this.mode.value === 'walk' && <div class="hud-crosshair" />}

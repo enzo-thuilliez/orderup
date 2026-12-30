@@ -16,19 +16,6 @@
   right: 14px;
   opacity: 0.85;
 }
-.hud-notice {
-  position: absolute;
-  top: 22%;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: min(520px, 90vw);
-  padding: 14px 20px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--night) 78%, transparent);
-  font-size: 16px;
-  text-align: center;
-  white-space: pre-line;
-}
 .hud-perf {
   position: absolute;
   right: 14px;

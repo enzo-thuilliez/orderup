@@ -8,7 +8,7 @@ export function HostedCard() {
   return (
     <div class="hosted">
       <span>This is a demo. Watch your own Claude Code sessions:</span>
-      <CopyButton label={COMMAND} text={() => COMMAND} title="Copy the command" />
+      <CopyButton label={COMMAND} text={() => COMMAND} title="Copy the command" what={COMMAND} />
     </div>
   );
 }

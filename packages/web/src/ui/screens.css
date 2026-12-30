@@ -1,0 +1,484 @@
+/* Screens, cards and banners that say what is wrong and what to do. The cloth is in index.html. */
+.screen {
+  position: absolute;
+  z-index: 4;
+  color: var(--ink);
+  pointer-events: none;
+}
+.screen:focus {
+  outline: none;
+  box-shadow: none;
+}
+.screen .paper {
+  padding: 18px 20px 24px;
+}
+.screen-ticket {
+  pointer-events: auto;
+}
+.screen h1 {
+  margin: 0 0 0.75em;
+  font-size: 19px;
+}
+.screen p {
+  margin: 0;
+}
+.screen .screen-works {
+  margin-top: 2px;
+  color: var(--ink-soft);
+}
+.screen a {
+  color: var(--blue);
+  font-weight: 600;
+}
+
+/* Numbered as on an order. */
+.screen-steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  counter-reset: step;
+  list-style: none;
+}
+.screen-steps li {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  row-gap: 6px;
+  align-items: center;
+  counter-increment: step;
+}
+.screen-steps li::before {
+  content: counter(step) '.';
+  font: 800 15px/1 var(--font-print);
+  font-stretch: 75%;
+}
+.screen-steps .screen-command {
+  grid-column: 2;
+}
+.screen-command {
+  display: inline-flex;
+  justify-self: start;
+  align-items: stretch;
+  max-width: 100%;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.screen-command code {
+  padding: 6px 10px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+.screen-command button {
+  min-width: 68px;
+  padding: 0 10px;
+  border: 0;
+  border-left: 2px solid var(--ink);
+  background: var(--tape);
+  color: var(--ink);
+  font: 700 13px/1 var(--font-body);
+  cursor: pointer;
+  transition: background var(--fast);
+}
+.screen-command button:hover {
+  background: var(--enamel);
+}
+.screen-command button:focus-visible {
+  outline-offset: -5px;
+}
+.screen-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  margin-top: 14px;
+}
+.screen-button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--blue);
+  color: var(--paper);
+  font: 700 14px/1 var(--font-body);
+  cursor: pointer;
+  transition:
+    background var(--fast),
+    transform var(--fast) var(--ease-out);
+}
+.screen-button:hover {
+  background: var(--blue-deep);
+}
+.screen-button:active {
+  transform: translateY(2px);
+}
+.screen-button[aria-disabled='true'] {
+  background: var(--ink-soft);
+  cursor: default;
+}
+.screen-link {
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font: 600 14px/1 var(--font-body);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.screen .screen-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  margin-top: 16px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.screen .screen-note.print {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.screen-note code {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.screen-note .screen-command {
+  border-width: 1.5px;
+}
+
+/* --- Full page --- */
+.screen-full {
+  position: fixed;
+  z-index: 9;
+  inset: 0;
+  overflow: auto;
+  pointer-events: auto;
+}
+.screen-full .cloth {
+  position: fixed;
+}
+.screen-page {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px 64px;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 28px 18px;
+}
+.screen-side {
+  display: grid;
+  gap: 30px;
+  justify-items: center;
+}
+.screen-full .screen-ticket {
+  width: min(430px, 100%);
+  rotate: 1.2deg;
+  animation: ticket-lands 0.42s var(--ease-out) backwards;
+}
+.screen-full .paper {
+  --tear: 8px;
+  padding: 28px 28px 34px;
+  font-size: 15px;
+}
+.screen-full h1 {
+  font-size: 24px;
+}
+@keyframes ticket-lands {
+  from {
+    opacity: 0;
+    transform: translateY(-36px) rotate(-4deg);
+  }
+}
+.screen-full[data-leaving] {
+  pointer-events: none;
+  animation: screen-opens 0.45s 0.45s ease-in forwards;
+}
+@keyframes screen-opens {
+  to {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+/* The sign hangs from a nail and never quite stops. */
+.sign {
+  width: min(380px, 78vw);
+  transform-origin: 50% 3%;
+  animation: sign-swing 3.4s ease-in-out infinite alternate;
+  filter: drop-shadow(10px 22px 14px rgb(14 28 87 / 0.45));
+}
+.sign svg {
+  display: block;
+  width: 84%;
+  margin: 0 auto -4%;
+}
+@keyframes sign-swing {
+  from {
+    transform: rotate(-3.2deg);
+  }
+  to {
+    transform: rotate(2.6deg);
+  }
+}
+.sign-board {
+  position: relative;
+  height: min(176px, 38vw);
+  transform-style: preserve-3d;
+  transition: transform 0.55s cubic-bezier(0.5, 0, 0.2, 1.3);
+}
+.sign-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  border: 9px solid var(--blue-deep);
+  border-radius: 26px;
+  background:
+    radial-gradient(circle at 9% 14%, var(--navy) 0 5px, transparent 6px),
+    radial-gradient(circle at 91% 14%, var(--navy) 0 5px, transparent 6px),
+    linear-gradient(168deg, #fff 8%, var(--enamel) 40%, #d9e0f0);
+  color: var(--blue-deep);
+  backface-visibility: hidden;
+}
+.sign-face small {
+  font: 600 15px/1 var(--font-body);
+}
+.sign-face strong {
+  font: 800 min(56px, 12vw) / 1 var(--font-print);
+  font-stretch: 75%;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: scaleY(1.25);
+}
+.sign-back,
+.sign-board[data-open] {
+  transform: rotateY(180deg);
+}
+.sign-back {
+  background:
+    radial-gradient(circle at 9% 14%, var(--paper) 0 5px, transparent 6px),
+    radial-gradient(circle at 91% 14%, var(--paper) 0 5px, transparent 6px),
+    linear-gradient(168deg, var(--blue-light), var(--blue) 45%, var(--blue-deep));
+  border-color: var(--enamel);
+  color: var(--paper);
+}
+
+/* --- The kitchen timer --- */
+.dial {
+  flex: none;
+  width: 112px;
+  filter: drop-shadow(3px 6px 5px rgb(14 28 87 / 0.4));
+}
+.dial-hand,
+.dial-left {
+  transition:
+    transform 0.2s linear,
+    stroke-dasharray 0.2s linear;
+}
+.dial text {
+  font-size: 24px;
+  font-weight: 800;
+}
+.dial[data-trying] {
+  animation: dial-rings 0.16s linear infinite alternate;
+}
+@keyframes dial-rings {
+  from {
+    transform: rotate(-3deg);
+  }
+  to {
+    transform: rotate(3deg);
+  }
+}
+.retry {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 22px 12px 12px;
+  border-radius: 74px 16px 16px 74px;
+  background: var(--navy);
+  color: var(--paper);
+}
+.retry p {
+  font-size: 12px;
+  font-weight: 600;
+}
+.retry .retry-count {
+  margin: 3px 0 10px;
+  color: var(--tape);
+}
+
+/* --- A ticket in the middle --- */
+.screen-card {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 70px 14px;
+}
+.screen-card .screen-ticket {
+  width: min(400px, 100%);
+  max-height: 100%;
+  overflow: auto;
+}
+
+/* --- One that hangs from the rail --- */
+.screen-banner {
+  top: 14px;
+  right: 14px;
+  left: 14px;
+  display: grid;
+  justify-items: center;
+}
+.screen-banner .screen-ticket {
+  position: relative;
+  width: fit-content;
+  max-width: min(520px, 100%);
+}
+/* The ball of the rail that holds it. */
+.screen-banner .screen-ticket::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: -5px;
+  left: calc(50% - 26px);
+  width: 52px;
+  height: 11px;
+  border-radius: 5px;
+  background: linear-gradient(var(--enamel), var(--steel) 45%, #7f8bb0);
+}
+.screen-banner .screen-actions {
+  margin-top: 12px;
+}
+.screen-row {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+}
+.screen-banner .dial {
+  width: 86px;
+}
+.screen-card .screen-ticket,
+.screen-banner .screen-ticket {
+  transform-origin: 50% 0;
+  animation: ticket-hangs 0.6s var(--ease-out) backwards;
+}
+.screen-card[data-leaving] .screen-ticket,
+.screen-banner[data-leaving] .screen-ticket {
+  animation: ticket-leaves 0.2s ease-in forwards;
+}
+@keyframes ticket-hangs {
+  from {
+    transform: translateY(-120%);
+  }
+  45% {
+    transform: rotate(2.4deg);
+  }
+  72% {
+    transform: rotate(-1.2deg);
+  }
+}
+@keyframes ticket-leaves {
+  to {
+    opacity: 0;
+    transform: translateY(-60%) rotate(-2deg);
+  }
+}
+/* Below the list of kitchens it talks about. */
+.screen[data-name='kitchens-failed'] {
+  position: fixed;
+  top: auto;
+  bottom: 20px;
+}
+.screen[data-name='kitchens-failed'] .screen-ticket::before {
+  display: none;
+}
+.screen[data-name='kitchens-failed']:not([data-leaving]) .screen-ticket {
+  animation-name: ticket-lands;
+}
+/* Usually over before anyone could read it. */
+.screen[data-name='kitchens-loading'] .screen-ticket {
+  animation-delay: 0.4s;
+}
+.screen .screen-wait {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 600;
+}
+.wait-bell {
+  width: 24px;
+  transform-origin: 50% 80%;
+  animation: dial-rings 0.5s ease-in-out infinite alternate;
+}
+
+/* The kitchen of a moment ago: behind the page, in front of the scene. */
+.screen-dim {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--navy);
+  opacity: 0.45;
+  animation: dim 0.4s backwards;
+}
+/* No picture at all: the room, with one lamp left over the ticket. */
+.screen-dim[data-name='lights-out'] {
+  background: radial-gradient(70% 80% at 50% 45%, var(--blue-deep), var(--navy) 80%);
+  opacity: 1;
+}
+@keyframes dim {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (min-width: 1000px) {
+  /* Beside the kitchen it is about. */
+  .screen-card:is([data-name='empty'], [data-name='no-kitchen']) {
+    justify-items: start;
+    padding-left: 40px;
+  }
+}
+@media (max-width: 760px) {
+  .screen-page {
+    gap: 26px;
+  }
+  .screen-side {
+    gap: 18px;
+  }
+  .sign {
+    width: min(270px, 70vw);
+  }
+  .sign-board {
+    height: 118px;
+  }
+  .sign-face strong {
+    font-size: 38px;
+  }
+  .dial {
+    width: 88px;
+  }
+  .screen-full .paper {
+    padding: 22px 20px 30px;
+  }
+  .screen-full h1 {
+    font-size: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen *,
+  .screen {
+    animation: none !important;
+  }
+}

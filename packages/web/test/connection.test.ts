@@ -6,6 +6,7 @@ import {
   readCommandToken,
   reconnectDelay,
   socketUrl,
+  type Retry,
   type SocketLike,
 } from '../src/net/connection';
 import type { ConnectionStatus } from '../src/net/store';
@@ -45,10 +46,13 @@ function setup(commandToken: string | null = null) {
   const timers: { fn: () => void; ms: number }[] = [];
   const statuses: ConnectionStatus[] = [];
   const messages: KitchenMessage[] = [];
+  const retries: (Retry | null)[] = [];
   const conn = new Connection({
     url: 'ws://127.0.0.1:7717/ws',
     onMessage: (m) => messages.push(m),
     onStatus: (s) => statuses.push(s),
+    onRetry: (r) => retries.push(r),
+    now: () => 1_000,
     commandToken,
     createSocket: (url) => {
       const s = new FakeSocket(url);
@@ -58,7 +62,7 @@ function setup(commandToken: string | null = null) {
     setTimer: (fn, ms) => timers.push({ fn, ms }),
     clearTimer: () => {},
   });
-  return { conn, sockets, timers, statuses, messages };
+  return { conn, sockets, timers, statuses, messages, retries };
 }
 
 describe('reconnectDelay', () => {
@@ -103,6 +107,43 @@ describe('Connection', () => {
     sockets[2]!.drop();
     expect(timers.at(-1)!.ms).toBe(500);
     expect(sockets).toHaveLength(3);
+  });
+
+  it('says when it tries again, and how often it failed', () => {
+    const { conn, sockets, timers, retries } = setup();
+    conn.start();
+    expect(retries).toEqual([]);
+    sockets[0]!.drop();
+    expect(retries.at(-1)).toEqual({ at: 1_500, wait: 500, tries: 1 });
+    timers[0]!.fn();
+    expect(retries.at(-1)).toEqual({ at: null, wait: 500, tries: 1 });
+    sockets[1]!.drop();
+    expect(retries.at(-1)).toEqual({ at: 2_000, wait: 1_000, tries: 2 });
+    timers[1]!.fn();
+    sockets[2]!.open();
+    expect(retries.at(-1)).toBeNull();
+    // Losing a connection is not a failed try.
+    sockets[2]!.drop();
+    expect(retries.at(-1)).toEqual({ at: 1_500, wait: 500, tries: 0 });
+  });
+
+  it('tries at once when asked, once', () => {
+    const { conn, sockets, timers, retries } = setup();
+    conn.retryNow();
+    expect(sockets).toHaveLength(0);
+    conn.start();
+    conn.retryNow();
+    expect(sockets).toHaveLength(1);
+    sockets[0]!.drop();
+    conn.retryNow();
+    conn.retryNow();
+    expect(sockets).toHaveLength(2);
+    expect(retries.at(-1)?.at).toBeNull();
+    sockets[1]!.drop();
+    expect(timers).toHaveLength(2);
+    conn.stop();
+    conn.retryNow();
+    expect(sockets).toHaveLength(2);
   });
 
   it('sends only while open', () => {

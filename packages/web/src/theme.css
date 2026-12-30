@@ -80,8 +80,8 @@
   background: var(--paper);
   mask:
     linear-gradient(#000 0 0) top / 100% calc(100% - var(--tear)) no-repeat,
-    conic-gradient(from 135deg at 50% 0, #0000 0 0, #000 0 90deg, #0000 0) 0 100% /
-      calc(var(--tear) * 2) var(--tear) repeat-x;
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) 0 100% / calc(var(--tear) * 2)
+      var(--tear) repeat-x;
 }
 .paper-shadow {
   filter: var(--shadow-paper);
