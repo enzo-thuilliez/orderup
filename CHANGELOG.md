@@ -102,6 +102,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   default, which left every pull request unmergeable; it uses `pull_request` instead.
 - Repo: CI runs one of its two macOS smoke tests on an Intel machine, to depend less on GitHub's
   Apple silicon machines: when none is free, a pull request turns red.
+- Repo: the smoke test on Apple silicon no longer blocks a merge, as GitHub often has no machine for
+  it. It still runs, and its result is checked before each release.
 
 ### Changed
 
