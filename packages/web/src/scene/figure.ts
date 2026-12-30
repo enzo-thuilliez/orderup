@@ -180,6 +180,14 @@ export class CookFigure {
     return this.pose.side;
   }
 
+  /** Where its feet are in the kitchen, for a cook at work along its counter. */
+  get standsAt(): { x: number; z: number } {
+    const { position, rotation, scale } = this.root;
+    const [side, step] = [this.pose.side * scale.x, this.pose.step * scale.x];
+    const [s, c] = [Math.sin(rotation.y), Math.cos(rotation.y)];
+    return { x: position.x + side * c + step * s, z: position.z + step * c - side * s };
+  }
+
   /** Where a palm is in the world. */
   handAt(side: 'right' | 'left'): THREE.Vector3 {
     const at = new THREE.Vector3();

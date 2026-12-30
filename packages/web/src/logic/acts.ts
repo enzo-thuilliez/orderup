@@ -25,7 +25,7 @@ const ANYWHERE: Loops = {
  * or at what is in the oven or the fridge, for reads.
  */
 const LOOPS: Record<StationKind, Loops> = {
-  prep: { taste: ['read', 'read', 'taste'], read: ['taste', 'read', 'drawer'] },
+  prep: { taste: ['read', 'taste', 'drawer'], read: ['taste', 'read', 'drawer'] },
   soup: ANYWHERE,
   salad: { chop: ['chop', 'chop', 'mix'], stir: ['mix'], taste: ['read'], read: ['read'] },
   grill: { chop: ['flip'], stir: ['flip'], taste: ['read'], read: ['read'] },

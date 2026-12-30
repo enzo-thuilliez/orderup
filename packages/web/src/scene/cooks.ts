@@ -624,8 +624,11 @@ export class Cooks {
     if (from) cook.steamFrom = from;
     cook.steam += Math.max(-dt, Math.min(dt, (from ? 1 : 0) - cook.steam));
     if (cook.steam <= 0 || !cook.steamFrom) return;
-    // Away from the face, over the counter.
-    this.steam.add(cook.steamFrom, this.spot(cook).facing, t, cook.seed, cook.steam);
+    // Off to the side of the pot: neither the cook nor who looks at it wants steam on that face.
+    const { x, z } = cook.steamFrom;
+    const off = angleTo(cook.heading, headingTo(cook.figure.standsAt, { x, z }));
+    const drift = cook.heading + (off < 0 ? -1.4 : 1.4);
+    this.steam.add(cook.steamFrom, drift, t, cook.seed, cook.steam);
   }
 
   /** Seconds into taking something from its first commis, or null. */
