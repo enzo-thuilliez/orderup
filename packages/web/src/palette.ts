@@ -101,10 +101,14 @@ export const palette = {
   hair: 0x4a2c20,
   skins: [0xffd9bd, 0xf5c39b, 0xe3a273, 0xc07f50, 0x935a37, 0x6b3f2a],
   hairs: [0x2a1f26, 0x4a2c20, 0x7a4526, 0xb5542a, 0xe2b05c, 0xa9adbd, 0xe8e6ea],
-  /** Aprons for observed cooks, picked by a hash of the session id. */
-  aprons: [0x2453e6, 0xe4572e, 0x1f9e8f, 0xf0a51e, 0x8e5bd0, 0xe0527f, 0x4fa84c, 0x31406f],
+  /**
+   * Aprons for observed cooks, picked by a hash of the session id: blue, brick, teal, denim,
+   * burgundy, pink, olive, navy. Deeper or duller than the four state colours, so that an apron
+   * never looks like a state.
+   */
+  aprons: [0x2453e6, 0x9e3b2a, 0x128c88, 0x6d92cb, 0x7c1f44, 0xe880a2, 0x77832c, 0x31406f],
   /** Crew aprons use the persona hue with this saturation and lightness. */
-  crewApron: { s: 0.68, l: 0.52 },
+  crewApron: { s: 0.55, l: 0.36 },
 } as const;
 
 /** `#rrggbb` for CSS. */

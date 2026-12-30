@@ -54,6 +54,13 @@ const EXTRAS: readonly (readonly Extra[])[] = [
 /** Haircuts that go with a moustache or a beard here. */
 const SHORT_HAIR: ReadonlySet<Hair> = new Set<Hair>(['short', 'swoop', 'none', 'curls']);
 
+/** The hue of a crew apron, without the purples: they belong to nobody in this kitchen. */
+export function crewHue(hue: number): number {
+  const h = ((hue % 360) + 360) % 360;
+  if (h <= 235 || h >= 335) return h;
+  return h < 285 ? 235 - (h - 235) * 0.6 : 335;
+}
+
 export function lookFor({ id, apron, crew = false, commis = false }: LookInput): Look {
   // One hash per choice, or two choices would always go together.
   const pick = <T>(what: string, from: readonly T[]): T =>

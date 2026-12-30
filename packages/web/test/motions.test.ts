@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bend } from '../src/logic/ik';
 import { blink, FACES } from '../src/logic/face';
-import { lookFor, lookKey } from '../src/logic/look';
+import { crewHue, lookFor, lookKey } from '../src/logic/look';
 import { play, STILL, strideTime, walkCycle, type Act } from '../src/logic/motions';
 import { blendPose, standing } from '../src/logic/pose';
 import { stepSpring } from '../src/logic/spring';
@@ -137,5 +137,16 @@ describe('bend', () => {
     const far = bend(0.2, 0.19, 5);
     expect(far.reach).toBeLessThan(0.39);
     expect(far.off).toBeGreaterThan(0);
+  });
+});
+
+describe('crewHue', () => {
+  it('keeps every hue but the purples', () => {
+    for (let h = -360; h < 720; h++) {
+      const out = crewHue(h);
+      expect(out > 235 && out < 335).toBe(false);
+    }
+    expect(crewHue(150)).toBe(150);
+    expect(crewHue(360 + 20)).toBe(20);
   });
 });
