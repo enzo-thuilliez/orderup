@@ -102,19 +102,22 @@ export class CookFigure {
   private stillKey = '';
   private duck = 0;
   private walked = 0;
+  private light: boolean;
 
   constructor(
     readonly look: Look,
     readonly commis = false,
     private readonly seed = 0,
-  ) {}
+  ) {
+    this.light = commis;
+  }
 
   /** The model comes from the network: until then the cook is there but can't be seen. */
   dress(model: CookModel): void {
     if (this.model) return;
     this.model = model;
     const rig = (this.rig = new Rig(model.bones));
-    const skin = new THREE.SkinnedMesh(model.geometry(this.look), model.material);
+    const skin = new THREE.SkinnedMesh(model.geometry(this.look, this.light), model.material);
     skin.castShadow = true;
     skin.receiveShadow = true;
     // Room for raised arms, a hop and a step forward: the bones never go past it.
@@ -124,6 +127,20 @@ export class CookFigure {
     this.root.add(rig.root, skin);
     this.skin = skin;
     this.stillKey = '';
+  }
+
+  /** The light body has a third of the triangles, and moves the same (`logic/detail.ts`). */
+  setLight(light: boolean): void {
+    if (light === this.light) return;
+    if (this.model && this.skin) {
+      this.skin.geometry = this.model.geometry(this.look, light);
+      this.model.release(this.look, this.light);
+    }
+    this.light = light;
+  }
+
+  get isLight(): boolean {
+    return this.light;
   }
 
   /** Top of the hat, from the feet, before `root.scale`. Labels go above. */
@@ -229,7 +246,7 @@ export class CookFigure {
 
   dispose(): void {
     this.rig?.skeleton.dispose();
-    if (this.model) this.model.release(this.look);
+    if (this.model) this.model.release(this.look, this.light);
     this.model = null;
     this.rig = null;
     this.skin?.removeFromParent();

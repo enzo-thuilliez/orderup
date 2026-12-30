@@ -106,7 +106,7 @@ def bandana():
             out = out / np.linalg.norm(out)
             side = np.cross((0, 1, 0), out)
             side = side / np.linalg.norm(side)
-            dot = lathe([(-0.004, 0.016), (0.004, 0.014)], "hat", 6)
+            dot = lathe([(-0.004, 0.016), (0.004, 0.014)], "hat", 9)
             dots.append(dot.frame(p, side, out, np.cross(side, out)))
     knot = ball(0.036, 0.030, 0.028, "apron", 9, 6).move(0, 1.545, -0.340)
     ends = []
@@ -122,42 +122,54 @@ def bandana():
 
 
 def beanie():
-    """A knitted hat with a thick turn-up."""
-    ribs = 18
+    """A knitted hat with a thick turn-up and a pompom."""
+    ribs = 14
 
-    def rib(a):
-        return 1 + 0.012 * cos(a * ribs)
+    def rib(a, deep=0.030):
+        return 1 - deep * (1 - abs(cos(a * ribs / 2)) ** 0.7)
 
     r = radii(HAT_Y)[0] + 0.012
-    base = HAT_Y - 0.018
+    base = HAT_Y - 0.022
     up = [
-        ring(base + 0.004, r - 0.02), ring(base, r + 0.006), ring(base + 0.014, r + 0.024, None, rib),
-        ring(base + 0.045, r + 0.027, None, rib), ring(base + 0.074, r + 0.022, None, rib),
-        ring(base + 0.084, r + 0.004), ring(base + 0.076, r - 0.02),
+        ring(base + 0.006, r - 0.02), ring(base, r + 0.008), ring(base + 0.016, r + 0.030),
+        ring(base + 0.050, r + 0.036), ring(base + 0.082, r + 0.028), ring(base + 0.094, r + 0.006),
+        ring(base + 0.084, r - 0.02),
     ]
     fold = grid(up, "hat").outward((0, base + 0.04, 0))
     dome = []
-    for t in (0.0, 0.2, 0.42, 0.62, 0.80, 0.93):
-        k = (1 - t**2.3) ** (1 / 2.3)
-        dome.append(ring(base + 0.07 + 0.175 * t, (r + 0.004) * k, None, rib))
-    cap = grid(dome, "apron", True, None, (0, base + 0.245, 0)).outward((0, base + 0.1, 0))
-    return join(fold, cap).bone("head")
+    for t in (0.0, 0.16, 0.34, 0.52, 0.68, 0.82, 0.92, 0.98):
+        k = (1 - t**2.0) ** 0.5
+        dome.append(ring(base + 0.075 + 0.250 * t, (r + 0.010) * k, None, lambda a: rib(a), ribs * 4))
+    top = base + 0.325
+    cap = grid(dome, "apron", True, None, (0, top, 0)).outward((0, base + 0.1, 0))
+    pompom = ball(0.066, 0.062, 0.066, "hat", 14, 9).move(0, top + 0.034, 0)
+    return join(join(fold, cap).bone("head"), pompom.bone("puff"))
 
 
 def cap():
-    """The commis' checked cap: a short band and a flat, slightly sagging top."""
+    """The commis' checked cap: a short band and a soft crown that puffs out over it."""
     base = HAT_Y - 0.012 + 0.052
     r = radii(HAT_Y)[0] + 0.014
+    columns = 40
+
+    def gather(amount):
+        return lambda a: 1 - amount * (1 - abs(cos(a * 5)) ** 0.6)
+
     rows = [
-        ring(base - 0.004, r - 0.006), ring(base + 0.030, r + 0.016), ring(base + 0.062, r + 0.014),
-        ring(base + 0.088, r - 0.012), ring(base + 0.098, r * 0.76), ring(base + 0.100, r * 0.50),
-        ring(base + 0.098, r * 0.25),
+        ring(base + y, r * k, None, gather(deep), columns)
+        for y, k, deep in (
+            (-0.004, 0.975, 0.01), (0.022, 1.085, 0.03), (0.056, 1.150, 0.035), (0.092, 1.130, 0.035),
+            (0.124, 1.010, 0.035), (0.146, 0.780, 0.03), (0.156, 0.500, 0.02), (0.158, 0.230, 0.0),
+        )
     ]
-    top = grid(rows, "hat", True, None, (0, base + 0.097, 0)).outward((0, base + 0.03, 0))
-    for i in range(6):
-        for j in range(N):
-            top.slots[i * N + j] = CHECK[i % 2 + (j // 3) % 2]
-    return join(band(0.056), top.bone("head"))
+    # Lower at the back, like a cloth cap.
+    rows = [[(x, y - 0.030 * max(0, -z) / r * (y > base + 0.05), z) for x, y, z in row] for row in rows]
+    top = grid(rows, "hat", True, None, (0, base + 0.158, 0)).outward((0, base + 0.06, 0))
+    for i in range(len(rows) - 1):
+        for j in range(columns):
+            top.slots[i * columns + j] = CHECK[(i // 2) % 2 + (j // 4) % 2]
+    button = ball(0.030, 0.018, 0.030, "apron", 12, 6).move(0, base + 0.162, 0)
+    return join(band(0.056), top.bone("head"), button.bone("head"))
 
 
 def hats():

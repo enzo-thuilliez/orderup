@@ -828,7 +828,8 @@ session's usage across its runs.
 - `prefers-reduced-motion`: cooks and commis appear at their spot without walking or popping,
   poses hold still, no hops, steam or CSS bubble animations; stove flames and the bell stop.
 - **Draw calls.** Each cook is one skinned mesh, coloured per vertex: the parts of its look,
-  merged from `cook.glb`. What cooks hold is instanced for the whole kitchen (`scene/cook/`). The props
+  merged from `cook.glb`. Commis, a crowd and the `low` quality level get a light body with a third
+  of the triangles (`logic/detail.ts`). What cooks hold is instanced for the whole kitchen (`scene/cook/`). The props
   of the room merge into a few meshes when it is built (`scene/bake.ts`); only walls (they
   fade), flames, bell and rail stay apart. Steam and flames are instanced.
 - **Pace.** Full frame rate while something moves: a cook walking, the camera, a change just

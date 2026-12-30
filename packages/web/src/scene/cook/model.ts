@@ -71,14 +71,14 @@ export class CookModel {
     ) as Record<PropKind, PropPiece[]>;
   }
 
-  /** The geometry of a look. Give it back with `release`. */
-  geometry(look: Look): THREE.BufferGeometry {
-    const key = lookKey(look);
+  /** The geometry of a look, full or light. Give it back with `release`. */
+  geometry(look: Look, light = false): THREE.BufferGeometry {
+    const key = cacheKey(look, light);
     let entry = this.cache.get(key);
     if (!entry) {
       const names = ['body', `hat-${look.hat}`, ...look.extras.map((e) => `extra-${e}`)];
       if (look.hair !== 'none') names.push(`hair-${look.hair}`);
-      const parts = names.map((name) => this.part(name));
+      const parts = names.map((name) => this.part(light ? `lite-${name}` : name));
       this.cache.set(key, (entry = { geometry: merge(parts, look.colors), users: 0 }));
     }
     entry.users++;
@@ -93,8 +93,8 @@ export class CookModel {
     return top;
   }
 
-  release(look: Look): void {
-    const key = lookKey(look);
+  release(look: Look, light = false): void {
+    const key = cacheKey(look, light);
     const entry = this.cache.get(key);
     if (!entry || --entry.users > 0) return;
     entry.geometry.dispose();
@@ -124,6 +124,10 @@ export class CookModel {
     }
     return pieces;
   }
+}
+
+function cacheKey(look: Look, light: boolean): string {
+  return light ? `${lookKey(look)},light` : lookKey(look);
 }
 
 /** Smooth like glazed clay, with a soft light around the edges so that a cook leaves the floor. */

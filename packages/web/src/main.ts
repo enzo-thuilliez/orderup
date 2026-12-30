@@ -660,6 +660,7 @@ renderer.setAnimationLoop((now) => {
   rig.update(dt);
   table.update(elapsed, camera, reducedMotion);
   const animStart = performance.now();
+  cooks.setQuality(stage.quality);
   cooks.setWalker(rig.mode === 'walk' ? rig.feet : null);
   cooks.update(dt);
   perfAnim += performance.now() - animStart;

@@ -13,10 +13,12 @@ sys.path.insert(0, str(HERE / "cook"))
 sys.dont_write_bytecode = True
 
 import bpy  # noqa: E402
+import numpy as np  # noqa: E402
 
 from body import body  # noqa: E402
 from hats import hats  # noqa: E402
 from head import beard, glasses, hairstyles, head, moustache  # noqa: E402
+from lite import lighten  # noqa: E402
 from props import props  # noqa: E402
 from rig import BONES  # noqa: E402
 from shade import shade  # noqa: E402
@@ -46,10 +48,23 @@ def parts():
         out[f"hair-{name}"] = shade(shape, [shape, h["head"], hat["toque"]], 0.2)
     for name, shape in extras.items():
         out[f"extra-{name}"] = shade(shape, [shape, h["head"]], 0.12, 0.8)
+    # The same again with about 4,000 triangles instead of 11,000.
+    keep = {"torso": 0.28, "apron": 0.50, "arms": 0.30, "legs": 0.26, "head": 0.40, "face": 0.42}
+    light = [lighten({**b, **h}[name], ratio) for name, ratio in keep.items()]
+    less = {"body": together(light)}
+    for name, shape in list(out.items())[1:]:
+        less[name] = lighten(shape, 0.32 if name == "hair-curls" else 0.36)
+    out.update({f"lite-{name}": shape for name, shape in less.items()})
     things = props()
     for name, shape in things.items():
         out[f"prop-{name}"] = shade(shape, [shape], 0.2)
     return out
+
+
+def together(shapes):
+    whole = join(*shapes)
+    whole.normals = np.concatenate([s.normals for s in shapes])
+    return whole
 
 
 def blender(p):
@@ -83,7 +98,10 @@ def add(name, shape, rig, materials):
         data.materials.append(materials[slot])
     data.polygons.foreach_set("material_index", [used.index(s) for s in shape.slots])
     data.shade_smooth()
-    data.set_sharp_from_angle(angle=1.2)
+    if hasattr(shape, "normals"):
+        data.normals_split_custom_set_from_vertices([blender(n) for n in shape.normals])
+    else:
+        data.set_sharp_from_angle(angle=1.2)
     tint = data.color_attributes.new("shade", "FLOAT_COLOR", "POINT")
     for i, c in enumerate(shape.tint):
         tint.data[i].color = (*c, 1.0)

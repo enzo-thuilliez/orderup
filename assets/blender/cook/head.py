@@ -1,6 +1,6 @@
 """The head: skull, ears, nose, the features of the face, hair and what some cooks wear."""
 
-from math import atan2, cos, pi, sin
+from math import cos, pi, sin
 
 import numpy as np
 
@@ -175,18 +175,47 @@ def face():
 HAT_Y = 1.545
 
 
-def shell(hairline, thick, slot="hair", n=48, top=HAT_Y + 0.035):
+def even(n):
+    """Angles around the head, closer together at the temples where hairlines bend."""
+    fine = np.linspace(-pi, pi, 721)
+    dense = 1 + 1.6 * np.exp(-(((np.abs(fine) - 1.0) / 0.38) ** 2))
+    total = np.concatenate([[0], np.cumsum((dense[1:] + dense[:-1]) / 2)])
+    return np.interp(np.arange(n) / n * total[-1], total, fine)
+
+
+def locks(a, count):
+    """1 on top of a lock of hair, 0 in the crease between two of them."""
+    return abs(cos(a * count / 2)) ** 0.6
+
+
+def shell(hairline, thick, slot="hair", n=72, top=HAT_Y + 0.035):
     """A coat of hair from the hat down to `hairline(angle)`, rolled under at its edge."""
     rows = []
-    for t, k in ((0, 0.25), (0.35, 0.85), (0.70, 1.0), (0.90, 0.88), (1.0, 0.45), (0.97, -0.12)):
+    for t, k in (
+        (0, 0.25), (0.35, 0.85), (0.64, 1.0), (0.82, 0.98), (0.93, 0.82), (0.99, 0.52),
+        (1.0, 0.22), (0.97, -0.12)
+    ):
         row = []
-        for i in range(n):
-            a = 2 * pi * i / n
-            a = atan2(sin(a), cos(a))
+        for a in even(n):
             y = mix(top, min(top - 0.01, hairline(a)), t)
             row.append(round_head(a, y, thick(a) * k))
         rows.append(row)
     return grid(rows, slot).outward((0, 1.45, 0)).bone("head")
+
+
+def spline(points, n):
+    """A smooth path through the points, `n` steps between two of them."""
+    p = [np.array(v, dtype=float) for v in points]
+    p = [2 * p[0] - p[1], *p, 2 * p[-1] - p[-2]]
+    out = []
+    for i in range(1, len(p) - 2):
+        for t in np.arange(n) / n:
+            out.append(0.5 * (
+                2 * p[i] + (p[i + 1] - p[i - 1]) * t
+                + (2 * p[i - 1] - 5 * p[i] + 4 * p[i + 1] - p[i + 2]) * t**2
+                + (3 * p[i] - p[i - 1] - 3 * p[i + 1] + p[i + 2]) * t**3
+            ))
+    return [*out, p[-2]]
 
 
 def around(angle, y, off):
@@ -194,15 +223,24 @@ def around(angle, y, off):
 
 
 def curve(points):
-    """A smooth even function of the angle through (angle, value) points."""
-    xs, ys = zip(*points)
+    """An even function of the angle through (angle, value) points, round at every one of them."""
+    xs, ys = (np.array(v, dtype=float) for v in zip(*points))
+    slopes = np.diff(ys) / np.diff(xs)
+    ends = np.zeros(len(xs))
+    for i in range(1, len(xs) - 1):
+        before, after = slopes[i - 1], slopes[i]
+        # No bump past the highest and the lowest point.
+        ends[i] = 0 if before * after <= 0 else 2 * before * after / (before + after)
 
     def at(a):
-        a = abs(a)
-        for i in range(len(xs) - 1):
-            if a <= xs[i + 1]:
-                return mix(ys[i], ys[i + 1], smooth(xs[i], xs[i + 1], a))
-        return ys[-1]
+        a = min(max(abs(a), xs[0]), xs[-1])
+        i = min(int(np.searchsorted(xs, a, "right")) - 1, len(xs) - 2)
+        h = xs[i + 1] - xs[i]
+        t = (a - xs[i]) / h
+        return (
+            ys[i] * (1 + 2 * t) * (1 - t) ** 2 + h * ends[i] * t * (1 - t) ** 2
+            + ys[i + 1] * t**2 * (3 - 2 * t) + h * ends[i + 1] * t**2 * (t - 1)
+        )
 
     return at
 
@@ -213,29 +251,39 @@ def hairstyles():
     def front(a):
         return smooth(0.95, 0.55, abs(a))
 
-    drop = curve([(0, 0.030), (0.62, 0.030), (0.86, 0.050), (1.12, 0.150), (1.26, 0.150),
-                  (1.50, 0.075), (1.72, 0.075), (2.10, 0.205), (2.50, 0.250), (3.15, 0.262)])
-    wave_ = curve([(0, 0.0), (0.70, 0.0), (1.05, 0.105), (1.22, 0.105), (1.48, 0.078),
-                   (1.74, 0.078), (2.15, 0.215), (2.6, 0.262), (3.15, 0.275)])
+    drop = curve([(0, 0.030), (0.55, 0.030), (0.90, 0.075), (1.17, 0.158), (1.44, 0.085),
+                  (1.62, 0.070), (1.80, 0.100), (2.14, 0.215), (2.50, 0.252), (3.15, 0.262)])
+    wave_ = curve([(0, 0.0), (0.62, 0.0), (0.90, 0.045), (1.14, 0.112), (1.42, 0.084),
+                   (1.62, 0.072), (1.80, 0.100), (2.18, 0.225), (2.6, 0.264), (3.15, 0.275)])
+
+    def behind(a):
+        return smooth(1.65, 2.05, abs(a))
 
     def short(a):
-        return HAT_Y - drop(a)
+        return HAT_Y - drop(a) + 0.022 * behind(a) * (1 - locks(a, 9))
 
     def swoop(a):
         lock = 0.085 * front(a) * (0.65 + 0.35 * cos((a - 0.35) * 5.2))
-        return HAT_Y - 0.022 - lock - wave_(a)
+        return HAT_Y - 0.022 - lock - wave_(a) + 0.022 * behind(a) * (1 - locks(a, 9))
+
+    curtain = curve([(0, 0.050), (0.56, 0.050), (0.70, 0.085), (0.82, 0.200), (0.94, 0.285),
+                     (1.15, 0.325), (1.5, 0.335), (3.15, 0.335)])
 
     def bob(a):
-        side = smooth(0.62, 1.16, abs(a))
-        return HAT_Y - 0.020 - 0.050 * front(a) - 0.330 * side
+        # Falls beside the cheek, with a corner that turns in under the jaw.
+        return HAT_Y - 0.020 - curtain(a)
 
     def full(a):
-        return 0.024 + 0.016 * smooth(1.7, 2.3, abs(a))
+        return (0.026 + 0.020 * behind(a)) * (1 - 0.30 * behind(a) * (1 - locks(a, 9)))
+
+    def heavy(a):
+        k = smooth(0.55, 0.95, abs(a))
+        return (0.030 + 0.036 * k) * (1 - 0.22 * k * (1 - locks(a + pi / 11, 11)))
 
     styles = {
         "short": shell(short, full),
         "swoop": shell(swoop, lambda a: full(a) + 0.014 * front(a)),
-        "bob": shell(bob, lambda a: 0.032 + 0.034 * smooth(0.45, 1.25, abs(a))),
+        "bob": shell(bob, heavy),
     }
 
     neat = shell(lambda a: short(a) + 0.02 * smooth(1.8, 2.4, abs(a)), full)
@@ -244,14 +292,16 @@ def hairstyles():
         ring = [(0.045 * cos(a), y + 0.045 * sin(a), z) for a in np.linspace(0, 2 * pi, 11)]
         return tube(ring, 0.012, "apron", 6).bone("head")
 
-    bun = ball(0.082, 0.074, 0.072, "hair", 12, 9).move(0, 1.395, -0.375).bone("head")
+    bun = ball(0.082, 0.074, 0.072, "hair", 16, 11).move(0, 1.395, -0.385).bone("head")
     styles["bun"] = join(neat, bun, tie(1.40, -0.335))
 
-    path = [
-        (0, 1.435, -0.34), (0, 1.430, -0.40), (0, 1.385, -0.46), (0, 1.31, -0.485),
-        (0, 1.225, -0.480), (0, 1.145, -0.455), (0, 1.09, -0.425),
-    ]
-    tail = tube(path, [0.036, 0.060, 0.076, 0.080, 0.070, 0.046, 0.018], "hair", 10, up=(1, 0, 0))
+    path = spline([
+        (0, 1.435, -0.33), (0, 1.440, -0.40), (0, 1.375, -0.465), (0, 1.25, -0.475),
+        (0, 1.13, -0.445), (0, 1.06, -0.445),
+    ], 3)
+    steps = np.linspace(0, 1, len(path))
+    girth = np.interp(steps, [0, 0.12, 0.35, 0.6, 0.82, 1], [0.034, 0.052, 0.080, 0.080, 0.056, 0.016])
+    tail = tube(path, list(girth), "hair", 12, up=(1, 0, 0))
 
     def swing(x, y, z):
         k = smooth(1.38, 1.12, y)
@@ -259,14 +309,19 @@ def hairstyles():
 
     styles["tail"] = join(neat, tail.skin(swing), tie(1.425, -0.355))
 
-    curls = [shell(lambda a: HAT_Y - 0.03 - 0.10 * smooth(0.8, 1.1, abs(a)) - 0.16 * smooth(1.75, 2.3, abs(a)), lambda a: 0.02)]
+    # A cap of hair, then balls half sunk in it, big ones low and small ones on the forehead.
+    curls = [shell(
+        lambda a: HAT_Y - 0.03 - 0.10 * smooth(0.8, 1.1, abs(a)) - 0.17 * smooth(1.75, 2.3, abs(a)),
+        lambda a: 0.030,
+        n=32,
+    )]
     for a, y, r in (
-        (0.98, 1.50, 0.066), (1.20, 1.40, 0.078), (1.62, 1.46, 0.088), (1.75, 1.33, 0.082),
-        (2.25, 1.42, 0.092), (2.35, 1.28, 0.080), (2.85, 1.38, 0.092), (2.95, 1.25, 0.078),
-        (0.62, 1.545, 0.048), (0.22, 1.552, 0.046),
+        (0.96, 1.505, 0.068), (1.17, 1.405, 0.080), (1.60, 1.475, 0.092), (1.82, 1.350, 0.092),
+        (2.18, 1.465, 0.092), (2.36, 1.315, 0.096), (2.78, 1.440, 0.100), (2.90, 1.285, 0.090),
+        (0.60, 1.545, 0.052), (0.20, 1.555, 0.050),
     ):
         for k in (-1, 1):
-            curls.append(ball(r, r * 0.92, r, "hair", 8, 5).move(*around(k * a, y, 0.004)))
+            curls.append(ball(r, r * 0.96, r, "hair", 12, 7).move(*around(k * a, y, -0.004)))
     styles["curls"] = join(*curls).bone("head")
     return styles
 
@@ -284,23 +339,27 @@ def moustache():
 
 
 def beard():
-    """From one sideburn to the other: down the cheeks and all around the chin."""
-    n = 32
-    upper = curve([(0, 1.212), (0.30, 1.222), (0.62, 1.288), (0.92, 1.375), (1.20, 1.450), (1.36, 1.470)])
-    lower = curve([(0, 1.090), (0.80, 1.092), (1.02, 1.130), (1.20, 1.235), (1.36, 1.420)])
+    """A soft roll from under the hat, down the cheek in front of the ear and around the chin."""
+    middle = [(1.16, HAT_Y + 0.02), (1.20, 1.44), (1.17, 1.345), (1.02, 1.245), (0.74, 1.180),
+              (0.38, 1.152), (0, 1.146)]
+    middle = middle[:-1] + [(-a, y) for a, y in reversed(middle)]
+    path = spline([(*p, 0) for p in middle], 3)
     rows = []
-    for t, k in ((0, -0.10), (0.05, 0.60), (0.22, 1.0), (0.50, 1.12), (0.78, 1.05), (0.95, 0.75),
-                 (1.0, 0.1)):
+    for i, (a, y, _) in enumerate(path):
+        d = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]
+        # Angles as distances on the head, to go straight across the roll.
+        d = np.array([d[0] * 0.33, d[1]])
+        across = np.array([-d[1], d[0]]) / np.linalg.norm(d)
+        chin = smooth(0.95, 0.15, abs(a)) if y < 1.30 else 0.0
+        high = smooth(1.34, 1.46, y)
+        half = mix(mix(0.066, 0.040, high), 0.062, chin)
+        puffy = mix(mix(0.036, 0.022, high), 0.052, chin)
         row = []
-        for i in range(n + 1):
-            a = mix(-1.36, 1.36, i / n)
-            edge = 1 - smooth(1.18, 1.36, abs(a)) * 0.75
-            chin = 1 + 0.45 * smooth(0.7, 0.0, abs(a))
-            y = mix(upper(a), lower(a), t)
-            row.append(round_head(a, y, (0.030 * chin * k if k > 0 else -0.004) * edge))
+        for u in (-1.0, -0.93, -0.72, -0.36, 0.0, 0.36, 0.72, 0.93, 1.0):
+            lift = puffy * (1 - abs(u) ** 2.6) ** 0.6 - 0.005
+            row.append(round_head(a + across[0] * u * half / 0.33, y + across[1] * u * half, lift))
         rows.append(row)
-    # Closed under the chin.
-    return grid(rows, "hair", False).outward((0, 1.25, 0)).bone("head")
+    return grid(rows, "hair", False).outward((0, 1.35, 0)).bone("head")
 
 
 def glasses():

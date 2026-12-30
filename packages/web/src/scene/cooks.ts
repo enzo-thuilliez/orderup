@@ -58,7 +58,9 @@ import {
   type Point,
   type Spot,
 } from '../logic/layout';
-import { lookFor } from '../logic/look';
+import { lightBody } from '../logic/detail';
+import { crewHue, lookFor } from '../logic/look';
+import type { QualityLevel } from '../logic/quality';
 import type { Act } from '../logic/motions';
 import { COOK_SCALE } from '../logic/pose';
 import { palette } from '../palette';
@@ -177,6 +179,7 @@ export class Cooks {
   /** What the user does: the cook under the mouse, and where the walker stands. */
   private hovered: { id: string; at: THREE.Vector3 } | null = null;
   private walker: Point | null = null;
+  private quality: QualityLevel = 'high';
   private readonly coasters: Coasters;
 
   constructor(
@@ -211,6 +214,18 @@ export class Cooks {
   /** Where the walker stands, or null in the overview. */
   setWalker(at: Point | null): void {
     this.walker = at;
+  }
+
+  /** How much the page spends on its pictures: at `low` every cook gets the light body. */
+  setQuality(quality: QualityLevel): void {
+    this.quality = quality;
+  }
+
+  private pickBody(figure: CookFigure, pos: Point, commis: boolean): void {
+    const { walker, quality } = this;
+    const distance = walker && Math.hypot(pos.x - walker.x, pos.z - walker.z);
+    const light = figure.isLight;
+    figure.setLight(lightBody({ commis, cooks: this.cooks.size, quality, distance, light }));
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -333,6 +348,7 @@ export class Cooks {
         cook.actSince = t;
       }
       const { figure } = cook;
+      this.pickBody(figure, cook.pos, false);
       const stumble = reduced ? 0 : stumbleTilt(t - cook.stumbledAt);
       // The big hop of "Order up!" is part of the cheer.
       const hop = s.state === 'waiting' && playing.act === 'bell' ? plan.hop : 0;
@@ -719,6 +735,7 @@ export class Cooks {
         walking,
         leaving: c.leftFor !== null,
       });
+      this.pickBody(c.figure, c.pos, true);
       c.figure.root.position.set(c.pos.x, 0, c.pos.z);
       c.figure.root.rotation.y = c.heading;
       c.figure.root.scale.setScalar(COMMIS_SCALE * commisScale(c.age, c.leftFor, reduced));
@@ -769,7 +786,7 @@ function underDoor({ x, z }: Point): number {
 function apronColor(session: SessionView): number {
   if (session.agent) {
     const { s, l } = palette.crewApron;
-    return new THREE.Color().setHSL((session.agent.persona.hue % 360) / 360, s, l).getHex();
+    return new THREE.Color().setHSL(crewHue(session.agent.persona.hue) / 360, s, l).getHex();
   }
   const aprons = palette.aprons;
   return aprons[hashString(session.sessionId) % aprons.length]!;

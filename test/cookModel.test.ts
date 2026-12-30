@@ -22,10 +22,23 @@ describe('cook.glb', () => {
   it('dresses every look within the budget', () => {
     for (let i = 0; i < 60; i++) {
       const l = look(`s${i}`, { crew: i % 7 === 0, commis: i % 5 === 0 });
-      expect(triangles(model.geometry(l))).toBeLessThan(12_500);
+      expect(triangles(model.geometry(l))).toBeLessThan(14_500);
       expect(model.top(l)).toBeGreaterThan(1.6);
       model.release(l);
+      expect(triangles(model.geometry(l, true))).toBeLessThan(5_200);
+      model.release(l, true);
     }
+  });
+
+  it('wears the light body in the same place', () => {
+    const size = (light: boolean) => {
+      const g = model.geometry(look('a'), light);
+      g.computeBoundingBox();
+      return g.boundingBox!.getSize(new THREE.Vector3());
+    };
+    expect(size(true).distanceTo(size(false))).toBeLessThan(0.03);
+    model.release(look('a'));
+    model.release(look('a'), true);
   });
 
   it('has every prop', () => {

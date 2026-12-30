@@ -68,7 +68,7 @@ def button(angle, y):
     out = out / np.linalg.norm(out)
     side = np.cross((0, 1, 0), out)
     side = side / np.linalg.norm(side)
-    shape = lathe([(-0.006, 0.021), (0.005, 0.022), (0.011, 0.017)], "blue", 7)
+    shape = lathe([(-0.006, 0.021), (0.005, 0.022), (0.011, 0.017)], "blue", 12)
     return shape.frame(p, side, out, np.cross(side, out)).skin(torso_skin)
 
 
