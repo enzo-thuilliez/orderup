@@ -150,6 +150,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   coding agents Chrome DevTools and library docs.
 - CI: `npm run test:visual` fails when the 3D scene changes without its reference pictures, or
   when draw calls climb.
+- New look (web): served on blue. Kitchens use blue tape because no food is blue: here blue is
+  OrderUp, and each cook state is a food colour, the same everywhere.
 
 ## [0.1.0] - 2026-09-27
 
