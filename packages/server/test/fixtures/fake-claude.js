@@ -124,6 +124,25 @@ switch (scenario) {
     process.exit(0);
     break;
   }
+  case 'report':
+  case 'broken-report': {
+    // Ends with the report block the system prompt asks for (ADR-016 point 5).
+    const taskId = /with taskId "([^"]+)"/.exec(process.argv.join(' '))?.[1];
+    const report = {
+      schema: 1,
+      taskId: scenario === 'report' ? taskId : 'another-task',
+      ticket: null,
+      stations: ['hot'],
+      summary: 'Soup is ready.',
+      prUrl: 'https://github.com/o/r/pull/7',
+      filesChanged: ['soup.ts'],
+      unmerged: [],
+    };
+    const text = `Done.\n\n\`\`\`json\n${JSON.stringify(report)}\n\`\`\`\n`;
+    out(result(0.1, { result: text }));
+    process.exit(0);
+    break;
+  }
   case 'error': {
     out({
       type: 'result',

@@ -17,6 +17,7 @@ const valid: CrewCommand[] = [
   { ...base, type: 'talk', text: 'hello chef' },
   { ...base, type: 'assign', ticket: { repo: 'owner/name', number: 31 } },
   { ...base, type: 'stop' },
+  { ...base, type: 'read-card', cardId: 'c1' },
   { ...base, type: 'approve', cardId: 'c1' },
   { ...base, type: 'send-back', cardId: 'c1', comment: 'tests are missing' },
 ];

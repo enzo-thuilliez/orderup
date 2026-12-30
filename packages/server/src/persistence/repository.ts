@@ -1,4 +1,5 @@
 import type { SQLOutputValue } from 'node:sqlite';
+import type { CardStatus, CrewRunStatus, ReportBlock, ReportCard, TicketRef } from 'orderup-shared';
 import type { Database } from './db.js';
 
 /** What started a chef run (ADR-016 point 6). `approve` and `stop` start no run. */
@@ -67,6 +68,14 @@ export interface OwnedSession {
   recordedAt: number;
 }
 
+/** One status change of a card. `comment` is what the user typed when sending it back. */
+export interface CardChange {
+  status: CardStatus;
+  actor: 'user' | 'chef';
+  comment: string | null;
+  at: number;
+}
+
 export type BrigadeConfigPatch = Partial<Omit<BrigadeConfig, 'updatedAt'>>;
 
 export const BRIGADE_DEFAULTS: Readonly<BrigadeConfig> = {
@@ -133,6 +142,30 @@ function toOwned(row: Row): OwnedSession {
     agentType: str(row.agent_type),
     recordedAt: num(row.recorded_at),
   };
+}
+
+function toCard(row: Row): ReportCard {
+  const id = String(row.id);
+  const repo = str(row.ticket_repo);
+  const report = str(row.report);
+  const rawText = str(row.raw_text);
+  const base = {
+    id,
+    // One card per task: they share their id.
+    taskId: id,
+    ticket: repo === null ? null : { repo, number: num(row.ticket_number) },
+    status: row.status as CardStatus,
+    runStatus: row.run_status as CrewRunStatus | null,
+    createdAt: num(row.created_at),
+    updatedAt: num(row.updated_at),
+  };
+  return rawText === null
+    ? {
+        ...base,
+        malformed: false,
+        report: report === null ? null : (JSON.parse(report) as ReportBlock),
+      }
+    : { ...base, malformed: true, report: null, rawText };
 }
 
 function toUsage(row: Row): UsageRecord {
@@ -299,6 +332,87 @@ export class Repository {
           .all(kind)
       : this.db.prepare('SELECT * FROM owned_sessions ORDER BY recorded_at, rowid').all();
     return rows.map(toOwned);
+  }
+
+  /** A new card, `cooking`. */
+  createCard(card: { taskId: string; ticket: TicketRef | null }): void {
+    const at = this.now();
+    this.db
+      .prepare(
+        `INSERT INTO report_cards (id, ticket_repo, ticket_number, status, created_at, updated_at)
+         VALUES (?, ?, ?, 'cooking', ?, ?)`,
+      )
+      .run(card.taskId, card.ticket?.repo ?? null, card.ticket?.number ?? null, at, at);
+    this.addCardEvent(card.taskId, 'cooking', 'chef', null, at);
+  }
+
+  /** Changes a card's status, and records who did it. */
+  moveCard(
+    id: string,
+    status: CardStatus,
+    change: { actor: CardChange['actor']; comment?: string; runStatus?: CrewRunStatus },
+  ): void {
+    const at = this.now();
+    this.db
+      .prepare(
+        `UPDATE report_cards
+         SET status = ?, run_status = COALESCE(?, run_status), updated_at = ? WHERE id = ?`,
+      )
+      .run(status, change.runStatus ?? null, at, id);
+    this.addCardEvent(id, status, change.actor, change.comment ?? null, at);
+  }
+
+  setCardReport(id: string, report: ReportBlock): void {
+    this.db
+      .prepare('UPDATE report_cards SET report = ?, raw_text = NULL WHERE id = ?')
+      .run(JSON.stringify(report), id);
+  }
+
+  /** The chef's final text, when its report block could not be read. */
+  setCardRawText(id: string, text: string): void {
+    this.db
+      .prepare('UPDATE report_cards SET report = NULL, raw_text = ? WHERE id = ?')
+      .run(text, id);
+  }
+
+  getCard(id: string): ReportCard | undefined {
+    const row = this.db.prepare('SELECT * FROM report_cards WHERE id = ?').get(id);
+    return row ? toCard(row) : undefined;
+  }
+
+  /** Latest cards first. */
+  recentCards(limit: number): ReportCard[] {
+    return this.db
+      .prepare('SELECT * FROM report_cards ORDER BY updated_at DESC, rowid DESC LIMIT ?')
+      .all(limit)
+      .map(toCard);
+  }
+
+  /** What happened to a card, oldest first. */
+  cardHistory(id: string): CardChange[] {
+    return this.db
+      .prepare('SELECT * FROM card_events WHERE card_id = ? ORDER BY id')
+      .all(id)
+      .map((row) => ({
+        status: row.status as CardStatus,
+        actor: row.actor as CardChange['actor'],
+        comment: str(row.comment),
+        at: num(row.at),
+      }));
+  }
+
+  private addCardEvent(
+    cardId: string,
+    status: CardStatus,
+    actor: CardChange['actor'],
+    comment: string | null,
+    at: number,
+  ): void {
+    this.db
+      .prepare(
+        'INSERT INTO card_events (card_id, status, actor, comment, at) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(cardId, status, actor, comment, at);
   }
 
   getBrigadeConfig(): BrigadeConfig {

@@ -74,6 +74,7 @@ export type RunnerEvent =
       runId: string;
       trigger: ChefRunTrigger;
       taskId: string;
+      ticket: TicketRef | null;
       /** The chef's worktree, its working directory. */
       cwd: string;
       /** Name of the working repo (its directory's basename). */
@@ -317,6 +318,11 @@ export class CrewRunner {
     if ([...this.runs.values()].some((run) => run.taskId === options.taskId)) {
       return refuse('busy', 'this task already has a running chef');
     }
+    // Two processes must never write one conversation: a card sent back while the chef talks in it.
+    const { resumeSessionId } = options;
+    if (resumeSessionId && [...this.runs.values()].some((r) => r.sessionId === resumeSessionId)) {
+      return refuse('busy', 'the head chef is still in this conversation');
+    }
 
     const config = this.repository.getBrigadeConfig();
     const repoPath = this.options.repoPath ?? config.repoPath;
@@ -347,7 +353,8 @@ export class CrewRunner {
       id: runId,
       taskId: options.taskId,
       child: null,
-      sessionId: null,
+      // Taken at once, so another start for this session sees it.
+      sessionId: options.resumeSessionId ?? null,
       priorSession: { costUsd: 0, tokens: { ...ZERO_TOKENS } },
       costUsd: 0,
       tokens: { ...ZERO_TOKENS },
@@ -428,6 +435,7 @@ export class CrewRunner {
       runId,
       trigger: options.trigger,
       taskId: options.taskId,
+      ticket: options.ticket ?? null,
       cwd: worktree.path,
       repo: path.basename(repoPath),
     });

@@ -52,7 +52,9 @@ describe('database', () => {
     // The other ADR-016 tables land with their own issues.
     expect(tables(db)).toEqual([
       'brigade_config',
+      'card_events',
       'owned_sessions',
+      'report_cards',
       'runs',
       'schema_version',
       'usage',
