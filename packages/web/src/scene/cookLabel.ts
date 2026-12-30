@@ -147,8 +147,8 @@ export class CookLabel {
   private most(scale: number): LabelLevel {
     if (this.focused) return 'full';
     if (this.commis) return scale < SMALL * 1.5 ? 'none' : 'full';
-    if (this.state === 'waiting' || this.state === 'done') return 'full';
-    return scale < TINY ? 'dot' : scale < SMALL ? 'name' : 'full';
+    if (this.state === 'waiting' || scale > SMALL) return 'full';
+    return this.state === 'done' && scale > TINY ? 'name' : 'dot';
   }
 
   private measure(): { full: Size; name: Size | null } {
@@ -176,20 +176,14 @@ export class CookLabel {
     const move = `translate(${x}px, ${y}px)`;
     this.flag.style.transform = `${move} translate(-50%, -100%)`;
     this.dot.style.transform = `${move} translate(-50%, -100%)`;
-    this.pick.style.transform = pickLine(x, y);
+    // Straight up from the head: the flag slides along its own edge, so it still meets it.
+    this.pick.style.transform = `scale(1, ${level === 'dot' ? 0 : Math.max(0, -y)})`;
   }
 
   dispose(): void {
     this.object.removeFromParent();
     this.object.element.remove();
   }
-}
-
-/** From the cook's head to the bottom of the flag. A 1 px square, stretched and turned. */
-function pickLine(dx: number, dy: number): string {
-  const length = Math.hypot(dx, dy);
-  if (dy > -4) return 'scale(0)';
-  return `rotate(${Math.atan2(dx, -dy).toFixed(3)}rad) scale(1, ${length.toFixed(1)})`;
 }
 
 /** Where every label was drawn last. */

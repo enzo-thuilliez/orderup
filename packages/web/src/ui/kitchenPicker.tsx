@@ -114,7 +114,9 @@ function Dish(props: { kitchen: KitchenEntry; now: number; onPick: (id: KitchenI
   const { kitchen: k, now, onPick } = props;
   return (
     <button type="button" class="dish" onClick={() => onPick(k.id)}>
-      <span class="picker-name">{k.name}</span>
+      <span class="picker-name" title={k.name}>
+        {k.name}
+      </span>
       <i aria-hidden="true" />
       <span class="picker-status" data-state={k.waiting ? 'waiting' : undefined}>
         <span class={k.waiting ? 'stamp' : undefined}>{kitchenStatus(k, now)}</span>

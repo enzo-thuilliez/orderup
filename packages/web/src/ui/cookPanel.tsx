@@ -173,7 +173,6 @@ function Content(
               </div>
             ))}
           </dl>
-          <Total tokens={m.total} />
         </Section>
         <div class="small">
           <code>{m.cwd}</code>
@@ -183,6 +182,7 @@ function Content(
         )}
       </div>
       <div class="panel-actions" hidden={tab !== 'Now'}>
+        <Total tokens={m.total} />
         {/* Keyed by session: "Copied" must not stay when the panel moves to another cook. */}
         <CopyButton key={`cwd ${session.sessionId}`} label="Copy directory" text={() => m.cwd} />
         {/* The crew's sessions belong to the server (ADR-015): nobody else may resume them. */}
@@ -223,7 +223,7 @@ function Total({ tokens }: { tokens: number }) {
   useCount(figure, tokens, formatTokens);
   return (
     <div class="total">
-      <span>Total</span>
+      <span>Total tokens</span>
       <b ref={figure}>{formatTokens(tokens)}</b>
     </div>
   );

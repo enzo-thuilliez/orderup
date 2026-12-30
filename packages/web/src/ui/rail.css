@@ -124,7 +124,6 @@
 }
 @keyframes stamp-in {
   from {
-    opacity: 0;
     transform: scale(1.8);
   }
 }

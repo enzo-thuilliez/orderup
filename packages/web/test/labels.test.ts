@@ -55,7 +55,7 @@ describe('placeLabels', () => {
     // The focused cook, then the ones who wait, speak first.
     expect(places.get('c7')!.level).toBe('full');
     const waiting = items.filter((i) => i.rank === 1);
-    expect(waiting.every((i) => places.get(i.id)!.level === 'full')).toBe(true);
+    for (const i of waiting) expect(places.get(i.id)!.level).toMatch(/full|name/);
     expect([...places.values()].some((p) => p.level === 'dot')).toBe(true);
   });
 

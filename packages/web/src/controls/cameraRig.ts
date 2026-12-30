@@ -16,9 +16,8 @@ const WALK_SPEED = 3.2;
 const RUN_FACTOR = 1.8;
 const TURN_SPEED = 2.2;
 /** Where the camera goes to look at one cook, from the cook. It sits left of centre: the panel is on the right. */
-const VISIT_TARGET = new THREE.Vector3(1, 1, 0);
-/** In a tall window the panel is at the bottom: the cook sits in the upper half. */
-const VISIT_TARGET_TALL = new THREE.Vector3(0, -0.6, 0);
+/** Where the camera looks: the middle of a cook and their label. */
+const VISIT_HEIGHT = 1.45;
 const VISIT_CAMERA = new THREE.Vector3(3, 6, 10.4);
 const FLY_SECONDS = 0.9;
 /** A long lens from above makes the kitchen look small; walking needs a wider one. */
@@ -214,17 +213,27 @@ export class CameraRig {
     this.emit();
   }
 
-  /** Go and look at a cook, in the overview. `instant` for prefers-reduced-motion. */
+  /** Go and look at a cook, in the middle of what the page leaves free, in the overview. `instant` for prefers-reduced-motion. */
   visit(p: Point, instant: boolean): void {
     this.setMode('orbit');
     this.untouched = false;
-    const cook = new THREE.Vector3(p.x, 0, p.z);
+    const target = new THREE.Vector3(p.x, VISIT_HEIGHT, p.z);
+    const position = new THREE.Vector3(p.x, 0, p.z).add(VISIT_CAMERA);
+    if (this.insets) {
+      const { top, right, bottom, left } = this.insets;
+      const back = position.clone().sub(target);
+      const up = back.length() * Math.tan((ORBIT_FOV * Math.PI) / 360);
+      const across = new THREE.Vector3(0, 1, 0).cross(back).normalize();
+      const over = back.clone().cross(across).normalize();
+      const shift = across
+        .multiplyScalar((right - left) * up * this.camera.aspect)
+        .addScaledVector(over, (top - bottom) * up);
+      position.add(shift);
+      target.add(shift);
+    }
     this.flight = {
       from: { position: this.camera.position.clone(), target: this.orbit.target.clone() },
-      to: {
-        position: cook.clone().add(VISIT_CAMERA),
-        target: cook.clone().add(this.camera.aspect < 1 ? VISIT_TARGET_TALL : VISIT_TARGET),
-      },
+      to: { position, target },
       t: instant ? 1 : 0,
       seconds: FLY_SECONDS,
     };

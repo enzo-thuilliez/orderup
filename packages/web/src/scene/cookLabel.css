@@ -39,6 +39,7 @@
   border: 2px solid var(--ink);
   border-radius: 5px;
   background: var(--state);
+  rotate: -1.5deg;
   font: 800 13px/1.15 var(--font-print);
   font-stretch: 75%;
 }

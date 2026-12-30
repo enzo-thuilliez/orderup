@@ -45,10 +45,25 @@ export const DOT = 22;
 const GAP = 3;
 /** Extra room asked of a label that wants to say more than before. */
 const GROW = 8;
-/** The pick lifts the flag over its neighbours, never far from its cook. */
-const LIFTS = [0, 0.55, 1.1, 1.7, 2.4];
-/** And the flag slides along its edge: still over its own cook. */
-const SLIDES = [0, -0.28, 0.28, -0.42, 0.42];
+/** The pick lifts the flag over its neighbours (px), never far from its cook. */
+const LIFTS = [0, 14, 28, 42];
+/** And the flag slides along its edge (share of its width): still over its own cook. */
+const SLIDES = [0, -0.24, 0.24, -0.42, 0.42];
+/** Two cooks can stand behind each other: their dots line up instead (in dots). */
+const DOT_SPOTS = [
+  [0, 0],
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [-1, -1],
+  [1, -1],
+  [0, 1],
+  [-2, 0],
+  [2, 0],
+  [-1, 1],
+  [1, 1],
+  [0, -2],
+] as const;
 
 export function labelRank(
   state: 'working' | 'waiting' | 'done' | 'idle',
@@ -127,19 +142,16 @@ function choose(
     const gap = !before || DEPTH[before.level] >= DEPTH[level] ? GAP : GROW;
     for (const lift of LIFTS) {
       for (const slide of SLIDES) {
-        const wanted = { level, dx: slide * size.width, dy: -lift * size.height };
+        const wanted = { level, dx: slide * size.width, dy: -lift };
         const place = inside(item, wanted, size, view, edges);
         if (free(place, gap)) return place;
       }
     }
   }
   if (item.name === null) return { level: 'none', dx: 0, dy: 0 };
-  // Two cooks can stand behind each other: their dots pile up instead of covering each other.
-  for (let i = 0; i < 6; i++) {
-    for (const side of i ? [0, -1, 1] : [0]) {
-      const place: LabelPlace = { level: 'dot', dx: side * (DOT + GAP), dy: -i * (DOT + GAP) };
-      if (free(place, 0)) return place;
-    }
+  for (const [x, y] of DOT_SPOTS) {
+    const place: LabelPlace = { level: 'dot', dx: x * (DOT + GAP), dy: y * (DOT + GAP) };
+    if (free(place, 0)) return place;
   }
   return { level: 'none', dx: 0, dy: 0 };
 }

@@ -209,8 +209,9 @@
   background: var(--state, var(--tape));
 }
 .token .icon {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.3;
 }
 
 .icon {

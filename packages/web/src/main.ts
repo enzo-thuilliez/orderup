@@ -439,8 +439,9 @@ function visit(id: string): void {
   if (dirty) refresh();
   const spot = cooks.destination(id);
   if (!spot) return;
-  rig.visit(spot, reducedMotion);
+  // First the panel: the camera then knows what it leaves of the window.
   openPanel(id);
+  rig.visit(spot, reducedMotion);
 }
 
 /** Whether the keyboard is in the overlay. A mouse click doesn't put it there (see below). */
@@ -501,6 +502,15 @@ window.addEventListener('keydown', (e) => {
       visit(id);
       overlay.focusPanel();
     }
+    return;
+  }
+  // The typed character: `?` moves from one keyboard layout to the next.
+  const { key: typed } = e;
+  if (typed === '?') {
+    e.preventDefault();
+    rig.releaseKeys();
+    rig.unlock();
+    overlay.helpOpen.value = true;
     return;
   }
   if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {

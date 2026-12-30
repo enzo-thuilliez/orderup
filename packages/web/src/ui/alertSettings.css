@@ -5,6 +5,12 @@
   top: calc(var(--rail) - 6px);
   right: 16px;
 }
+/* Next to the red ticket and the cooks, not over them. */
+@media (min-width: 1000px) {
+  .alerts {
+    right: 332px;
+  }
+}
 .alerts-box {
   display: grid;
   gap: 16px;

@@ -247,14 +247,21 @@
 .limit + .limit {
   margin-top: 8px;
 }
+.limit > :first-child {
+  grid-area: 1 / 1;
+}
 .limit > :nth-child(2) {
+  grid-area: 1 / 2;
+  min-width: 34px;
+  text-align: right;
   font-weight: 800;
 }
 .limit .gauge {
   grid-column: 1 / -1;
 }
 .limit small {
-  grid-column: 1 / -1;
+  grid-area: 1 / 1;
+  justify-self: end;
   color: var(--ink-soft);
   font-size: 12px;
 }
@@ -299,10 +306,19 @@
     animation-name: rise;
   }
   .column[data-covered] .needs-you {
+    padding-block: 8px 2px;
     animation-name: hang;
   }
+  /* One line above the open ticket: the cook stays in sight. */
+  .column[data-covered] .needs-you h2 {
+    display: none;
+  }
+  .column[data-covered] .needs-you ul {
+    max-height: 48px;
+    border: 0;
+  }
   .column .needs-you ul {
-    max-height: 132px;
+    max-height: 112px;
   }
   .column .cook-list {
     width: auto;

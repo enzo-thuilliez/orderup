@@ -42,7 +42,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  align-self: start;
+  align-self: safe center;
   width: min(620px, 100%);
   min-height: 0;
   max-height: 100%;
@@ -222,4 +222,9 @@
   .picker-status .stamp {
     font-size: 11px;
   }
+}
+.dish .picker-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

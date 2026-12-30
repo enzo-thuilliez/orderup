@@ -16,7 +16,7 @@ export interface Order {
 }
 
 /** More tools than this don't fit on a ticket. */
-const MAX_LINES = 6;
+const MAX_LINES = 5;
 
 /** Unchanged orders keep their identity, and a cook who left takes theirs along. */
 export function trackOrders(

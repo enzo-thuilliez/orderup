@@ -8,6 +8,7 @@ const PANEL_WIDTH = 392;
 const EDGE = 16;
 /** The folded list of a phone. */
 const PEEK_HEIGHT = 64;
+const STRIP_HEIGHT = 60;
 /** The open sheet of a phone covers this share of it. */
 const SHEET_SHARE = 0.56;
 /** Under this the list and the panel are sheets at the bottom. */
@@ -22,7 +23,9 @@ export function freeRoom(
   if (width <= PHONE_WIDTH) {
     const sheet = open.panel || open.list;
     const bottom = sheet ? SHEET_SHARE : (PEEK_HEIGHT + EDGE) / height;
-    return { top, right: 0.03, bottom, left: 0.03 };
+    // Above an open ticket hangs one line for who else waits.
+    const strip = open.panel ? STRIP_HEIGHT / height : 0;
+    return { top: top + strip, right: 0.03, bottom, left: 0.03 };
   }
   const covered = open.panel ? PANEL_WIDTH + EDGE : open.list ? LIST_WIDTH + EDGE : 0;
   const side = EDGE / width;

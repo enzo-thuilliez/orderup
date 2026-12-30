@@ -68,6 +68,47 @@
 .needs-you-why {
   grid-column: 1 / -1;
 }
+/* Several at once: one line each. */
+.needs-you [data-dense] button {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 7px 8px 6px;
+}
+.needs-you [data-dense] .tape {
+  max-width: 120px;
+  font-size: 14px;
+}
+.needs-you [data-dense] .needs-you-why {
+  grid-area: 1 / 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.needs-you [data-dense] .needs-you-time {
+  grid-area: 1 / 3;
+}
+@media (max-width: 760px) {
+  .needs-you {
+    padding-top: 14px;
+  }
+  .needs-you button,
+  .needs-you [data-dense] button {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    min-height: 44px;
+    padding-block: 4px;
+  }
+  .needs-you .needs-you-why {
+    grid-area: 1 / 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .needs-you .needs-you-time {
+    grid-area: 1 / 3;
+  }
+  .needs-you h2 .cap {
+    display: none;
+  }
+}
 .needs-you :focus-visible {
   outline-color: var(--ink);
   outline-offset: -2px;

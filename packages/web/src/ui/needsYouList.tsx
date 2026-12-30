@@ -21,7 +21,7 @@ export function NeedsYouList(props: {
           N
         </span>
       </h2>
-      <ul>
+      <ul data-dense={cooks.length > 2 || undefined}>
         {cooks.map((cook) => (
           <li key={cook.id}>
             <button

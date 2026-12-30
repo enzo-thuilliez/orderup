@@ -11,7 +11,7 @@
   pointer-events: auto;
 }
 .panel[data-wide] {
-  width: min(620px, calc(100vw - 32px));
+  width: min(560px, calc(100vw - 32px));
   height: calc(100% - var(--rail) - 16px);
 }
 .panel:focus {
@@ -216,6 +216,9 @@
 
 /* The bill */
 .tokens {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 20px;
   margin: 0;
   font: 500 13px/1.6 var(--font-print);
   font-stretch: 75%;
@@ -224,9 +227,8 @@
 .total {
   display: flex;
   justify-content: space-between;
-  margin: 10px 0 4px;
-  padding-top: 13px;
-  border-top: 2px solid var(--ink);
+  flex-basis: 100%;
+  margin: 5px 0 9px;
   font: 800 22px/1 var(--font-print);
   font-stretch: 75%;
   font-variant-numeric: tabular-nums;
