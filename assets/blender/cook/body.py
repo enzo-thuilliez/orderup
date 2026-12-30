@@ -97,7 +97,8 @@ def jacket():
     side = np.cross((0.06, 1, 0), out)
     side = side / np.linalg.norm(side)
     tag.frame(p, side, np.cross(out, side), out).skin(torso_skin)
-    return join(torso, front, *edges, *buttons, tag)
+    neck = lathe([(1.00, 0.112), (1.05, 0.118), (1.13, 0.125)], "skin", 16).bone("chest")
+    return join(torso, neck, front, *edges, *buttons, tag)
 
 
 #: Gingham: white, half tone and full tone.
@@ -115,7 +116,7 @@ def checked(shape, columns, rows, size=1):
 def neckerchief():
     roll = checked(hoop(0.168, 0.158, 0.052, 0.046, "scarf", 24, 8), 24, 8)
     # Higher at the back, lower at the front, like a rolled scarf.
-    roll.map(lambda x, y, z: (x, y + 1.052 - 0.16 * z, z)).bone("chest")
+    roll.map(lambda x, y, z: (x, y + 1.060 - 0.15 * z, z)).bone("chest")
     knot = ball(0.040, 0.034, 0.030, "scarf", 9, 6).move(0, 1.022, 0.212).bone("scarf")
     tails = []
     for k, length, lean in ((-1, 0.135, 0.44), (1, 0.115, 0.50)):
@@ -230,35 +231,35 @@ def arm():
         return {"armL": 1 - elbow, "foreL": elbow}
 
     line = [
-        (-0.070, 0.050), (-0.045, 0.082), (0.0, 0.096), (0.05, 0.093), (0.09, 0.087),
-        (0.125, 0.083), (0.155, 0.081), (0.185, 0.080), (0.215, 0.079), (0.245, 0.078),
-        (0.28, 0.079), (0.318, 0.082),
+        (-0.070, 0.050), (-0.045, 0.082), (0.0, 0.096), (0.05, 0.094), (0.095, 0.089),
+        (0.135, 0.085), (0.170, 0.083), (0.205, 0.082), (0.240, 0.081), (0.275, 0.080),
+        (0.315, 0.081), (0.358, 0.084),
     ]
     sleeve = around_arm(line, "jacket", 12, (sx - 0.08, sy, sz)).skin(skin)
     cuff = around_arm(
-        [(0.300, 0.076), (0.298, 0.090), (0.312, 0.095), (0.350, 0.097), (0.364, 0.091),
-         (0.360, 0.060), (0.352, 0.02)],
+        [(0.340, 0.078), (0.338, 0.092), (0.352, 0.097), (0.390, 0.100), (0.404, 0.094),
+         (0.400, 0.060), (0.392, 0.02)],
         "jacket",
     ).bone("foreL")
     piping = around_arm(
-        [(0.293, 0.080), (0.290, 0.094), (0.299, 0.0985), (0.308, 0.094), (0.306, 0.080)], "blue"
+        [(0.333, 0.082), (0.330, 0.096), (0.339, 0.1005), (0.348, 0.096), (0.346, 0.082)], "blue"
     ).bone("foreL")
 
     # A mitten: a soft palm, flatter towards the fingertips, and a thumb.
-    palm = ball(0.056, 0.094, 0.072, "skin", 12, 8, 2.2).turn("z", -pi / 2)
+    palm = ball(0.066, 0.102, 0.083, "skin", 12, 8, 2.2).turn("z", -pi / 2)
 
     def shape(x, y, z):
-        tip = max(0.0, x) / 0.094
+        tip = max(0.0, x) / 0.102
         return (x, y * (1 - 0.22 * tip) - 0.016 * tip * tip, z * (1 - 0.06 * tip))
 
-    palm.map(shape).move(PALM_X + 0.018, sy, sz).bone("handL")
+    palm.map(shape).move(PALM_X + 0.022, sy, sz).bone("handL")
     thumb = tube(
         [
-            (PALM_X - 0.030, sy - 0.004, sz + 0.046),
-            (PALM_X - 0.006, sy - 0.012, sz + 0.082),
-            (PALM_X + 0.022, sy - 0.018, sz + 0.097),
+            (PALM_X - 0.030, sy - 0.004, sz + 0.050),
+            (PALM_X - 0.006, sy - 0.012, sz + 0.092),
+            (PALM_X + 0.022, sy - 0.018, sz + 0.110),
         ],
-        [0.027, 0.029, 0.025], "skin", 7, up=(0, 1, 0),
+        [0.031, 0.034, 0.030], "skin", 7, up=(0, 1, 0),
     ).bone("handL")
     return join(sleeve, cuff, piping, palm, thumb)
 

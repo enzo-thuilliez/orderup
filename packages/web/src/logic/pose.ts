@@ -44,10 +44,16 @@ export interface Pose {
   leftFoot: FootPose;
 }
 
+/**
+ * The model is drawn 1.75 m tall under its hat. In the kitchen a cook is a little bigger, so that
+ * its elbows clear the counters.
+ */
+export const COOK_SCALE = 1.1;
+
 /** Arms hanging at the sides, palms in. */
 export const HANG: HandPose = {
-  out: 0.385,
-  y: 0.585,
+  out: 0.39,
+  y: 0.55,
   z: 0.05,
   fingers: [0.22, -1, 0.12],
   palm: [-1, -0.2, 0],

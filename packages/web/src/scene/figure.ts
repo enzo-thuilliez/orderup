@@ -86,6 +86,7 @@ export class CookFigure {
     right: { at: new THREE.Vector3(), on: false, weight: 0 },
     left: { at: new THREE.Vector3(), on: false, weight: 0 },
   };
+  private readonly gaze = { x: 0, y: 0 };
   private readonly look2 = { at: new THREE.Vector3(), on: false, weight: 0, yaw: 0, pitch: 0 };
   private readonly trail = { hat: trail(), cloth: trail() };
   private hop: Spring = { x: 0, v: 0 };
@@ -174,7 +175,7 @@ export class CookFigure {
     rig.apply(this.pose, alpha.hands);
     this.pose.squash = squash;
 
-    this.drawFace(played.mood, frame.t, dt, still);
+    this.drawFace(played, frame.t, dt, still);
     this.root.updateWorldMatrix(false, false);
     this.follow(dt);
     this.moveProps(dt);
@@ -244,7 +245,12 @@ export class CookFigure {
     l.pitch += (pitch - l.pitch) * a;
   }
 
-  private drawFace(mood: Mood, t: number, dt: number, still: boolean): void {
+  private drawFace(
+    { mood, eyes }: Pick<Played, 'mood' | 'eyes'>,
+    t: number,
+    dt: number,
+    still: boolean,
+  ): void {
     const rig = this.rig!;
     const want = FACES[mood];
     const changed = this.mood !== mood;
@@ -264,10 +270,11 @@ export class CookFigure {
       head.quaternion.setFromEuler(euler);
       head.updateMatrix();
     }
-    const wander = still || changed ? { x: 0, y: 0 } : glance(this.seed, t);
-    const busy = mood === 'focused' ? 0.25 : 1;
-    const x = wander.x * busy * (1 - l.weight) + l.yaw * 0.7 * l.weight;
-    const y = wander.y * busy * (1 - l.weight) - l.pitch * 0.9 * l.weight;
+    const wander = eyes ?? (still || changed ? { x: 0, y: 0 } : glance(this.seed, t));
+    const x = wander.x * (1 - l.weight) + l.yaw * 0.7 * l.weight;
+    const y = wander.y * (1 - l.weight) - l.pitch * 0.9 * l.weight;
+    this.gaze.x += (x - this.gaze.x) * a;
+    this.gaze.y += (y - this.gaze.y) * a;
     const lid = still ? 1 : blink(this.seed, t);
 
     for (const [side, letter] of [
@@ -275,11 +282,11 @@ export class CookFigure {
       [1, 'L'],
     ] as const) {
       const eye = rig.bone(`eye${letter}`);
-      const dx = x * 0.02;
+      const dx = this.gaze.x * 0.02;
       // Along the curve of the face.
       eye.position.copy(rig.restOf(`eye${letter}`));
       eye.position.x += dx;
-      eye.position.y += y * 0.016;
+      eye.position.y += this.gaze.y * 0.018;
       eye.position.z -= dx * side * 0.42;
       const open = shownSize(f.eye);
       eye.scale.set(open * (1.12 - lid * 0.12), open * f.eye * Math.max(0.1, lid), open);
@@ -289,16 +296,13 @@ export class CookFigure {
       resize(rig.bone(`wince${letter}`), shownSize(f.wince));
       const brow = rig.bone(`brow${letter}`);
       brow.position.copy(rig.restOf(`brow${letter}`));
-      brow.position.y += f.brow + (1 - lid) * -0.008 + y * 0.008;
+      brow.position.y += f.brow + (1 - lid) * -0.008 + this.gaze.y * 0.008;
       brow.rotation.z = -side * f.worry;
       brow.updateMatrix();
     }
-    const smile = rig.bone('smile');
     const size = shownSize(f.smile > 0.1 ? 1 : 0) * f.smile;
-    smile.rotation.z = f.curve < 0 ? Math.PI : 0;
-    smile.scale.set(size, size * Math.max(0.15, Math.abs(f.curve)), size);
-    smile.updateMatrix();
-    for (const name of ['grin', 'oh', 'wobble', 'tongue'] as const) {
+    resize(rig.bone('smile'), size);
+    for (const name of ['frown', 'grin', 'oh', 'wobble', 'tongue'] as const) {
       resize(rig.bone(name), shownSize(f[name]));
     }
   }

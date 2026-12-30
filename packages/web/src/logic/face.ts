@@ -21,8 +21,7 @@ export interface Face {
   oh: number;
   wobble: number;
   tongue: number;
-  /** Turns the smile upside down when negative. */
-  curve: number;
+  frown: number;
 }
 
 const CALM: Face = {
@@ -37,7 +36,7 @@ const CALM: Face = {
   oh: 0,
   wobble: 0,
   tongue: 0,
-  curve: 1,
+  frown: 0,
 };
 
 export const FACES: Record<Mood, Face> = {
@@ -47,7 +46,7 @@ export const FACES: Record<Mood, Face> = {
   happy: { ...CALM, eye: 0, arc: 1, brow: 0.022, worry: 0.1, smile: 0, grin: 1 },
   sleepy: { ...CALM, eye: 0, sleep: 1, brow: 0.008, worry: 0.16, smile: 0.72 },
   dizzy: { ...CALM, eye: 0, wince: 1, brow: -0.004, worry: 0.3, smile: 0, wobble: 1 },
-  upset: { ...CALM, eye: 1, brow: 0.018, worry: 0.45, smile: 0.7, curve: -0.8 },
+  upset: { ...CALM, eye: 1, brow: 0.018, worry: 0.45, smile: 0, frown: 1 },
 };
 
 /** Seconds a blink takes, and about how often one comes. */

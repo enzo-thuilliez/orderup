@@ -28,7 +28,17 @@ export interface LookInput {
 }
 
 // Toques first: this is a kitchen.
-const HATS: readonly Hat[] = ['toque', 'floppy', 'toque', 'bandana', 'toque', 'floppy', 'beanie'];
+const HATS: readonly Hat[] = [
+  'toque',
+  'toque',
+  'bandana',
+  'toque',
+  'beanie',
+  'toque',
+  'floppy',
+  'toque',
+  'bandana',
+];
 const HAIRS: readonly Hair[] = ['short', 'swoop', 'bob', 'bun', 'tail', 'curls', 'short', 'none'];
 const EXTRAS: readonly (readonly Extra[])[] = [
   [],

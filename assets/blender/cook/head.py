@@ -144,6 +144,9 @@ def face():
     sweep = np.linspace(pi + 0.18, 2 * pi - 0.18, 9)
     smile = [(0.062 * cos(a), 0.040 * sin(a) + 0.018) for a in sweep]
     parts.append(stroke(smile, 0.0100, "mouth", MOUTH, "smile"))
+    # Laid at its own height: the chin goes back, a turned smile would sink into it.
+    frown = [(0.050 * cos(a), 0.030 * sin(a) - 0.020) for a in np.linspace(0.22, pi - 0.22, 9)]
+    parts.append(stroke(frown, 0.0100, "mouth", MOUTH, "frown"))
     wobble = [(x, 0.011 * sin(x * 95 + 0.4)) for x in np.linspace(-0.062, 0.062, 13)]
     parts.append(stroke(wobble, 0.0095, "mouth", MOUTH, "wobble"))
 
@@ -169,7 +172,7 @@ def face():
 HAT_Y = 1.545
 
 
-def shell(hairline, thick, slot="hair", n=36, top=HAT_Y + 0.035):
+def shell(hairline, thick, slot="hair", n=48, top=HAT_Y + 0.035):
     """A coat of hair from the hat down to `hairline(angle)`, rolled under at its edge."""
     rows = []
     for t, k in ((0, 0.75), (0.35, 0.95), (0.70, 1.0), (0.90, 0.88), (1.0, 0.45), (0.97, -0.12)):
@@ -187,32 +190,52 @@ def around(angle, y, off):
     return np.array(round_head(angle, y, off))
 
 
+def curve(points):
+    """A smooth even function of the angle through (angle, value) points."""
+    xs, ys = zip(*points)
+
+    def at(a):
+        a = abs(a)
+        for i in range(len(xs) - 1):
+            if a <= xs[i + 1]:
+                return mix(ys[i], ys[i + 1], smooth(xs[i], xs[i + 1], a))
+        return ys[-1]
+
+    return at
+
+
 def hairstyles():
+    """Hairlines are drops below the hat, from the face (0) to the neck (3.14). Ears are at 1.6."""
+
     def front(a):
         return smooth(0.95, 0.55, abs(a))
 
-    def back(a):
-        return smooth(1.45, 1.95, abs(a))
+    drop = curve([(0, 0.030), (0.62, 0.030), (0.86, 0.050), (1.12, 0.150), (1.26, 0.150),
+                  (1.50, 0.075), (1.72, 0.075), (2.10, 0.205), (2.50, 0.250), (3.15, 0.262)])
+    wave_ = curve([(0, 0.0), (0.70, 0.0), (1.05, 0.105), (1.22, 0.105), (1.48, 0.078),
+                   (1.74, 0.078), (2.15, 0.215), (2.6, 0.262), (3.15, 0.275)])
 
     def short(a):
-        side = smooth(0.80, 1.05, abs(a)) * (1 - smooth(1.42, 1.60, abs(a)))
-        return HAT_Y - 0.012 - 0.030 * front(a) - 0.125 * side - 0.235 * back(a)
+        return HAT_Y - drop(a)
 
     def swoop(a):
-        lock = 0.075 * front(a) * (0.65 + 0.35 * cos((a - 0.35) * 5.2))
-        return HAT_Y - 0.022 - lock - 0.10 * smooth(0.75, 1.05, abs(a)) - 0.17 * back(a)
+        lock = 0.085 * front(a) * (0.65 + 0.35 * cos((a - 0.35) * 5.2))
+        return HAT_Y - 0.022 - lock - wave_(a)
 
     def bob(a):
-        side = smooth(0.78, 1.02, abs(a))
-        return HAT_Y - 0.020 - 0.050 * front(a) - 0.330 * side + 0.012 * cos(a * 12) * side
+        side = smooth(0.62, 1.16, abs(a))
+        return HAT_Y - 0.020 - 0.050 * front(a) - 0.330 * side
+
+    def full(a):
+        return 0.024 + 0.016 * smooth(1.7, 2.3, abs(a))
 
     styles = {
-        "short": shell(short, lambda a: 0.022 + 0.012 * back(a)),
-        "swoop": shell(swoop, lambda a: 0.030 + 0.012 * front(a)),
-        "bob": shell(bob, lambda a: 0.032 + 0.030 * smooth(0.8, 1.2, abs(a))),
+        "short": shell(short, full),
+        "swoop": shell(swoop, lambda a: full(a) + 0.014 * front(a)),
+        "bob": shell(bob, lambda a: 0.032 + 0.034 * smooth(0.45, 1.25, abs(a))),
     }
 
-    neat = shell(lambda a: short(a) + 0.03 * back(a), lambda a: 0.022)
+    neat = shell(lambda a: short(a) + 0.02 * smooth(1.8, 2.4, abs(a)), full)
 
     def tie(y, z):
         ring = [(0.045 * cos(a), y + 0.045 * sin(a), z) for a in np.linspace(0, 2 * pi, 11)]
@@ -221,8 +244,11 @@ def hairstyles():
     bun = ball(0.082, 0.074, 0.072, "hair", 12, 9).move(0, 1.395, -0.375).bone("head")
     styles["bun"] = join(neat, bun, tie(1.40, -0.335))
 
-    path = [(0, 1.43, -0.33), (0, 1.41, -0.42), (0, 1.32, -0.475), (0, 1.20, -0.475), (0, 1.10, -0.44)]
-    tail = tube(path, [0.036, 0.062, 0.070, 0.055, 0.020], "hair", 10, up=(1, 0, 0))
+    path = [
+        (0, 1.435, -0.34), (0, 1.430, -0.40), (0, 1.385, -0.46), (0, 1.31, -0.485),
+        (0, 1.225, -0.480), (0, 1.145, -0.455), (0, 1.09, -0.425),
+    ]
+    tail = tube(path, [0.036, 0.060, 0.076, 0.080, 0.070, 0.046, 0.018], "hair", 10, up=(1, 0, 0))
 
     def swing(x, y, z):
         k = smooth(1.38, 1.12, y)
@@ -237,7 +263,7 @@ def hairstyles():
         (0.62, 1.545, 0.048), (0.22, 1.552, 0.046),
     ):
         for k in (-1, 1):
-            curls.append(ball(r, r * 0.92, r, "hair", 7, 5).move(*around(k * a, y, 0.004)))
+            curls.append(ball(r, r * 0.92, r, "hair", 8, 6).move(*around(k * a, y, 0.004)))
     styles["curls"] = join(*curls).bone("head")
     return styles
 
@@ -255,18 +281,22 @@ def moustache():
 
 
 def beard():
-    """Along the jaw, from one ear to the other, open around the mouth."""
-    n = 28
+    """From one sideburn to the other: down the cheeks and all around the chin."""
+    n = 32
+    upper = curve([(0, 1.212), (0.30, 1.222), (0.62, 1.288), (0.92, 1.375), (1.20, 1.455)])
+    lower = curve([(0, 1.090), (0.80, 1.092), (1.10, 1.120), (1.40, 1.240)])
     rows = []
-    for t, k in ((0, -0.1), (0.08, 0.6), (0.35, 1.0), (0.7, 1.0), (1.0, 0.5)):
+    for t, k in ((0, -0.10), (0.05, 0.60), (0.22, 1.0), (0.50, 1.12), (0.78, 1.05), (0.95, 0.75),
+                 (1.0, 0.1)):
         row = []
         for i in range(n + 1):
-            a = mix(-1.42, 1.42, i / n)
-            u = abs(a) / 1.42
-            top = mix(1.215, 1.40, smooth(0.16, 0.85, u))
-            low = mix(1.105, 1.30, smooth(0.35, 1.0, u))
-            row.append(round_head(a, mix(top, low, t), 0.034 * k * (1 - 0.55 * u**3)))
+            a = mix(-1.36, 1.36, i / n)
+            edge = 1 - smooth(1.18, 1.36, abs(a)) * 0.75
+            chin = 1 + 0.45 * smooth(0.7, 0.0, abs(a))
+            y = mix(upper(a), lower(a), t)
+            row.append(round_head(a, y, (0.030 * chin * k if k > 0 else -0.004) * edge))
         rows.append(row)
+    # Closed under the chin.
     return grid(rows, "hair", False).outward((0, 1.25, 0)).bone("head")
 
 

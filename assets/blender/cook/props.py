@@ -31,7 +31,7 @@ def knife():
     )
     handle = tube([(0, 0, -0.065), (0, 0, 0.0), (0, 0, 0.052)], [0.017, 0.019, 0.017], "blue", 8)
     collar = tube([(0, -0.004, 0.050), (0, -0.004, 0.060)], 0.016, "steel", 8)
-    return held(join(blade, handle, collar), 75).bone("knife")
+    return held(join(blade, handle, collar).scale(1.25).move(0, 0, 0.045), 75).bone("knife")
 
 
 def ladle():
@@ -62,8 +62,8 @@ def mug():
     ear = tube([(0, 0.034, 0.050), (0, 0.030, 0.082), (0, 0.0, 0.092), (0, -0.030, 0.080),
                 (0, -0.034, 0.048)], 0.0085, "enamel", 6, up=(1, 0, 0))
     # Its axis follows the thumb, its handle is in the palm.
-    shape = join(cup, rim, coffee, ear).turn("x", pi / 2).map(lambda x, y, z: (x, y, z))
-    return shape.move(-PALM_X - 0.012, SHOULDER[1] - 0.098, SHOULDER[2] + 0.004).bone("mug")
+    shape = join(cup, rim, coffee, ear).scale(1.3).turn("x", pi / 2)
+    return shape.move(-PALM_X - 0.030, SHOULDER[1] - 0.122, SHOULDER[2] + 0.012).bone("mug")
 
 
 def pan():
@@ -124,10 +124,10 @@ def card():
 
 
 def ticket():
-    shape = paper(0.095, 0.150, "blue", 3, 7)
+    shape = paper(0.140, 0.215, "blue", 4, 7)
     # Pinched at its top between the thumb and the palm, it hangs past the fingers.
     shape.turn("z", pi / 2).turn("x", pi / 2)
-    return shape.move(-PALM_X - 0.115, SHOULDER[1] - 0.026, SHOULDER[2] + 0.012).bone("ticket")
+    return shape.move(-PALM_X - 0.170, SHOULDER[1] - 0.030, SHOULDER[2] + 0.012).bone("ticket")
 
 
 def tray():

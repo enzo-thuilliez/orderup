@@ -5,8 +5,8 @@ only these positions matter. `packages/web/src/scene/cook/` animates them.
 """
 
 SHOULDER = (0.225, 0.955, -0.005)
-UPPER_ARM = 0.185
-FOREARM = 0.18
+UPPER_ARM = 0.205
+FOREARM = 0.200
 HIP = (0.115, 0.42, 0.0)
 KNEE_Y = 0.255
 ANKLE_Y = 0.09
@@ -52,7 +52,7 @@ for side, k in (("R", -1), ("L", 1)):
         f"wince{side}": (at, "head"),
         f"brow{side}": ((k * BROW[0], BROW[1], 0.3), "head"),
     }
-for mouth in ("smile", "grin", "oh", "wobble"):
+for mouth in ("smile", "frown", "grin", "oh", "wobble"):
     BONES[mouth] = ((*MOUTH, 0.31), "head")
 BONES["tongue"] = ((0.03, 1.25, 0.31), "head")
 

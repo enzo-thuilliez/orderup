@@ -39,7 +39,9 @@ def parts():
     extras = {"moustache": moustache(), "beard": beard(), "glasses": glasses()}
     out = {"body": join(b["torso"], b["apron"], b["arms"], b["legs"], h["head"], h["face"])}
     for name, shape in hat.items():
-        out[f"hat-{name}"] = shade(shape, [shape, h["head"]])
+        # The dots of the bandana would each get a dark ring.
+        near = 0.02 if name == "bandana" else 0.34
+        out[f"hat-{name}"] = shade(shape, [shape, h["head"]], near)
     for name, shape in hair.items():
         out[f"hair-{name}"] = shade(shape, [shape, h["head"], hat["toque"]], 0.2)
     for name, shape in extras.items():

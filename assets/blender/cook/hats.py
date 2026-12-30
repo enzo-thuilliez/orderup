@@ -86,21 +86,21 @@ def on_band(shape, y, off):
 def bandana():
     """A square of cloth tied at the back, tight on the skull."""
     rows = []
-    for i, y in enumerate((HAT_Y - 0.020, HAT_Y - 0.026, HAT_Y, 1.60, 1.645, 1.685, 1.712)):
-        off = (0.004, 0.017, 0.022, 0.021, 0.020, 0.020, 0.021)[i]
+    for i, y in enumerate((HAT_Y - 0.020, HAT_Y - 0.026, HAT_Y, 1.60, 1.65, 1.695, 1.725)):
+        off = (0.004, 0.017, 0.024, 0.024, 0.024, 0.026, 0.030)[i]
         row = []
         for j in range(N):
             a = 2 * pi * j / N
-            x, yy, z = round_head(a, min(y, 1.7215), off)
+            x, yy, z = round_head(a, y, off)
             row.append((x, yy + 0.014 * cos(a) * smooth(1.62, 1.54, y), z))
         rows.append(row)
-    cloth = grid(rows, "apron", True, None, (0, 1.748, 0)).outward((0, 1.6, 0))
+    cloth = grid(rows, "apron", True, None, (0, 1.768, 0)).outward((0, 1.6, 0))
     # Dots, so that it is not a plain cap from above.
     dots = []
     for y, n, phase in ((1.590, 9, 0.0), (1.668, 7, 0.4)):
         for j in range(n):
             a = phase + 2 * pi * j / n
-            p = np.array(round_head(a, y, 0.020))
+            p = np.array(round_head(a, y, 0.023))
             out = np.array(round_head(a, y, 0.1)) - p
             out[1] += 0.10 * smooth(1.55, 1.70, y) * 1.4
             out = out / np.linalg.norm(out)
@@ -162,7 +162,7 @@ def cap():
 
 def hats():
     out = {
-        "toque": join(band(0.095), puff(HAT_Y + 0.070, 0.255, 0.395, (0, 0), 9, 0.16, 0.300)),
+        "toque": join(band(0.110), puff(HAT_Y + 0.080, 0.400, 0.410, (0, -0.015), 9, 0.17, 0.306)),
         "floppy": join(
             band(0.070),
             puff(HAT_Y + 0.045, 0.250, 0.430, (0.100, -0.045), 10, 0.15, 0.300, 0.100),
@@ -176,10 +176,10 @@ def hats():
     piping = [
         hoop(radii(HAT_Y)[0] + 0.022, (radii(HAT_Y)[0] + 0.014) * 0.93 + 0.008, 0.007, 0.007, "hat",
              N, 4, HAT_Y + y, POWER).bone("head")
-        for y in (0.006, 0.116)
+        for y in (0.006, 0.126)
     ]
-    chef = puff(HAT_Y + 0.105, 0.345, 0.415, (0, -0.02), 9, 0.16, 0.312)
-    out["chef"] = join(band(0.130, "blue", 0.010), *piping, badge, chef)
+    chef = puff(HAT_Y + 0.118, 0.520, 0.430, (0, -0.02), 9, 0.16, 0.312)
+    out["chef"] = join(band(0.140, "blue", 0.010), *piping, badge, chef)
     return {name: tilt(shape) for name, shape in out.items()}
 
 
