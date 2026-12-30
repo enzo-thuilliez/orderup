@@ -4,7 +4,7 @@
  * handle stays on it while the door opens. Pure.
  */
 import data from '../scene/kitchenParts.json';
-import { STATIONS } from './layout';
+import { BACK_COUNTER, ISLAND, STATIONS } from './layout';
 import { movePose } from './moves';
 import type { Act } from './played';
 import { COOK_SCALE } from './pose';
@@ -46,6 +46,8 @@ export type Tool = 'knife' | 'ladle' | 'tongs' | 'turner' | 'sponge' | 'dish';
 export interface Bench {
   slot: number;
   kind: StationKind;
+  /** How far ahead its counter begins. */
+  edge: number;
   /** Something that doesn't move, by name (assets/blender/sets). */
   point(name: string): P;
   /** A point of a moving part, given in the part's own axes in metres, `since` into its action. */
@@ -118,9 +120,14 @@ function makeBench(slot: number): Bench {
     if (!place) throw new Error(`station ${slot} has no ${role} ${i}`);
     return place;
   };
+  const front =
+    STATIONS[slot]!.facing === 0
+      ? ISLAND.z - ISLAND.depth / 2
+      : BACK_COUNTER.z + BACK_COUNTER.depth / 2;
   return {
     slot,
     kind,
+    edge: Math.abs(front - STATIONS[slot]!.z) / COOK_SCALE,
     point(name) {
       const at = points[name];
       if (!at) throw new Error(`station ${slot} has no point ${name}`);

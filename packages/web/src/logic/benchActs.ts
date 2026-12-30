@@ -130,6 +130,16 @@ function onCounter(pose: Pose, side: Side, x: number, z = 0.6): void {
   grab(pose, side, at, { fingers: [-0.25, -0.05, 1], palm: DOWN, elbow: 0.7 }, 0);
 }
 
+/** As close to the counter as `gap` between it and the middle of the cook. */
+function near(bench: Bench, gap: number): number {
+  return bench.edge - gap;
+}
+
+function lean(out: Played, bench: Bench, gap: number, much: number): void {
+  atCounter(out, much);
+  out.pose.step = near(bench, gap);
+}
+
 /** For the acts that can't be done without a station. */
 function needed(bench: Bench | null | undefined): Bench {
   if (!bench) throw new Error('this act needs a station');
@@ -152,7 +162,7 @@ export const BENCH_ACTS = {
     const down = 1 - cut;
     const round = (beat % 6) / 6;
     const along = round < 0.86 ? 0 : Math.sin(((round - 0.86) / 0.14) * Math.PI);
-    if (bench) atCounter(out, 0.16);
+    if (bench) lean(out, bench, 0.33, 0.18);
     else out.eyes = { x: 0, y: -0.9 };
     alive(pose, t, 0.4);
     pose.hips.y -= down * 0.006;
@@ -196,7 +206,7 @@ export const BENCH_ACTS = {
     grab(
       pose,
       'left',
-      moved(at, m(0.105) + along * 0.02, m(0.062) + along * 0.015, 0.005),
+      moved(at, m(0.09) + along * 0.02, m(0.062) + along * 0.015, 0.005),
       { fingers: [-0.8, -0.3, 0.7], palm: [-0.15, -1, 0.05], elbow: 0.6 },
       0,
     );
@@ -205,7 +215,7 @@ export const BENCH_ACTS = {
   stir(out, t, { bench }) {
     const { pose } = out;
     const a = (t / 1.25) * TAU;
-    if (bench) atCounter(out, 0.1);
+    if (bench) lean(out, bench, 0.29, 0.12);
     else out.eyes = { x: 0, y: -0.9 };
     out.mood = 'calm';
     pose.hips.x = Math.sin(a - 0.9) * 0.014;
@@ -218,8 +228,8 @@ export const BENCH_ACTS = {
     const pot = bench.point('pot');
     pose.side = pot.x + 0.24;
     pose.head.yaw = -0.12;
-    dip(pose, pot, a, 0.024);
-    onCounter(pose, 'left', pot.x + 0.42);
+    dip(pose, pot, a, 0.02);
+    onCounter(pose, 'left', pot.x + 0.42, bench.edge + 0.1);
   },
 
   taste(out, t, { bench }) {
@@ -238,7 +248,7 @@ export const BENCH_ACTS = {
     ]);
     // The verdict: a small nod, eyes closed.
     const nod = c > 1.35 && c < 2.3 ? Math.sin((c - 1.35) * 9) * 0.06 : 0;
-    if (bench) atCounter(out, 0.1);
+    if (bench) lean(out, bench, 0.29, 0.12);
     else out.eyes = { x: 0, y: -0.9 };
     if (up > 0.3) delete out.eyes;
     out.mood = c > 1.1 && c < 2.3 ? 'happy' : 'calm';
@@ -264,16 +274,16 @@ export const BENCH_ACTS = {
     const pot = bench.point('pot');
     pose.side = pot.x + 0.24;
     pose.head.yaw = -0.12 + up * 0.06;
-    // Straight up over the rim, then to the mouth.
-    dip(pose, pot, 0, 0);
-    const { right } = pose;
-    const rise = ease(up * 2);
-    const over = ease(up * 2 - 1);
-    right.y += rise * 0.2 + over * 0.1;
-    right.out += (0.07 - right.out) * over;
-    right.z += (0.4 - right.z) * over;
-    right.elbow += up * 0.15;
-    onCounter(pose, 'left', pot.x + 0.42);
+    // Up over the rim, then its cup comes to the mouth.
+    const rise = ease(up * 2.6);
+    const over = ease(up * 1.5 - 0.5);
+    const cup = between(moved(pot, 0, m(0.048) + rise * 0.11, 0.015), mouth(pose), over);
+    use(pose, 'ladle', cup, {
+      fingers: mixed(STIRRING.fingers, SIPPING.fingers, over),
+      palm: mixed(STIRRING.palm, SIPPING.palm, over),
+      elbow: 0.95 - over * 0.3,
+    });
+    onCounter(pose, 'left', pot.x + 0.42, bench.edge + 0.1);
   },
 
   drawer(out, t, { bench }) {
@@ -318,7 +328,7 @@ export const BENCH_ACTS = {
     const b = needed(bench);
     const c = t % 1.9;
     const up = c > 1.14 ? Math.sin(((c - 1.14) / 0.76) * Math.PI) : 0;
-    pose.step = 0.16;
+    pose.step = near(b, 0.36);
     pose.side = b.on('salad-bowl', [0, 0, 0]).x;
     pose.hips.y = -0.012 + up * 0.012;
     pose.spine.pitch = 0.1 - up * 0.06;
@@ -351,7 +361,7 @@ export const BENCH_ACTS = {
     ]);
     const handle = b.on('basket', [0, 0.155, 0.25], c);
     pose.side = b.on('basket', [0, 0, 0]).x + 0.18;
-    pose.step = 0.12;
+    pose.step = near(b, 0.28);
     pose.hips.y = -0.01 + up * 0.01;
     pose.spine.pitch = 0.1;
     pose.spine.yaw = -0.14;
@@ -369,7 +379,7 @@ export const BENCH_ACTS = {
     const b = needed(bench);
     const c = t % 1.3;
     const k = wave(t, 1.3);
-    atCounter(out, 0.17 + k * 0.05);
+    lean(out, b, 0.31, 0.18 + k * 0.05);
     pose.side = b.on('pin', [0, 0, 0]).x;
     pose.hips.z = -0.02 + k * 0.035;
     pose.head.pitch = 0.16;
@@ -398,7 +408,7 @@ export const BENCH_ACTS = {
     const dial = b.point('dial');
     const handle = b.point('handle');
     pose.side = (dial.x + handle.x) / 2 - 0.02;
-    pose.step = 0.2;
+    pose.step = near(b, 0.33);
     pose.spine.pitch = 0.12;
     pose.head.pitch = 0.12;
     pose.head.roll = wave(t, 2.1) * 0.08 * on + buzz * 2;
@@ -418,8 +428,9 @@ export const BENCH_ACTS = {
   scrub(out, t, { bench }) {
     const { pose } = out;
     const a = (t / 0.62) * TAU;
-    const sink = needed(bench).point('sink');
-    pose.step = 0.18;
+    const b = needed(bench);
+    const sink = b.point('sink');
+    pose.step = near(b, 0.31);
     pose.side = sink.x - 0.06;
     pose.hips.x = Math.sin(a) * 0.006;
     pose.spine.pitch = 0.12;
@@ -451,7 +462,7 @@ export const BENCH_ACTS = {
       [2.8, 1],
       [3, 0],
     ]);
-    pose.step = 0.2;
+    pose.step = near(b, 0.27);
     pose.side = lever.x - 0.24;
     pose.spine.pitch = 0.15;
     pose.head.pitch = 0.16;
@@ -512,7 +523,7 @@ export const BENCH_ACTS = {
       [3.2, 0],
     ]);
     const look = wave(t - 0.8, 1.7) * open;
-    pose.side = 0.74;
+    pose.side = 0.78 + open * 0.14;
     pose.step = 0.02 - open * 0.08;
     pose.hips.y = -0.03 * open;
     pose.hips.pitch = 0.05 * open;
@@ -548,7 +559,7 @@ export const BENCH_ACTS = {
     const up = Math.sin(air * Math.PI);
     const handle = b.on('pan', [0, 0.07, 0.31], c);
     pose.side = handle.x + 0.17;
-    pose.step = 0.08;
+    pose.step = near(b, 0.4);
     pose.hips.y = -0.012 - Math.max(0, dip) * 0.02;
     pose.spine.pitch = 0.08 + dip * 0.04;
     pose.spine.yaw = -0.16;
@@ -572,9 +583,15 @@ export const BENCH_ACTS = {
       [1.8, 1],
       [2.35, 0],
     ]);
-    pose.side = b.on('lid', [0, 0, 0]).x - 0.14;
-    pose.step = 0.22;
-    pose.spine.pitch = 0.16 + open * 0.06;
+    pose.side = b.on('lid', [0, 0, 0]).x - 0.08;
+    pose.step = near(b, 0.23);
+    // On its toes: it is a tall pot.
+    pose.hips.y = 0.034;
+    pose.hips.z = 0.05;
+    pose.hips.pitch = 0.1;
+    for (const foot of [pose.rightFoot, pose.leftFoot])
+      Object.assign(foot, { y: 0.034, pitch: 0.3 });
+    pose.spine.pitch = 0.22 + open * 0.1;
     pose.spine.yaw = -0.05;
     // The nose over the pot.
     pose.head.pitch = 0.16 + open * 0.1;
@@ -633,13 +650,36 @@ export const BENCH_ACTS = {
   },
 } satisfies Partial<Record<Act, Player>>;
 
+/** How a hand holds the ladle: leaning on the rim, and with its cup at the mouth. */
+const STIRRING = tilted({ fingers: [-0.55, 0, 0.8], palm: [-0.8, 0, -0.55] }, 0.62);
+const SIPPING: Hold = { fingers: [0.1, 0.12, 1], palm: [0, 1, -0.12] };
+
 /** The ladle near the bottom of the pot, going round. */
 function dip(pose: Pose, pot: P, a: number, round: number): void {
-  use(pose, 'ladle', moved(pot, Math.sin(a) * round, m(0.048), Math.cos(a) * round), {
-    fingers: [-0.55 + Math.sin(a) * 0.1, Math.cos(a) * 0.1, 0.8],
-    palm: [-0.8, 0, -0.55],
+  const [x, z] = [Math.sin(a) * round, Math.cos(a) * round];
+  const { fingers: f, palm } = STIRRING;
+  use(pose, 'ladle', moved(pot, x, m(0.048), 0.015 + z), {
+    fingers: [f[0] + x * 4, f[1] + z * 4, f[2]],
+    palm,
     elbow: 0.95,
   });
+}
+
+/** Leans the top of a held tool back towards the cook. */
+function tilted({ fingers, palm }: Hold, angle: number): Hold {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const back = ([x, y, z]: Vec): Vec => [x, y * c + z * s, z * c - y * s];
+  return { fingers: back(fingers), palm: back(palm) };
+}
+
+function mixed(a: Vec, b: Vec, k: number): Vec {
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+}
+
+/** About where it is in a pose, for a spoon. */
+function mouth({ side, step, spine }: Pose): P {
+  return { x: side, y: 1.235, z: step + 0.37 + spine.pitch * 0.35 };
 }
 
 function potInHand(out: Played, a: number): void {
@@ -688,7 +728,7 @@ function turning(tool: 'tongs' | 'turner'): Player {
     const over = ease((s - FLIP.at - 0.45) / (FLIP.every - FLIP.at - 0.5));
     const air = s > FLIP.at && s < FLIP.at + FLIP.air;
     pose.side = (here.x + next.x) / 2 + 0.16;
-    pose.step = 0.12;
+    pose.step = near(b, 0.4);
     pose.hips.y = -0.012 + flick * 0.008;
     pose.spine.pitch = 0.12 - flick * 0.05;
     pose.spine.yaw = -0.08;
