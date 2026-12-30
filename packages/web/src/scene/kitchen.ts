@@ -3,6 +3,7 @@
  * door and the patio. All procedural, colours from the palette.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   BACK_COUNTER,
   BELL,
@@ -17,6 +18,7 @@ import {
   WALL_HEIGHT,
 } from '../logic/layout';
 import { palette } from '../palette';
+import { bakeStatic, dynamic } from './bake';
 import { box, mat, mesh, ownMat } from './materials';
 
 export const COUNTER_HEIGHT = 0.95;
@@ -51,7 +53,11 @@ export function buildKitchen(): Kitchen {
   const { bell, rail } = buildPass(group);
   buildPatio(group);
   buildLights(group);
+  // ~200 props become a handful of meshes; walls, flames, bell and rail stay on their own.
+  bakeStatic(group);
+  bakeStatic(bell);
 
+  const flame = new THREE.Matrix4();
   let lastFade: boolean[] = [];
   return {
     group,
@@ -73,10 +79,13 @@ export function buildKitchen(): Kitchen {
       const hit = ringing && phase < 0.35;
       bell.rotation.z = hit ? Math.sin(phase * 40) * 0.18 * (1 - phase / 0.35) : 0;
       bell.position.y = COUNTER_HEIGHT + (hit ? 0.01 : 0);
-      for (const [i, f] of flames.entries()) {
+      for (let i = 0; i < flames.count; i++) {
         const s = 0.85 + 0.15 * Math.sin(t * 9 + i * 1.7) + 0.08 * Math.sin(t * 23 + i);
-        f.scale.set(1, s, 1);
+        flames.getMatrixAt(i, flame);
+        flame.elements[5] = s;
+        flames.setMatrixAt(i, flame);
       }
+      flames.instanceMatrix.needsUpdate = true;
     },
   };
 }
@@ -122,9 +131,20 @@ function buildWalls(group: THREE.Group): Wall[] {
   const walls: Wall[] = [];
   const add = (meshes: THREE.Mesh[], outside: Wall['outside']) => {
     const material = ownMat(palette.wall);
-    for (const m of meshes) {
-      m.material = material;
-      group.add(m);
+    const [first, ...rest] = meshes;
+    const wall = dynamic(first!);
+    wall.material = material;
+    group.add(wall);
+    // One mesh per wall: they fade as a whole.
+    if (rest.length) {
+      const geometry = mergeGeometries(
+        meshes.map((m) => {
+          m.updateMatrix();
+          return m.geometry.clone().applyMatrix4(m.matrix);
+        }),
+      );
+      wall.geometry = geometry;
+      wall.position.set(0, 0, 0);
     }
     walls.push({ material, outside });
   };
@@ -229,8 +249,7 @@ function buildWalls(group: THREE.Group): Wall[] {
 }
 
 /** Back counter with stoves, islands with cutting boards. Returns the flames to animate. */
-function buildStations(group: THREE.Group): THREE.Object3D[] {
-  const flames: THREE.Object3D[] = [];
+function buildStations(group: THREE.Group): THREE.InstancedMesh {
   const H = COUNTER_HEIGHT;
   const bc = BACK_COUNTER;
   const bw = bc.maxX - bc.minX;
@@ -251,14 +270,18 @@ function buildStations(group: THREE.Group): THREE.Object3D[] {
   shadeMat.side = THREE.DoubleSide;
   const flameGeo = new THREE.ConeGeometry(0.07, 0.14, 5);
   const flameMat = mat(palette.flame, { emissive: palette.flame });
-  for (const x of ISLAND_XS) {
+  const flames = new THREE.InstancedMesh(flameGeo, flameMat, ISLAND_XS.length * 2);
+  flames.receiveShadow = true;
+  flames.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  group.add(flames);
+  for (const [i, x] of ISLAND_XS.entries()) {
     // Stove on the back counter.
     group.add(box(1.0, 0.06, 0.7, mat(palette.darkSteel), x, H, bc.z));
-    for (const dx of [-0.25, 0.25]) {
-      const f = mesh(flameGeo, flameMat, x + dx, H + 0.1, bc.z + 0.05);
-      f.castShadow = false;
-      flames.push(f);
-      group.add(f);
+    for (const [j, dx] of [-0.25, 0.25].entries()) {
+      flames.setMatrixAt(
+        i * 2 + j,
+        new THREE.Matrix4().makeTranslation(x + dx, H + 0.1, bc.z + 0.05),
+      );
     }
     const pot = mesh(
       new THREE.CylinderGeometry(0.2, 0.17, 0.26, 8),
@@ -362,12 +385,12 @@ function buildPass(group: THREE.Group): { bell: THREE.Group; rail: THREE.Group }
   );
   bar.rotation.z = Math.PI / 2;
   group.add(bar);
-  const rail = new THREE.Group();
+  const rail = dynamic(new THREE.Group());
   rail.position.set(0, RAIL_Y, RAIL_Z + 0.03);
   group.add(rail);
 
   // The service bell.
-  const bell = new THREE.Group();
+  const bell = dynamic(new THREE.Group());
   bell.position.set(BELL.x, H, BELL.z);
   const brass = mat(palette.brass, { roughness: 0.3 });
   bell.add(

@@ -21,6 +21,9 @@ export const QUIET_ASYNC_HOOKS_VERSION = '2.1.119';
 /** First Claude Code release with exec-form command hooks (`args`, no shell). */
 export const EXEC_FORM_HOOKS_VERSION = '2.1.139';
 
+/** First Claude Code release with the `Interrupt` hook. */
+export const INTERRUPT_HOOK_VERSION = '2.1.335';
+
 export interface Io {
   out(text: string): void;
   /**
@@ -70,6 +73,7 @@ export function hookOptions(port: number, claude: string | null, node: string): 
     node,
     async: atLeast(claude, QUIET_ASYNC_HOOKS_VERSION),
     execForm: atLeast(claude, EXEC_FORM_HOOKS_VERSION),
+    interrupt: atLeast(claude, INTERRUPT_HOOK_VERSION),
   };
 }
 

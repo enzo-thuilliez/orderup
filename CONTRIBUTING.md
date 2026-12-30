@@ -29,7 +29,7 @@ npm run dev      # server on http://127.0.0.1:7717, kitchen on http://localhost:
 | `npm run smoke`        | Pack `orderup-cli`, install it, run it     |
 | `npm run demo:record`  | Record `docs/assets/demo.gif` from `?demo` |
 
-CI runs `lint`, `format:check`, `typecheck`, `test`, `build` and `smoke` on Node 22.13 and 24, on every push to `main` and every PR, then smoke-tests the packed CLI on macOS and Windows. The `ci-pass` check is green only if all of it is.
+CI runs `lint`, `format:check`, `typecheck`, `test`, `build` and `smoke` on Node 22.13 and 24, on every push to `main` and every PR, then smoke-tests the packed CLI on macOS and Windows. The `ci-pass` check is green only if all of it is, except the smoke test on Apple silicon Macs: GitHub often has no machine for it, so it doesn't block a merge and is checked before each release.
 
 ## Workflow
 
@@ -55,6 +55,13 @@ trust dialog. Deny rules (no force pushes, no pushes to `main`) apply either way
 - [CHANGELOG.md](CHANGELOG.md) under `Unreleased` for user-visible changes, plus a changeset
   (`npx changeset`) if `orderup-cli` needs a release for it. See
   [docs/releasing.md](docs/releasing.md).
+
+## Adding a model or a sound
+
+Read [ADR-018](DECISIONS.md#adr-018-bundled-gltf-assets) first. In short: CC0 or made by us,
+committed to the repo, a row in `ASSETS.md` with its source and licence, 3 MB for all of them
+together. Generated models need a plan that gives you ownership of the output: Meshy's free plan
+does not.
 
 ## Testing hooks safely
 

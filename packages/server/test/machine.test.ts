@@ -113,4 +113,113 @@ describe('reduce', () => {
   it('ignores end for an unknown session', () => {
     expect(reduce(undefined, { sessionId: 'x', at: 1, type: 'end' })).toBeNull();
   });
+
+  describe('subagents with SubagentStart / SubagentStop', () => {
+    const launch = (id: string, type = 'Explore'): EventInput => ({
+      type: 'tool.start',
+      tool: 'Agent',
+      target: null,
+      subagent: { id, type },
+    });
+    const start = (agentId: string): EventInput => ({
+      type: 'subagent.start',
+      agentId,
+      agentType: 'Explore',
+    });
+    const launched = (subagentId: string, agentId: string): EventInput => ({
+      type: 'tool.end',
+      subagentId,
+      agentId,
+      background: true,
+    });
+    const read = (by: string, target: string): EventInput => ({
+      type: 'tool.start',
+      tool: 'Read',
+      target,
+      by,
+    });
+    const last = (...events: EventInput[]) => run(...events).at(-1)!;
+    const ids = (s: SessionView) => s.subagents.map((a) => [a.subagentId, a.agentId]);
+
+    it('keeps a background commis, whichever of the two hooks comes first', () => {
+      expect(ids(last(launch('t1'), start('a1'), launched('t1', 'a1')))).toEqual([['t1', 'a1']]);
+      expect(ids(last(launch('t1'), launched('t1', 'a1'), start('a1')))).toEqual([['t1', 'a1']]);
+      expect(ids(last(start('a1'), launch('t1'), launched('t1', 'a1')))).toEqual([['a1', 'a1']]);
+    });
+
+    it('shows each parallel subagent its own work, and leaves the chef alone', () => {
+      const s = last(
+        launch('t1'),
+        launch('t2'),
+        start('a1'),
+        start('a2'),
+        read('a2', 'b.ts'),
+        read('a1', 'a.ts'),
+      );
+      expect(s.activity?.tool).toBe('Agent');
+      expect(s.subagents.map((a) => a.activity?.target)).toEqual(['a.ts', 'b.ts']);
+    });
+
+    it('sends the right commis home when parallel starts were linked crosswise', () => {
+      const s = last(launch('t1'), launch('t2'), start('a2'), start('a1'), {
+        type: 'tool.end',
+        subagentId: 't1',
+        agentId: 'a1',
+      });
+      expect(s.subagents.map((a) => a.agentId)).toEqual(['a2']);
+    });
+
+    it('leaves the chef done while a subagent works after the turn', () => {
+      const s = last(
+        launch('t1'),
+        start('a1'),
+        launched('t1', 'a1'),
+        { type: 'stop' },
+        read('a1', 'a.ts'),
+      );
+      expect(s).toMatchObject({ state: 'done', activity: null });
+      expect(s.subagents).toMatchObject([{ state: 'working', activity: { target: 'a.ts' } }]);
+      const after = reduce(s, { sessionId: 's1', at: 9000, type: 'subagent.stop', agentId: 'a1' });
+      expect(after).toMatchObject({ state: 'done', subagents: [] });
+    });
+
+    it('drops commis that Stop no longer lists as running', () => {
+      const s = last(launch('t1'), launch('t2'), start('a1'), start('a2'), {
+        type: 'stop',
+        running: ['a2'],
+      });
+      expect(s.subagents.map((a) => a.agentId)).toEqual(['a2']);
+    });
+
+    it('ignores the stop of an unknown subagent', () => {
+      const before = [launch('t1'), start('a1')];
+      expect(ids(last(...before, { type: 'subagent.stop', agentId: 'other' }))).toEqual(
+        ids(last(...before)),
+      );
+    });
+
+    it('shows work of an unknown subagent as the chef’s, as before', () => {
+      expect(last({ type: 'prompt' }, read('other', 'a.ts'))).toMatchObject({
+        state: 'working',
+        activity: { target: 'a.ts' },
+        subagents: [],
+      });
+    });
+
+    it('rings for a waiting subagent until that one goes on', () => {
+      const waiting = [
+        launch('t1'),
+        launch('t2'),
+        start('a1'),
+        start('a2'),
+        { type: 'waiting', by: 'a1' } as const,
+      ];
+      expect(last(...waiting, read('a2', 'b.ts')).state).toBe('waiting');
+      expect(last(...waiting, { type: 'tool.end', by: 'a1' }).state).toBe('working');
+      expect(last(...waiting, { type: 'subagent.stop', agentId: 'a1' }).state).toBe('working');
+      expect(last(launch('t1'), start('a1'), { type: 'waiting' }, read('a1', 'a.ts')).state).toBe(
+        'waiting',
+      );
+    });
+  });
 });

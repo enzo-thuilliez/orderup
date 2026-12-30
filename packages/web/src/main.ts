@@ -1,15 +1,30 @@
 import type { ServerMessage } from 'orderup-shared';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { Chimes } from './audio/chimes';
 import { CameraRig } from './controls/cameraRig';
 import { DemoFeed, demoCount, isDemo } from './demo/script';
+import {
+  badgeIcon,
+  initialAlerts,
+  stepAlerts,
+  tabTitle,
+  waitingCount,
+  type Alerts,
+} from './logic/alerts';
 import { displayName, nearest } from './logic/cook';
+import { needsYou, nextWaiting, trackWaiting } from './logic/needsYou';
+import { frameDue, frameInterval } from './logic/pace';
+import { loadSettings, saveSettings } from './logic/settings';
 import { Connection, readCommandToken, socketUrl } from './net/connection';
 import { applyMessage, initialState, withStatus, type ConnectionStatus } from './net/store';
 import { css, palette } from './palette';
 import { Cooks } from './scene/cooks';
 import { buildKitchen } from './scene/kitchen';
+import { AlertSettingsPanel } from './ui/alertSettings';
 import { Hud, hudText } from './ui/hud';
+import { NeedsYouList } from './ui/needsYouList';
+import { Notifier } from './ui/notifier';
 import { Panel } from './ui/panel';
 
 /** How close (m) a cook must be to the spot in front of the walker to be waved at or opened. */
@@ -47,7 +62,9 @@ container.appendChild(labels.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(palette.night);
-scene.fog = new THREE.Fog(palette.night, 28, 60);
+/** Hides the edge of the ground. Starts past the kitchen, however far the camera stands. */
+const fog = new THREE.Fog(palette.night, 28, 60);
+scene.fog = fog;
 
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 120);
 const kitchen = buildKitchen();
@@ -66,15 +83,66 @@ motionQuery.addEventListener('change', (e) => {
   cooks.setReducedMotion(reducedMotion);
 });
 
+// --- Alerts ------------------------------------------------------------------------------------
+
+let settings = loadSettings();
+const chimes = new Chimes();
+for (const gesture of ['pointerdown', 'keydown']) {
+  window.addEventListener(gesture, () => chimes.unlock(), { capture: true });
+}
+const notifier = new Notifier((id) => visit(id));
+const alertSettings = new AlertSettingsPanel(overlay, settings, {
+  onChange: (next) => {
+    settings = next;
+    saveSettings(next);
+  },
+  onTest: () => chimes.play('bell', settings.volume),
+  requestPermission: () => notifier.request(),
+  permission: () => notifier.permission,
+});
+
+const waitingList = new NeedsYouList(overlay, (id) => visit(id));
+let waitingSince: ReadonlyMap<string, number> = new Map();
+
+const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
+const plainIcon = icon.href;
+const plainTitle = document.title;
+let badge = 0;
+
+function announce(alerts: Alerts): void {
+  if (alerts.sound && settings.sound) chimes.play(alerts.sound, settings.volume);
+  for (const id of alerts.resolved) notifier.clear(id);
+  const session = alerts.waiting ? state.sessions.get(alerts.waiting) : undefined;
+  if (session && settings.notifications && !demo && !document.hasFocus()) {
+    // Our own bell already rang: no second sound from the system.
+    notifier.show(session, settings.sound);
+  }
+  const waiting = waitingCount(state.sessions.values());
+  if (waiting === badge) return;
+  badge = waiting;
+  document.title = tabTitle(plainTitle, waiting);
+  icon.href = badgeIcon(plainIcon, waiting, {
+    badge: css(palette.tomato),
+    text: css(palette.ticket),
+  });
+}
+
 // --- Data: the server's WebSocket, or the scripted demo ---------------------------------------
 
 const demo = isDemo(location.search);
 let state = initialState(demo ? 'demo' : 'connecting');
 let dirty = true;
+let alertState = initialAlerts();
 
 function dispatch(msg: ServerMessage): void {
   state = applyMessage(state, msg);
+  waitingSince = trackWaiting(waitingSince, state.sessions.values());
   dirty = true;
+  // Not in the frame loop: a background tab draws no frame, and that is when you need the bell.
+  if (state.status === 'incompatible') return;
+  const step = stepAlerts(alertState, msg, performance.now());
+  alertState = step.state;
+  announce(step.alerts);
 }
 
 function setStatus(status: ConnectionStatus): void {
@@ -94,10 +162,20 @@ if (demo) {
   conn.start();
 }
 
+/** Draw at full rate for a moment: poses blend, labels pop, the camera eases out. */
+const AWAKE_MS = 400;
+let awakeUntil = 0;
+function wake(): void {
+  awakeUntil = performance.now() + AWAKE_MS;
+}
+rig.onMove(wake);
+
 function refresh(): void {
   dirty = false;
+  wake();
   cooks.sync(state.sessions);
   panel.update(state.sessions, Date.now());
+  waitingList.update(needsYou(state.sessions, waitingSince), Date.now());
   hud.setText(hudText(state.status, state.sessions.size, { serverProtocol: state.serverProtocol }));
 }
 
@@ -130,11 +208,42 @@ function openPanel(id: string): void {
   rig.unlock();
 }
 
-rig.onChange((mode) => hud.setMode(mode, rig.locked));
-hud.setMode(rig.mode, false);
+/** Fly to a cook in the overview and open its panel. */
+function visit(id: string): void {
+  // The scene may lag behind the data: a background tab draws no frame.
+  if (dirty) refresh();
+  const spot = cooks.destination(id);
+  if (!spot) return;
+  rig.visit(spot, reducedMotion);
+  openPanel(id);
+}
+
+/** Whether the keyboard is in the overlay. A mouse click doesn't put it there (see below). */
+function inOverlay(): boolean {
+  return document.activeElement !== null && overlay.contains(document.activeElement);
+}
+
+// A clicked button keeps the focus, and Tab would then move on from it instead of walking.
+overlay.addEventListener('click', (e) => {
+  const focused = document.activeElement;
+  if (e.detail === 0 || alertSettings.open || focused instanceof HTMLInputElement) return;
+  if (inOverlay()) (focused as HTMLElement).blur();
+});
+
+const touchQuery = window.matchMedia('(hover: none) and (pointer: coarse)');
+const updateHelp = () => hud.setMode(rig.mode, rig.locked, touchQuery.matches);
+rig.onChange(updateHelp);
+touchQuery.addEventListener('change', updateHelp);
+updateHelp();
 
 window.addEventListener('keydown', (e) => {
   const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+  if (e.code === 'Escape' && alertSettings.open) {
+    alertSettings.close();
+    return;
+  }
+  // Tab moves through the overlay once the keyboard is in it.
+  if (e.code === 'Tab' && (alertSettings.open || inOverlay())) return;
   if (e.code === 'Tab') {
     e.preventDefault();
     panel.close();
@@ -143,7 +252,22 @@ window.addEventListener('keydown', (e) => {
   }
   if (typing) return;
   if (e.code === 'Escape') {
+    (document.activeElement as HTMLElement | null)?.blur();
     panel.close();
+    return;
+  }
+  if (e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const id = nextWaiting(needsYou(state.sessions, waitingSince), panel.openId);
+    if (id) {
+      visit(id);
+      panel.focus();
+    }
+    return;
+  }
+  if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    rig.releaseKeys();
+    rig.unlock();
+    alertSettings.toggle();
     return;
   }
   if (rig.mode !== 'walk') return;
@@ -174,7 +298,12 @@ window.addEventListener('blur', () => rig.releaseKeys());
 const down = new THREE.Vector2();
 renderer.domElement.addEventListener('pointerdown', (e) => down.set(e.clientX, e.clientY));
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (rig.mode !== 'orbit' || down.distanceTo(new THREE.Vector2(e.clientX, e.clientY)) > 5) return;
+  const touch = e.pointerType === 'touch';
+  // A finger is less steady than a mouse.
+  const slack = touch ? 12 : 5;
+  if (rig.mode !== 'orbit' || down.distanceTo(new THREE.Vector2(e.clientX, e.clientY)) > slack) {
+    return;
+  }
   const rect = renderer.domElement.getBoundingClientRect();
   const ndc = new THREE.Vector2(
     ((e.clientX - rect.left) / rect.width) * 2 - 1,
@@ -182,12 +311,17 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   );
   const ray = new THREE.Raycaster();
   ray.setFromCamera(ndc, camera);
-  const id = cooks.pick(ray);
+  const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  const id = cooks.pick(ray) ?? (touch ? cooks.pickNear(at, view(), 28) : null);
   if (id) openPanel(id);
   else panel.close();
 });
 
 // --- Loop --------------------------------------------------------------------------------------
+
+function view() {
+  return { camera, width: container.clientWidth, height: container.clientHeight };
+}
 
 function resize(): void {
   const { clientWidth: w, clientHeight: h } = container;
@@ -195,6 +329,8 @@ function resize(): void {
   labels.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  rig.frame();
+  wake();
 }
 window.addEventListener('resize', resize);
 resize();
@@ -217,8 +353,17 @@ let perfCpu = 0;
 let perfAnim = 0;
 let perfSince = performance.now();
 
+let lastDrawn = -Infinity;
+
 renderer.setAnimationLoop((now) => {
   const frameStart = performance.now();
+  const interval = frameInterval({
+    moving: dirty || frameStart < awakeUntil || cooks.moving,
+    cooks: cooks.count,
+    reducedMotion,
+  });
+  if (!frameDue(frameStart, lastDrawn, interval)) return;
+  lastDrawn = frameStart;
   timer.update(now);
   const dt = Math.min(timer.getDelta(), 0.25);
   elapsed += dt;
@@ -228,9 +373,12 @@ renderer.setAnimationLoop((now) => {
   if (panelTick > 0.5) {
     panelTick = 0;
     panel.update(state.sessions, Date.now());
+    waitingList.update(needsYou(state.sessions, waitingSince), Date.now());
   }
 
   rig.update(dt);
+  fog.near = Math.max(28, rig.distance + 10);
+  fog.far = fog.near + 32;
   const animStart = performance.now();
   cooks.update(dt);
   perfAnim += performance.now() - animStart;
@@ -250,6 +398,7 @@ renderer.setAnimationLoop((now) => {
 
   renderer.render(scene, camera);
   labels.render(scene, camera);
+  cooks.keepLabelsInside(view());
 
   if (perf) {
     perfFrames++;

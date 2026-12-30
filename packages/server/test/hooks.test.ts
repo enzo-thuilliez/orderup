@@ -14,6 +14,7 @@ describe('normalizeHook', () => {
       type: 'session.start',
     });
     expect(hook('Stop')?.type).toBe('stop');
+    expect(hook('Interrupt', { reason: 'permission_denied' })?.type).toBe('interrupt');
     expect(hook('SessionEnd', { reason: 'exit' })?.type).toBe('end');
   });
 
@@ -56,6 +57,53 @@ describe('normalizeHook', () => {
     ).toBe('waiting');
     expect(hook('Notification', { notification_type: 'idle_prompt' })).toBeNull();
     expect(hook('Notification', { message: 'Claude is waiting for your input' })).toBeNull();
+  });
+
+  it('says which subagent a hook fired in', () => {
+    const inside = { agent_id: 'a1', agent_type: 'Explore', tool_name: 'Read' };
+    for (const name of ['PreToolUse', 'PostToolUse', 'PermissionRequest', 'Notification']) {
+      expect(hook(name, inside)).toMatchObject({ by: 'a1' });
+      expect(hook(name, { tool_name: 'Read' })).not.toHaveProperty('by');
+    }
+  });
+
+  it('maps SubagentStart and SubagentStop, ignoring internal agents and missing ids', () => {
+    expect(hook('SubagentStart', { agent_id: 'a1', agent_type: 'Explore' })).toMatchObject({
+      type: 'subagent.start',
+      agentId: 'a1',
+      agentType: 'Explore',
+    });
+    expect(hook('SubagentStop', { agent_id: 'a1' })).toMatchObject({
+      type: 'subagent.stop',
+      agentId: 'a1',
+    });
+    expect(hook('SubagentStart', { agent_id: 'a1', agent_type: '' })).toBeNull();
+    expect(hook('SubagentStart', { agent_type: 'Explore' })).toBeNull();
+    expect(hook('SubagentStop')).toBeNull();
+  });
+
+  it('tells a background launch from a finished Agent call', () => {
+    const call = { tool_name: 'Agent', tool_use_id: 't1' };
+    const end = (tool_response?: unknown) => hook('PostToolUse', { ...call, tool_response });
+    expect(end({ agentId: 'a1', status: 'async_launched' })).toMatchObject({
+      subagentId: 't1',
+      agentId: 'a1',
+      background: true,
+    });
+    expect(end({ agentId: 'a1', status: 'completed' })).not.toHaveProperty('background');
+    expect(end('text')).not.toHaveProperty('agentId');
+  });
+
+  it('reads the ids of background tasks from Stop, never their description', () => {
+    const background_tasks = [{ id: 'a1', type: 'subagent', description: 'secret' }, null, {}];
+    expect(hook('Stop', { background_tasks })).toEqual({
+      sessionId: 's1',
+      at: 1000,
+      cwd: '/code/app',
+      type: 'stop',
+      running: ['a1'],
+    });
+    expect(hook('Stop')).not.toHaveProperty('running');
   });
 
   it('ignores unknown events and invalid payloads', () => {
