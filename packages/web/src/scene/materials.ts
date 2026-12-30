@@ -52,16 +52,3 @@ export function boxGeo(w: number, h: number, d: number): THREE.BoxGeometry {
   }
   return g;
 }
-
-/** A box whose bottom sits at `y`. */
-export function box(
-  w: number,
-  h: number,
-  d: number,
-  material: THREE.Material,
-  x: number,
-  y: number,
-  z: number,
-): THREE.Mesh {
-  return mesh(boxGeo(w, h, d), material, x, y + h / 2, z);
-}

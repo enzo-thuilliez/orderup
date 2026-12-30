@@ -1,0 +1,515 @@
+{
+  "stations": [
+    {
+      "kind": "prep",
+      "left": {
+        "rest": [-5.76, 1.015, -0.42],
+        "board": [-5.83, 1.035, -0.23],
+        "drawer": [-5.93, 0.77, -0.48]
+      },
+      "right": {
+        "rest": [-6.24, 1.015, -0.42],
+        "knife": [-6.04, 1.035, -0.1],
+        "drawer": [-6.07, 0.77, -0.48]
+      }
+    },
+    {
+      "kind": "salad",
+      "left": { "rest": [-2.76, 0.98, -0.44], "bowl": [-2.81, 1.2, -0.38] },
+      "right": {
+        "rest": [-3.24, 0.98, -0.44],
+        "bowl": [-3.19, 1.2, -0.38],
+        "plates": [-3.6, 1.08, -0.4]
+      }
+    },
+    {
+      "kind": "grill",
+      "left": { "rest": [0.24, 1.0, -0.45], "tongs": [0.36, 1.04, -0.3] },
+      "right": { "rest": [-0.24, 1.0, -0.45], "tongs": [-0.18, 1.04, -0.22] }
+    },
+    {
+      "kind": "pastry",
+      "left": {
+        "rest": [3.1, 1.0, -0.42],
+        "pin": [3.09, 1.035, -0.21],
+        "mixer": [3.18, 1.25, -0.24]
+      },
+      "right": { "rest": [2.66, 1.0, -0.42], "pin": [2.67, 1.035, -0.21] }
+    },
+    {
+      "kind": "dishes",
+      "left": {
+        "rest": [6.38, 0.98, -0.42],
+        "tap": [6.29, 1.07, 0.13],
+        "sink": [6.32, 0.98, -0.2]
+      },
+      "right": {
+        "rest": [5.98, 0.98, -0.42],
+        "sink": [6.05, 0.98, -0.2],
+        "plates": [5.6, 1.09, -0.3]
+      }
+    },
+    {
+      "kind": "pastry",
+      "left": { "rest": [-6.3, 0.98, -4.98], "fridge": [-6.75, 0.83, -4.83] },
+      "right": { "rest": [-5.7, 0.98, -4.98], "peel": [-5.88, 1.1, -4.9] }
+    },
+    {
+      "kind": "grill",
+      "left": {
+        "rest": [-3.3, 0.97, -5.03],
+        "oven": [-3.12, 0.575, -4.87],
+        "lid": [-3.32, 1.34, -5.71]
+      },
+      "right": {
+        "rest": [-2.7, 0.97, -5.03],
+        "oven": [-2.88, 0.575, -4.87],
+        "pan": [-2.68, 1.095, -4.94]
+      }
+    },
+    {
+      "kind": "grill",
+      "left": {
+        "rest": [-0.3, 0.97, -5.03],
+        "oven": [-0.12, 0.575, -4.87],
+        "lid": [-0.32, 1.34, -5.71]
+      },
+      "right": {
+        "rest": [0.3, 0.97, -5.03],
+        "oven": [0.12, 0.575, -4.87],
+        "pan": [-0.32, 1.095, -4.94]
+      }
+    },
+    {
+      "kind": "grill",
+      "left": { "rest": [2.7, 0.97, -5.03], "oven": [2.88, 0.575, -4.87] },
+      "right": {
+        "rest": [3.3, 0.97, -5.03],
+        "oven": [3.12, 0.575, -4.87],
+        "pan": [3.38, 1.15, -5.03]
+      }
+    },
+    {
+      "kind": "prep",
+      "left": { "rest": [5.76, 1.01, -5.15], "board": [5.88, 1.03, -5.29] },
+      "right": { "rest": [6.24, 1.01, -5.15], "knife": [6.04, 1.02, -5.25] }
+    }
+  ],
+  "places": [
+    {
+      "model": "fridge-door",
+      "at": [-7.85, 0.15, -5.078],
+      "turn": 0.0,
+      "group": "fridge",
+      "station": 5,
+      "role": "fridge-door"
+    },
+    {
+      "model": "oven-door",
+      "at": [-3.0, 0.15, -4.928],
+      "turn": 0.0,
+      "group": "range0",
+      "station": 6,
+      "role": "oven-door"
+    },
+    {
+      "model": "flame",
+      "at": [-3.32, 0.97, -5.71],
+      "turn": 0.0,
+      "group": "range0",
+      "role": "flame"
+    },
+    {
+      "model": "flame",
+      "at": [-3.32, 0.97, -5.28],
+      "turn": 0.0,
+      "group": "range0",
+      "role": "flame"
+    },
+    {
+      "model": "flame",
+      "at": [-2.68, 0.97, -5.71],
+      "turn": 0.0,
+      "group": "range0",
+      "role": "flame"
+    },
+    {
+      "model": "flame",
+      "at": [-2.68, 0.97, -5.28],
+      "turn": 0.0,
+      "group": "range0",
+      "role": "flame"
+    },
+    {
+      "model": "pan",
+      "at": [-2.68, 1.02, -5.28],
+      "turn": 0.0,
+      "group": "range0",
+      "station": 6,
+      "role": "pan"
+    },
+    {
+      "model": "bite-carrot",
+      "at": [-2.6576, 1.036, -5.28],
+      "turn": 0.0,
+      "group": "range0",
+      "station": 6,
+      "role": "food"
+    },
+    {
+      "model": "bite-mushroom",
+      "at": [-2.7086, 1.042, -5.2538],
+      "turn": 1.3439,
+      "group": "range0",
+      "station": 6,
+      "role": "food"
+    },
+    {
+      "model": "bite-basil",
+      "at": [-2.6756, 1.036, -5.3299],
+      "turn": 2.6878,
+      "group": "range0",
+      "station": 6,
+      "role": "food"
+    },
+    {
+      "model": "bite-carrot",
+      "at": [-2.644, 1.042, -5.233],
+      "turn": -2.2515,
+      "group": "range0",
+      "station": 6,
+      "role": "food"
+    },
+    {
+      "model": "bite-mushroom",
+      "at": [-2.7461, 1.036, -5.2917],
+      "turn": -0.9076,
+      "group": "range0",
+      "station": 6,
+      "role": "food"
+    },
+    {
+      "model": "bite-basil",
+      "at": [-2.6173, 1.042, -5.3198],
+      "turn": 0.4363,
+      "group": "range0",
+      "station": 6,
+      "role": "food"
+    },
+    {
+      "model": "bite-carrot",
+      "at": [-2.701, 1.036, -5.202],
+      "turn": 1.7802,
+      "group": "range0",
+      "station": 6,
+      "role": "food"
+    },
+    {
+      "model": "bite-mushroom",
+      "at": [-2.72, 1.042, -5.357],
+      "turn": 3.1241,
+      "group": "range0",
+      "station": 6,
+      "role": "food"
+    },
+    {
+      "model": "bite-basil",
+      "at": [-2.5933, 1.036, -5.2483],
+      "turn": -1.8151,
+      "group": "range0",
+      "station": 6,
+      "role": "food"
+    },
+    {
+      "model": "pot-lid",
+      "at": [-3.32, 1.22, -5.71],
+      "turn": 0.0,
+      "group": "range0",
+      "station": 6,
+      "role": "lid"
+    },
+    {
+      "model": "oven-door",
+      "at": [0.0, 0.15, -4.928],
+      "turn": 0.0,
+      "group": "range1",
+      "station": 7,
+      "role": "oven-door"
+    },
+    {
+      "model": "flame",
+      "at": [-0.32, 0.97, -5.71],
+      "turn": 0.0,
+      "group": "range1",
+      "role": "flame"
+    },
+    {
+      "model": "flame",
+      "at": [-0.32, 0.97, -5.28],
+      "turn": 0.0,
+      "group": "range1",
+      "role": "flame"
+    },
+    {
+      "model": "flame",
+      "at": [0.32, 0.97, -5.71],
+      "turn": 0.0,
+      "group": "range1",
+      "role": "flame"
+    },
+    {
+      "model": "flame",
+      "at": [0.32, 0.97, -5.28],
+      "turn": 0.0,
+      "group": "range1",
+      "role": "flame"
+    },
+    {
+      "model": "pan",
+      "at": [-0.32, 1.02, -5.28],
+      "turn": 0.0,
+      "group": "range1",
+      "station": 7,
+      "role": "pan"
+    },
+    {
+      "model": "bite-carrot",
+      "at": [-0.2976, 1.036, -5.28],
+      "turn": 0.0,
+      "group": "range1",
+      "station": 7,
+      "role": "food"
+    },
+    {
+      "model": "bite-mushroom",
+      "at": [-0.3486, 1.042, -5.2538],
+      "turn": 1.3439,
+      "group": "range1",
+      "station": 7,
+      "role": "food"
+    },
+    {
+      "model": "bite-basil",
+      "at": [-0.3156, 1.036, -5.3299],
+      "turn": 2.6878,
+      "group": "range1",
+      "station": 7,
+      "role": "food"
+    },
+    {
+      "model": "bite-carrot",
+      "at": [-0.284, 1.042, -5.233],
+      "turn": -2.2515,
+      "group": "range1",
+      "station": 7,
+      "role": "food"
+    },
+    {
+      "model": "bite-mushroom",
+      "at": [-0.3861, 1.036, -5.2917],
+      "turn": -0.9076,
+      "group": "range1",
+      "station": 7,
+      "role": "food"
+    },
+    {
+      "model": "bite-basil",
+      "at": [-0.2573, 1.042, -5.3198],
+      "turn": 0.4363,
+      "group": "range1",
+      "station": 7,
+      "role": "food"
+    },
+    {
+      "model": "bite-carrot",
+      "at": [-0.341, 1.036, -5.202],
+      "turn": 1.7802,
+      "group": "range1",
+      "station": 7,
+      "role": "food"
+    },
+    {
+      "model": "bite-mushroom",
+      "at": [-0.36, 1.042, -5.357],
+      "turn": 3.1241,
+      "group": "range1",
+      "station": 7,
+      "role": "food"
+    },
+    {
+      "model": "bite-basil",
+      "at": [-0.2333, 1.036, -5.2483],
+      "turn": -1.8151,
+      "group": "range1",
+      "station": 7,
+      "role": "food"
+    },
+    {
+      "model": "pot-lid",
+      "at": [-0.32, 1.25, -5.71],
+      "turn": 0.0,
+      "group": "range1",
+      "station": 7,
+      "role": "lid"
+    },
+    {
+      "model": "oven-door",
+      "at": [3.0, 0.15, -4.928],
+      "turn": 0.0,
+      "group": "range2",
+      "station": 8,
+      "role": "oven-door"
+    },
+    {
+      "model": "drawer",
+      "at": [-6.0, 0.695, -0.42],
+      "turn": 3.1416,
+      "group": "prep",
+      "station": 0,
+      "role": "drawer"
+    },
+    {
+      "model": "tray",
+      "at": [3.0, 0.19, 0.255],
+      "turn": 0.0,
+      "group": "pastry",
+      "station": 3,
+      "role": "tray"
+    },
+    {
+      "model": "tray",
+      "at": [3.0, 0.348, 0.255],
+      "turn": 0.0,
+      "group": "pastry",
+      "station": 3,
+      "role": "tray"
+    },
+    {
+      "model": "tray",
+      "at": [3.0, 0.506, 0.255],
+      "turn": 0.0,
+      "group": "pastry",
+      "station": 3,
+      "role": "tray"
+    },
+    {
+      "model": "tray",
+      "at": [3.0, 0.664, 0.255],
+      "turn": 0.0,
+      "group": "pastry",
+      "station": 3,
+      "role": "tray"
+    },
+    {
+      "model": "mixer-head",
+      "at": [3.32, 1.225, -0.22],
+      "turn": 0.0,
+      "group": "pastry",
+      "station": 3,
+      "role": "mixer-head"
+    },
+    {
+      "model": "mixer-whisk",
+      "at": [3.535, 1.205, -0.22],
+      "turn": 0.0,
+      "group": "pastry",
+      "station": 3,
+      "role": "mixer-whisk"
+    },
+    {
+      "model": "tap-water",
+      "at": [6.18, 1.207, -0.04],
+      "turn": 0.0,
+      "group": "dishes",
+      "station": 4,
+      "role": "tap-water"
+    },
+    {
+      "model": "heat-lamp",
+      "at": [-5.61, 2.59, 3.37],
+      "turn": 0.0,
+      "group": "pass",
+      "role": "heat-lamp"
+    },
+    {
+      "model": "heat-lamp",
+      "at": [-3.74, 2.59, 3.37],
+      "turn": 0.0,
+      "group": "pass",
+      "role": "heat-lamp"
+    },
+    {
+      "model": "heat-lamp",
+      "at": [-1.87, 2.59, 3.37],
+      "turn": 0.0,
+      "group": "pass",
+      "role": "heat-lamp"
+    },
+    {
+      "model": "heat-lamp",
+      "at": [0.0, 2.59, 3.37],
+      "turn": 0.0,
+      "group": "pass",
+      "role": "heat-lamp"
+    },
+    {
+      "model": "heat-lamp",
+      "at": [1.87, 2.59, 3.37],
+      "turn": 0.0,
+      "group": "pass",
+      "role": "heat-lamp"
+    },
+    {
+      "model": "heat-lamp",
+      "at": [3.74, 2.59, 3.37],
+      "turn": 0.0,
+      "group": "pass",
+      "role": "heat-lamp"
+    },
+    {
+      "model": "heat-lamp",
+      "at": [5.61, 2.59, 3.37],
+      "turn": 0.0,
+      "group": "pass",
+      "role": "heat-lamp"
+    },
+    { "model": "bell-dome", "at": [0.0, 0.95, 3.5], "turn": 0.0, "group": "pass", "role": "bell" },
+    {
+      "model": "bell-button",
+      "at": [0.0, 0.95, 3.5],
+      "turn": 0.0,
+      "group": "pass",
+      "role": "bell-button"
+    },
+    {
+      "model": "spike-ticket",
+      "at": [0.42, 0.984, 3.58],
+      "turn": -0.6981,
+      "group": "pass",
+      "role": "spike-ticket"
+    },
+    {
+      "model": "spike-ticket",
+      "at": [0.42, 0.997, 3.58],
+      "turn": 0.2269,
+      "group": "pass",
+      "role": "spike-ticket"
+    },
+    {
+      "model": "spike-ticket",
+      "at": [0.42, 1.01, 3.58],
+      "turn": -0.4189,
+      "group": "pass",
+      "role": "spike-ticket"
+    },
+    {
+      "model": "spike-ticket",
+      "at": [0.42, 1.023, 3.58],
+      "turn": 0.5061,
+      "group": "pass",
+      "role": "spike-ticket"
+    },
+    { "model": "plate", "at": [-1.4, 0.95, 3.48], "turn": 0.0, "group": "pass", "role": "plate" },
+    { "model": "plate", "at": [1.4, 0.95, 3.48], "turn": 0.0, "group": "pass", "role": "plate" }
+  ]
+}

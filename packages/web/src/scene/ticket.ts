@@ -15,9 +15,9 @@ const STATE_LABEL: Record<SessionView['state'], string> = {
   idle: 'ON BREAK',
 };
 
-const geometry = new THREE.PlaneGeometry(0.3, 0.42);
-const clipMaterial = new THREE.MeshStandardMaterial({ color: palette.steel, flatShading: true });
-const clipGeometry = new THREE.BoxGeometry(0.1, 0.05, 0.03);
+const geometry = curled(new THREE.PlaneGeometry(0.3, 0.42, 1, 6), 0.05);
+const clipMaterial = new THREE.MeshStandardMaterial({ color: palette.brass, roughness: 0.35 });
+const clipGeometry = new THREE.CylinderGeometry(0.014, 0.014, 0.024, 14).rotateX(Math.PI / 2);
 
 export class Ticket {
   readonly object = new THREE.Group();
@@ -44,6 +44,7 @@ export class Ticket {
     paper.position.y = -0.23;
     paper.castShadow = true;
     const clip = new THREE.Mesh(clipGeometry, clipMaterial);
+    clip.position.set(0, -0.022, 0.004);
     this.object.add(paper, clip);
   }
 
@@ -105,6 +106,17 @@ export class Ticket {
     this.texture.dispose();
     this.material.dispose();
   }
+}
+
+/** Bend the lower end of a sheet towards the reader, as paper off a roll does. */
+function curled(sheet: THREE.BufferGeometry, by: number): THREE.BufferGeometry {
+  const { position } = sheet.attributes;
+  for (let i = 0; i < position!.count; i++) {
+    const down = 0.5 - position!.getY(i) / 0.42;
+    position!.setZ(i, by * down * down);
+  }
+  sheet.computeVertexNormals();
+  return sheet;
 }
 
 function fit(g: CanvasRenderingContext2D, text: string, max: number): string {

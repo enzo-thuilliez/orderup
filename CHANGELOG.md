@@ -155,6 +155,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The kitchen is served on an enamel tray, on a checked cloth, among giant cutlery. The cloth
   lights up in a cook's colour when they need you or finish, a coaster under each cook shows
   their state, and the graphics quality adapts to your computer.
+- A kitchen modelled by hand: a wood-fired bread oven, ranges, a charcoal grill, a salad bar,
+  a pastry bench, a sink full of dishes, a long pass with stools, and a terrace. Each station
+  can be told apart at a glance.
+- Opening the page prints an order ticket with the real steps, then a cloche lifts on the
+  kitchen. When something is wrong (OrderUp not running, connection lost, no 3D, empty
+  kitchen), a screen says what happened, what still works and what to do.
 
 ## [0.1.0] - 2026-09-27
 
