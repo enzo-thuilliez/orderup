@@ -42,6 +42,8 @@ import {
 import { css, palette } from './palette';
 import { Cooks } from './scene/cooks';
 import { buildKitchen } from './scene/kitchen';
+import { Stage } from './scene/stage';
+import { Table } from './scene/table';
 import { WallBoard } from './scene/wallBoard';
 import { applyTheme } from './theme';
 import './theme.css';
@@ -57,33 +59,31 @@ applyTheme(document.documentElement.style);
 const container = document.getElementById('app')!;
 const overlayRoot = document.getElementById('overlay')!;
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(palette.night);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
+const stage = new Stage(scene, camera);
+const { renderer } = stage;
 container.appendChild(renderer.domElement);
 
 const labels = new CSS2DRenderer();
 labels.domElement.className = 'labels';
 container.appendChild(labels.domElement);
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(palette.night);
-/** Hides the edge of the ground. Starts past the kitchen, however far the camera stands. */
-const fog = new THREE.Fog(palette.night, 28, 60);
-scene.fog = fog;
-
-const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 120);
 const kitchen = buildKitchen();
 scene.add(kitchen.group);
+const table = new Table();
+scene.add(table.group);
 // Loaded on the side: the kitchen already runs without its models, and keeps running if they fail.
 void import('./scene/props')
   .then(({ fetchAsset, loadProps }) => loadProps(fetchAsset))
   .then((props) => kitchen.addProps(props))
+  .then(() => stage.refreshShadows())
   .catch((err: unknown) => console.warn('The kitchen could not load its models.', err))
-  .finally(() => document.getElementById('loading')?.remove());
+  .finally(() => {
+    document.getElementById('loading')?.remove();
+    if (!reducedMotion) rig.intro();
+  });
 const cooks = new Cooks(scene, kitchen.rail);
 const boards: Record<BoardName, WallBoard> = {
   issues: new WallBoard(-0.8),
@@ -109,6 +109,7 @@ cooks.setReducedMotion(reducedMotion);
 motionQuery.addEventListener('change', (e) => {
   reducedMotion = e.matches;
   cooks.setReducedMotion(reducedMotion);
+  dirty = true;
 });
 
 // --- Alerts ------------------------------------------------------------------------------------
@@ -253,6 +254,7 @@ async function loadRepos(): Promise<void> {
 function showKitchen(id: KitchenId | undefined): void {
   kitchenId = id;
   cooks.clear();
+  table.clear();
   closePanel();
   overlay.chefOpen.value = false;
   rig.releaseKeys();
@@ -295,6 +297,7 @@ function refresh(): void {
   if (demo) shown = state.sessions;
   else shown = kitchenId === undefined ? new Map() : inKitchen(state.sessions, kitchenId);
   cooks.sync(shown);
+  table.sync(shown, (id) => cooks.destination(id), reducedMotion);
   updateOverlay();
   const lists = {
     issues: issueBoard(state.tickets, kitchenId, state.cards),
@@ -581,7 +584,7 @@ function view() {
 
 function resize(): void {
   const { clientWidth: w, clientHeight: h } = container;
-  renderer.setSize(w, h);
+  stage.setSize(w, h);
   labels.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -611,11 +614,13 @@ let lastDrawn = -Infinity;
 
 renderer.setAnimationLoop((now) => {
   const frameStart = performance.now();
-  const interval = frameInterval({
-    moving: dirty || frameStart < awakeUntil || cooks.moving,
+  if (stage.offer(now)) wake();
+  const pace = {
+    moving: dirty || frameStart < awakeUntil || cooks.moving || table.moving,
     cooks: cooks.count,
     reducedMotion,
-  });
+  };
+  const interval = frameInterval(pace);
   if (!frameDue(frameStart, lastDrawn, interval)) return;
   lastDrawn = frameStart;
   timer.update(now);
@@ -630,8 +635,7 @@ renderer.setAnimationLoop((now) => {
   }
 
   rig.update(dt);
-  fog.near = Math.max(28, rig.distance + 10);
-  fog.far = fog.near + 32;
+  table.update(elapsed, camera, reducedMotion);
   const animStart = performance.now();
   cooks.update(dt);
   perfAnim += performance.now() - animStart;
@@ -654,7 +658,7 @@ renderer.setAnimationLoop((now) => {
   const reading = walkerSees || overlay.boardOpen.value ? null : readingBoard();
   overlay.prompt.value = reading ? `F read the ${BOARD_NAMES[reading]}` : walkerSees;
 
-  renderer.render(scene, camera);
+  stage.render(dt, pace);
   labels.render(scene, camera);
   cooks.keepLabelsInside(view());
 
@@ -667,7 +671,7 @@ renderer.setAnimationLoop((now) => {
       const ms = (n: number) => (n / perfFrames).toFixed(2);
       overlay.perf.value =
         `${fps.toFixed(0)} fps · frame ${ms(perfCpu)} ms cpu · cooks ${ms(perfAnim)} ms · ` +
-        `${renderer.info.render.calls} draws · ${cooks.figures} figures`;
+        `${stage.draws} draws · ${cooks.figures} figures`;
       perfFrames = 0;
       perfCpu = 0;
       perfAnim = 0;
