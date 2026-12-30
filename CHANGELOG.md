@@ -150,6 +150,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   coding agents Chrome DevTools and library docs.
 - CI: `npm run test:visual` fails when the 3D scene changes without its reference pictures, or
   when draw calls climb.
+- New look (web): the hive. Aubergine and five bold colours, one per cook state, the same in
+  the kitchen and in the panels, with two bundled fonts.
 
 ## [0.1.0] - 2026-09-27
 
