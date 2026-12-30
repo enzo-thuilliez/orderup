@@ -101,7 +101,6 @@ function hotSpot(bench: Bench, act: Act, clock: number): P | null {
     case 'basket':
       return bench.on('basket', [0, 0.05, 0]);
     case 'scrub':
-    case 'rinse':
       return bench.point('sink');
     case 'peel':
       return bench.on('peel', [0, 0.05, -0.3]);
