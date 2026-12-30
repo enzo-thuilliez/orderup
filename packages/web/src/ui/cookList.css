@@ -12,7 +12,7 @@
   pointer-events: none;
 }
 .cook-list > * {
-  background: rgb(43 29 20 / 0.78);
+  background: color-mix(in srgb, var(--night) 78%, transparent);
   pointer-events: auto;
 }
 .cook-list button {

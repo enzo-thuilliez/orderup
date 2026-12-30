@@ -788,3 +788,37 @@ ones, supersede them instead.
     (ADR-011).
 - **Consequences:** The plugin has no `version`, so each commit on `main` is an update for its users.
   Not checked on macOS and Windows yet.
+
+## ADR-021: Served on blue, the look of OrderUp
+
+- **Status:** proposed (2026-12-30)
+- **Context:** The page was brown on green, with system fonts and grey boxes. Similar projects show
+  an office or a room in 3D and look alike. A screenshot of OrderUp should be recognisable once
+  cropped, and its look should come from what it is: a kitchen that sends out orders.
+- **Decision:**
+  - **1. Blue is ours, food is information.** Kitchens use blue for tape and plasters because no
+    food is blue: it can't be missed. So blue is OrderUp (cloth, enamel, tape, buttons), and a food
+    colour always means a cook's state: basil for cooking, tomato for needs you, mustard for order
+    up, coffee for a break. In the overlay a food colour never decorates.
+  - **2. The kitchen is served.** It stands on an enamel tray, on a blue checked bistro cloth, as
+    big as a dish on a table. A cloche covers it while it gets ready and lifts when it is.
+  - **3. The page uses the kitchen's stationery**, three things and no more. Anything you read is an
+    **order ticket**: paper with a torn edge, printed. A name is written on **tape**. A state is a
+    **stamp**. Tickets hang from a rail, arrive like paper out of the printer and leave on the
+    spike.
+  - **4. Three bundled fonts, one job each.** Martian Mono is the ticket printer (titles, figures,
+    files), Permanent Marker is the hand on the tape (names only), Onest is for reading. Under the
+    OFL and Apache 2.0, licences next to them. Nothing is fetched from the network.
+  - **5. Motion follows the objects**: paper feeds, slides, tears and swings, a stamp hits, a cloche
+    lifts. Short (120 to 420 ms), on `transform` and `opacity`, off with `prefers-reduced-motion`.
+  - **6. Models come from scripts.** Blender runs without a window from Python (`bpy`), so each model
+    is a script in `assets/blender/`: reviewed, changed and rebuilt like code. Shade is baked into
+    vertex colours, the only thing the pipeline keeps besides the shape.
+- **Alternatives considered:**
+  - A honeycomb with aubergine and saffron: bold, but says nothing about a kitchen.
+  - A component kit (HeroUI, shadcn/ui): needs React and Tailwind, and looks like the many other
+    pages made with it.
+  - An animation library (Motion, GSAP): CSS and the frame loop cover what is needed here.
+  - Generated models (Meshy): costs credits, and each result needs clean-up to match the others.
+- **Consequences:** 102 kB of fonts. New colours need a contrast check (`theme.test.ts`). Text on a
+  state colour is always ink.

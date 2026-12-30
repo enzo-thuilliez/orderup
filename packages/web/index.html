@@ -4,24 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OrderUp</title>
+    <meta name="theme-color" content="#2453e6" />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 6a10 10 0 0 0-10 10h20A10 10 0 0 0 16 6z' fill='%23c8753f'/%3E%3Crect x='3' y='17' width='26' height='3' rx='1.5' fill='%23fbe9d0'/%3E%3Ccircle cx='16' cy='4.5' r='2' fill='%23c8753f'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232453e6'/%3E%3Ccircle cx='16' cy='7.5' r='2' fill='%23fffdf5'/%3E%3Cpath d='M16 9.5A10 10 0 0 0 6 19.5h20A10 10 0 0 0 16 9.5z' fill='%23fffdf5'/%3E%3Crect x='4' y='21.5' width='24' height='3.5' rx='1.75' fill='%23ffc21a'/%3E%3C/svg%3E"
     />
     <style>
-      /* Colours are set as CSS variables from palette.ts by main.ts; these are fallbacks. */
+      /* First paint only. theme.ts sets every colour from palette.ts; a test keeps these equal. */
       :root {
-        --night: #2b1d14;
-        --cream: #fbe9d0;
-        --copper: #c8753f;
-        --tomato: #d9573b;
-        --ticket: #fff8ea;
-        --ink: #3b2a1f;
-        --leaf: #7fa052;
-        --brass: #e0b04a;
-        --steel: #b9b2aa;
+        --navy: #0e1c57;
+        --blue-deep: #16329c;
+        --blue: #2453e6;
+        --blue-light: #6f8ff2;
+        --tape: #8fb0ff;
+        --enamel: #f6f8fd;
+        --paper: #fffdf5;
+        --ink: #161a2e;
+        --mustard: #ffc21a;
         font:
-          14px/1.4 system-ui,
+          14px/1.45 Onest,
+          system-ui,
           sans-serif;
       }
       html,
@@ -29,8 +31,8 @@
         margin: 0;
         height: 100%;
         overflow: hidden;
-        background: var(--night);
-        color: var(--cream);
+        background: var(--blue);
+        color: var(--paper);
       }
       #app,
       #overlay {
@@ -59,8 +61,8 @@
         margin: auto;
         padding: 10px 16px;
         border-radius: 10px;
-        background: rgb(43 29 20 / 0.8);
-        color: var(--cream);
+        background: var(--navy);
+        color: var(--paper);
         /* Usually gone before anyone could read it. */
         animation: loading-in 0.3s 0.4s backwards;
       }
