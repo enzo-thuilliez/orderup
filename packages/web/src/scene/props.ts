@@ -5,7 +5,13 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { KitchenMaterial } from './kitchenMaterial';
 
 /** One mesh each. */
-export const PROP_NAMES = ['kitchen', 'wall-back', 'wall-left', 'wall-right'] as const;
+export const PROP_NAMES = [
+  'kitchen',
+  'wall-back',
+  'wall-left',
+  'wall-right',
+  'table-setting',
+] as const;
 export type PropName = (typeof PROP_NAMES)[number];
 
 /** Its parts move on their own: one mesh per named node, around its pivot. */

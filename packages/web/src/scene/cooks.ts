@@ -43,6 +43,7 @@ import {
   type Spot,
 } from '../logic/layout';
 import { palette } from '../palette';
+import { Coasters } from './coasters';
 import { CookFigure, type Motion } from './figure';
 import { SMOKE, Steam } from './steam';
 import { StockPots } from './stockPots';
@@ -114,12 +115,14 @@ export class Cooks {
   private readonly steam = new Steam();
   private readonly smoke = new Steam(SMOKE);
   private readonly pots = new StockPots();
+  private readonly coasters: Coasters;
 
   constructor(
     private readonly parent: THREE.Object3D,
     private readonly rail: THREE.Object3D,
   ) {
     parent.add(this.steam.mesh, this.smoke.mesh, this.pots.object);
+    this.coasters = new Coasters(parent);
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -174,6 +177,7 @@ export class Cooks {
     const reduced = this.reduced;
     this.steam.begin();
     this.smoke.begin();
+    this.coasters.begin(this.cooks.size);
     for (const cook of [...this.cooks.values()]) {
       const walking = this.move(cook, dt);
       if (!walking && cook.leaving) {
@@ -212,6 +216,7 @@ export class Cooks {
       }
 
       if (!cook.leaving) {
+        this.coasters.add(cook.id, cook.pos, s.state, t, reduced);
         const text = plan.bubble ? bubbleText(s.state, s.activity, s.failure) : null;
         updateLabel(cook.label, text, s.state, displayName(s), s.kind, plan.alert);
         for (const cue of cues) playCue(cook.label, cue, reduced);
@@ -221,6 +226,7 @@ export class Cooks {
     }
     this.steam.end();
     this.smoke.end();
+    this.coasters.end();
   }
 
   /** Cooks you can walk up to (not the ones heading out). */

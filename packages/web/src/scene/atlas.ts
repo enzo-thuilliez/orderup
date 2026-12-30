@@ -32,6 +32,11 @@ const FINISH: Record<string, readonly [number, number]> = {
   blueLight: [0.2, 0],
   floorTile: [0.55, 0],
   floorGrout: [0.55, 0],
+  cream: [0.6, 0],
+  leaf: [0.45, 0],
+  lemon: [0.42, 0],
+  lemonFlesh: [0.25, 0],
+  olive: [0.22, 0],
 };
 const MATT = [0.75, 0] as const;
 

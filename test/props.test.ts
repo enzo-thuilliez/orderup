@@ -38,7 +38,8 @@ describe('loadProps', () => {
       );
       expect(box.min.y).toBeGreaterThan(-0.25);
       expect(box.max.y).toBeGreaterThan(2);
-      expect(box.max.y).toBeLessThan(4);
+      // What stands around the tray is as big as to a dish.
+      expect(box.max.y).toBeLessThan(name === 'table-setting' ? 9 : 4);
     }
     for (const g of [...Object.values(geometry), ...parts.values()]) {
       const uv = g.attributes.uv!;

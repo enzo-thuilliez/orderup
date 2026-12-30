@@ -72,7 +72,7 @@ async function startKitchen(home) {
     });
     child.once('exit', (code) => reject(new Error(`orderup exited ${code}:\n${output}`)));
   });
-  return { child, url: `http://127.0.0.1:${port}/?demo` };
+  return { child, url: `http://127.0.0.1:${port}/?demo&quality=high` };
 }
 
 async function captureFrames(url) {

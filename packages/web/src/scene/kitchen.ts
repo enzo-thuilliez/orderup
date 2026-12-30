@@ -22,7 +22,6 @@ import { Bubbles } from './bubbles';
 import { KitchenParts, PLACES } from './kitchenParts';
 import { KitchenMaterial } from './kitchenMaterial';
 import data from './kitchenParts.json';
-import { mat } from './materials';
 import type { PropName, Props } from './props';
 
 export const COUNTER_HEIGHT = 0.95;
@@ -70,8 +69,6 @@ export function buildKitchen(): Kitchen {
   group.name = 'kitchen';
   const plain = plainKitchen();
   group.add(plain);
-  buildGround(group);
-  buildLights(group);
   const rail = new THREE.Group();
   rail.position.set(0, RAIL_Y, RAIL_Z + 0.03);
   group.add(rail);
@@ -170,40 +167,4 @@ function plainKitchen(): THREE.Mesh {
   mesh.name = 'plain-kitchen';
   mesh.receiveShadow = true;
   return mesh;
-}
-
-function buildGround(group: THREE.Group): void {
-  const grass = new THREE.Mesh(new THREE.CircleGeometry(40, 24), mat(palette.grass));
-  grass.rotation.x = -Math.PI / 2;
-  grass.position.y = -0.21;
-  grass.receiveShadow = true;
-  group.add(grass);
-}
-
-function buildLights(group: THREE.Group): void {
-  group.add(new THREE.HemisphereLight(palette.ambient, palette.night, 1.3));
-  const sun = new THREE.DirectionalLight(palette.lampLight, 1.6);
-  sun.position.set(-6, 12, 8);
-  sun.target.position.set(1, 0, -1);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  const c = sun.shadow.camera;
-  c.left = -14;
-  c.right = 14;
-  c.top = 12;
-  c.bottom = -12;
-  c.near = 1;
-  c.far = 40;
-  sun.shadow.bias = -0.0005;
-  group.add(sun, sun.target);
-  for (const [x, y, z, i] of [
-    [-3, 2.2, 0, 14],
-    [3, 2.2, 0, 14],
-    [0, 1.9, 3.8, 10],
-    [10.5, 2.3, -3.5, 10],
-  ] as const) {
-    const p = new THREE.PointLight(palette.lampLight, i, 9, 1.6);
-    p.position.set(x, y, z);
-    group.add(p);
-  }
 }
