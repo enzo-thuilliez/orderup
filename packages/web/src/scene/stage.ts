@@ -41,7 +41,7 @@ export class Stage {
     renderer.info.autoReset = false;
     scene.add(this.lights.group);
     scene.environment = buildEnvironment(renderer);
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.66;
     this.applyQuality();
     onQuality(() => {
       this.meter = startMeter();

@@ -3,9 +3,10 @@
 Every model and sound shipped with OrderUp. Only CC0 files or files we own
 ([ADR-018](DECISIONS.md)). CI fails on a file without a row here.
 
-| File            | Source                     | Author         | Licence | Tool                    | Date       |
-| --------------- | -------------------------- | -------------- | ------- | ----------------------- | ---------- |
-| `stock-pot.glb` | `assets/src/stock-pot.glb` | Enzo Thuilliez | MIT     | three.js, from a script | 2026-12-24 |
+| File                | Source                            | Author         | Licence | Tool                    | Date       |
+| ------------------- | --------------------------------- | -------------- | ------- | ----------------------- | ---------- |
+| `stock-pot.glb`     | `assets/src/stock-pot.glb`        | Enzo Thuilliez | MIT     | three.js, from a script | 2026-12-24 |
+| `table-setting.glb` | `assets/blender/table/setting.py` | Enzo Thuilliez | MIT     | Blender, from a script  | 2026-12-30 |
 
 ## Fonts
 

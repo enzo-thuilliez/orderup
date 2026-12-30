@@ -38,8 +38,8 @@ const CHIPS = [
 
 export function buildTray(): THREE.Mesh {
   const chips = CHIPS.map(({ x, z, size }) => {
-    const chip = new THREE.IcosahedronGeometry(size, 1).scale(1.3, 0.36, 0.9);
-    chip.rotateY(x * 3 + z).translate(x, TRAY_LIP - size * 0.16, z);
+    const chip = new THREE.IcosahedronGeometry(size, 1).scale(1.7, 0.2, 0.8);
+    chip.rotateY(x * 3 + z).translate(x, TRAY_LIP - size * 0.08, z);
     chip.deleteAttribute('uv');
     return paint(chip, palette.darkSteel);
   });

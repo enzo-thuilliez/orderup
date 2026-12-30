@@ -9,8 +9,8 @@ import { sideOf } from './table';
 /** Kept in step with the arrays of the shader. */
 export const MAX_WAVES = 6;
 export const MAX_GLOWS = 4;
-/** From the first lit check to the last one out, in seconds. */
-export const WAVE_SECONDS = 2.6;
+/** How long a ring travels over the cloth, in seconds. */
+export const WAVE_SECONDS = 1.6;
 
 export interface Wave extends Point {
   state: CookState;

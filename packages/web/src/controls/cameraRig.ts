@@ -68,7 +68,7 @@ export class CameraRig {
     this.orbit.minDistance = 7;
     // Low enough to look the cooks in the eye, never under the table.
     this.orbit.maxPolarAngle = Math.PI * 0.455;
-    this.setFov(ORBIT_FOV);
+    this.setLens(ORBIT_FOV, 1);
     this.frame();
 
     this.look = new PointerLockControls(camera, dom);
@@ -171,7 +171,7 @@ export class CameraRig {
       this.orbitPose.target.copy(this.orbit.target);
       this.orbit.enabled = false;
       this.look.enabled = true;
-      this.setFov(WALK_FOV);
+      this.setLens(WALK_FOV, 0.1);
       this.camera.position.copy(this.walkPose.position);
       this.camera.quaternion.copy(this.walkPose.quaternion);
       this.mode = 'walk';
@@ -185,7 +185,7 @@ export class CameraRig {
       this.orbit.target.copy(this.orbitPose.target);
       this.orbit.enabled = true;
       this.mode = 'orbit';
-      this.setFov(ORBIT_FOV);
+      this.setLens(ORBIT_FOV, 1);
       this.orbit.update();
     }
     this.keys.clear();
@@ -299,7 +299,9 @@ export class CameraRig {
     this.camera.position.set(next.x, EYE_HEIGHT, next.z);
   }
 
-  private setFov(fov: number): void {
+  /** `near` as far as it can be: depth is then precise enough for shadows and shade. */
+  private setLens(fov: number, near: number): void {
+    this.camera.near = near;
     this.camera.fov = fov;
     this.camera.updateProjectionMatrix();
   }

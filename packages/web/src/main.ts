@@ -77,7 +77,10 @@ scene.add(table.group);
 // Loaded on the side: the kitchen already runs without its models, and keeps running if they fail.
 void import('./scene/props')
   .then(({ fetchAsset, loadProps }) => loadProps(fetchAsset))
-  .then((props) => kitchen.addProps(props))
+  .then((props) => {
+    kitchen.addProps(props);
+    table.addProps(props);
+  })
   .then(() => stage.refreshShadows())
   .catch((err: unknown) => console.warn('The kitchen could not load its models.', err))
   .finally(() => {

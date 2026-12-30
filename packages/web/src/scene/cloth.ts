@@ -55,20 +55,15 @@ vec2 slope(vec2 p, float t) {
   g += vec2(0.96, -0.28) * 0.036 * cos(dot(p, vec2(0.96, -0.28)) * 0.71 + t * 0.26 + 4.0);
   g += vec2(0.20, 0.98) * 0.022 * cos(dot(p, vec2(0.20, 0.98)) * 1.13 - t * 0.31 + 2.2);
   vec2 crease = (fract((p + vec2(13.0, 11.0)) / 26.6) - 0.5) * 26.6;
-  g += sign(crease) * exp(-abs(crease) * 3.2) * 0.085;
+  g += sign(crease) * exp(-abs(crease) * 3.2) * 0.05;
   return g;
 }
 
-// A check that turns over: the new colour opens from its middle.
-float opened(vec2 inside, float amount, vec2 w) {
-  vec2 edge = 0.5 * amount - abs(inside - 0.5);
-  float px = max(w.x, w.y);
-  return amount <= 0.0 ? 0.0 : smoothstep(-px, px, min(edge.x, edge.y) + px * step(0.999, amount));
-}
-
-// Tone of the food colour of a state, from the lightest check to the darkest.
-vec3 tone(vec3 color, float k) {
-  return k < 0.5 ? mix(mix(color, vec3(1.0), 0.42), color, k * 2.0) : mix(color, color * vec3(0.72, 0.62, 0.66), k * 2.0 - 1.0);
+// The colour of a state on a check. It comes in through white: straight from blue to tomato
+// would go through purple.
+vec3 tint(vec3 check, vec3 color, float lit) {
+  vec3 pale = mix(check, vec3(0.92, 0.93, 0.97), 0.85 * smoothstep(0.0, 0.3, lit));
+  return mix(pale, mix(color, vec3(1.0), 0.12), smoothstep(0.15, 0.7, lit));
 }
 `;
 
@@ -83,21 +78,23 @@ vec3 checks = k < 0.5 ? mix(uCheck[0], uCheck[1], k * 2.0) : mix(uCheck[1], uChe
 vec2 cell = floor(p);
 vec2 inside = p - cell;
 vec2 middle = (cell + 0.5) * ${CHECK.toFixed(2)};
-float jitter = hash(cell);
+// Only the light checks take the colour of a state: enough to be seen, never a red table.
+float takes = 1.0 - smoothstep(0.1, 0.45, k);
+vec2 rim = 0.5 - abs(inside - 0.5);
+float soft = smoothstep(0.0, 0.16, min(rim.x, rim.y));
 for (int i = 0; i < ${MAX_WAVES}; i++) {
   if (i >= uWaves) break;
   float d = length(middle - uWave[i].xy) / ${CHECK.toFixed(2)};
-  float t = uWave[i].z - d * 0.11 - jitter * 0.12;
-  // Squares close as they opened: a fade would go through purple.
-  float amount = smoothstep(0.0, 0.32, t) * (1.0 - smoothstep(0.7, 1.35, t));
-  amount *= 1.0 - smoothstep(4.5, 9.5, d + jitter * 1.5);
-  checks = mix(checks, tone(uWaveColor[i], k), opened(inside, amount, w));
+  // A ring two or three squares wide, that thins out as it travels.
+  float ring = 1.0 - smoothstep(0.5, 1.7, abs(d - uWave[i].z * 6.0));
+  float lit = ring * (1.0 - smoothstep(0.7, 1.5, uWave[i].z + d * 0.02));
+  checks = tint(checks, uWaveColor[i], lit * takes * soft);
 }
 for (int i = 0; i < ${MAX_GLOWS}; i++) {
   if (i >= uGlows) break;
-  float d = length(middle - uGlow[i].xy) / ${CHECK.toFixed(2)} + jitter * 1.1;
-  float amount = (1.0 - smoothstep(1.7, 3.6, d)) * uGlow[i].z;
-  checks = mix(checks, tone(uGlowColor[i], k), opened(inside, amount, w));
+  float d = length(middle - uGlow[i].xy) / ${CHECK.toFixed(2)};
+  float lit = (1.0 - smoothstep(0.9, 3.0, d)) * uGlow[i].z;
+  checks = tint(checks, uGlowColor[i], lit * takes * soft);
 }
 
 // Threads, up close only: over and under, and the mixed hatching of the half-tone checks.
@@ -178,7 +175,7 @@ export class ClothMesh {
       u.uWaveColor.value[i]!.setHex(stateColors[wave.state]);
     });
     u.uGlows.value = cloth.glows.length;
-    const breath = still ? 1 : 0.84 + 0.16 * Math.sin(t * 2.4);
+    const breath = still ? 0.8 : 0.7 + 0.22 * Math.sin(t * 2.4);
     cloth.glows.forEach((glow, i) => {
       u.uGlow.value[i]!.set(glow.x, glow.z, breath, 0);
       u.uGlowColor.value[i]!.setHex(stateColors[glow.state]);
@@ -188,8 +185,8 @@ export class ClothMesh {
 
 /** Light on light, light on dark, dark on dark. */
 function checkColors(): THREE.Color[] {
-  const light = new THREE.Color(palette.blueLight);
-  const dark = new THREE.Color(palette.blue);
+  const dark = new THREE.Color(palette.blue).lerp(new THREE.Color(palette.blueDeep), 0.35);
+  const light = new THREE.Color(palette.blueLight).lerp(dark, 0.2);
   return [light, light.clone().lerp(dark, 0.55), dark];
 }
 

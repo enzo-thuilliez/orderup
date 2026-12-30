@@ -10,10 +10,10 @@ import { palette } from '../palette';
 
 /** Where the sun comes from, seen from the kitchen: over the viewer's right shoulder, so that
  * both walls of the room are lit. */
-const SUN = new THREE.Vector3(0.46, 1, 0.56);
+const SUN = new THREE.Vector3(0.3, 1, 0.6);
 /** Table around the tray where shadows still fall (m). */
 const SHADOW_MARGIN = 7;
-const SUN_COLOR = 0xfff6ea;
+const SUN_COLOR = 0xfffaf3;
 
 export interface Lights {
   group: THREE.Group;
@@ -24,9 +24,9 @@ export interface Lights {
 export function buildLights(): Lights {
   const group = new THREE.Group();
   group.name = 'lights';
-  group.add(new THREE.HemisphereLight(0xffffff, 0xc9d3ee, 0.75));
+  group.add(new THREE.HemisphereLight(0xffffff, 0xc3cbe0, 0.12));
 
-  const sun = new THREE.DirectionalLight(SUN_COLOR, 2.7);
+  const sun = new THREE.DirectionalLight(SUN_COLOR, 1.85);
   sun.castShadow = true;
   // The map is about 2 cm per pixel: enough of a bias to hide it, not enough to float.
   sun.shadow.bias = -0.0004;
@@ -36,9 +36,9 @@ export function buildLights(): Lights {
   group.add(sun, sun.target);
 
   for (const { x, y, z, power, reach } of [
-    { x: 0, y: 2.3, z: PASS.z + 0.2, power: 7, reach: 7 },
-    { x: 0, y: 2.1, z: BACK_COUNTER.z + 1.5, power: 4, reach: 8 },
-    { x: PATIO.maxX - 1.8, y: 2.2, z: -3.5, power: 5, reach: 5 },
+    { x: 0, y: 2.3, z: PASS.z + 0.2, power: 3.2, reach: 7 },
+    { x: 0, y: 2.1, z: BACK_COUNTER.z + 1.5, power: 2.6, reach: 8 },
+    { x: PATIO.maxX - 1.8, y: 2.2, z: -3.5, power: 3, reach: 5 },
   ]) {
     const lamp = new THREE.PointLight(palette.lampLight, power, reach, 1.6);
     lamp.position.set(x, y, z);
@@ -96,7 +96,7 @@ export function buildEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   const walls = new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), glow(0xffffff, 1));
   const { position } = walls.geometry.attributes;
   const shade = new Float32Array(position!.count * 3);
-  const [ceiling, wall, dado, cloth] = [0xf4f2ee, 0xcfc8c0, 0x3b3f55, palette.blue].map(
+  const [ceiling, wall, dado, cloth] = [0xf4f2ee, 0xdcd8d2, 0x9aa1ba, palette.blue].map(
     (hex) => new THREE.Color(hex),
   );
   const c = new THREE.Color();
@@ -105,7 +105,7 @@ export function buildEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
     if (y > 0.1) c.lerpColors(wall!, ceiling!, THREE.MathUtils.smoothstep(y, 0.1, 0.8));
     else if (y > -0.12) c.copy(dado!);
     else c.copy(cloth!);
-    c.multiplyScalar(y > 0.1 ? 0.62 : 0.5).toArray(shade, i * 3);
+    c.multiplyScalar(y > 0.1 ? 0.7 : 0.6).toArray(shade, i * 3);
   }
   walls.geometry.setAttribute('color', new THREE.BufferAttribute(shade, 3));
   walls.material.vertexColors = true;

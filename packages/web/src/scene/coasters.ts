@@ -92,15 +92,22 @@ export class Coasters {
 function build(room: number): THREE.InstancedMesh {
   const points = PROFILE.map(([r, y]) => new THREE.Vector2(r, y)).reverse();
   const geometry = new THREE.LatheGeometry(points, 40);
-  // The rim catches the eye, a darker line inside sets it off.
+  // A white rim sets the colour off from any floor, with a darker line inside.
   const { position } = geometry.attributes;
   const shade = new Float32Array(position!.count * 3);
   for (let i = 0; i < position!.count; i++) {
     const r = Math.hypot(position!.getX(i), position!.getZ(i));
-    shade.fill(r > 0.48 && r < 0.53 ? 0.62 : r > 0.53 ? 1 : 0.94, i * 3, i * 3 + 3);
+    // Above 1: the shader keeps this part in white enamel, whatever the state.
+    shade.fill(r > 0.48 && r < 0.53 ? 0.62 : r > 0.53 ? 2 : 0.96, i * 3, i * 3 + 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(shade, 3));
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <color_vertex>',
+      '#include <color_vertex>\nif (color.r > 1.5) vColor.rgb = vec3(0.92, 0.94, 0.98);',
+    );
+  };
   const mesh = new THREE.InstancedMesh(geometry, material, room);
   mesh.name = 'coasters';
   mesh.receiveShadow = true;

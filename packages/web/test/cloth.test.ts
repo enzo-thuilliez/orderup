@@ -33,15 +33,15 @@ describe('cloth', () => {
   it('sends one wave when a cook starts to wait or finishes', () => {
     let cloth = stepCloth(PLAIN_CLOTH, cooks({ a: 'working' }), atPass, 0, false);
     cloth = stepCloth(cloth, cooks({ a: 'waiting' }), atPass, 1, false);
-    cloth = stepCloth(cloth, cooks({ a: 'waiting' }), atPass, 2, false);
+    cloth = stepCloth(cloth, cooks({ a: 'waiting' }), atPass, 1.5, false);
     expect(cloth.waves).toHaveLength(1);
     expect(cloth.waves[0]).toMatchObject({ state: 'waiting', start: 1 });
-    cloth = stepCloth(cloth, cooks({ a: 'done' }), atPass, 3, false);
+    cloth = stepCloth(cloth, cooks({ a: 'done' }), atPass, 2, false);
     expect(cloth.waves.map((w) => w.state)).toEqual(['waiting', 'done']);
     expect(cloth.glows).toEqual([]);
-    expect(rippling(cloth, 3)).toBe(true);
-    expect(rippling(cloth, 3.01 + WAVE_SECONDS)).toBe(false);
-    expect(stepCloth(cloth, cooks({}), atPass, 3.01 + WAVE_SECONDS, false).waves).toEqual([]);
+    expect(rippling(cloth, 2)).toBe(true);
+    expect(rippling(cloth, 2.01 + WAVE_SECONDS)).toBe(false);
+    expect(stepCloth(cloth, cooks({}), atPass, 2.01 + WAVE_SECONDS, false).waves).toEqual([]);
   });
   it('keeps the latest waves when many cooks finish at once', () => {
     const ids = Array.from({ length: 9 }, (_, i) => `cook-${i}`);
