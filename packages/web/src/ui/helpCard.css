@@ -1,0 +1,71 @@
+/* Every shortcut, on one card */
+.help {
+  position: absolute;
+  z-index: 11;
+  inset: calc(var(--rail) + 20px) 0 auto;
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100% - var(--rail) - 48px);
+  margin: 0 auto;
+  pointer-events: auto;
+  animation: set-down 280ms var(--ease-out) backwards;
+}
+.help:focus {
+  outline: none;
+  box-shadow: none;
+}
+.help header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 22px 14px 12px 28px;
+}
+.help h2 {
+  margin: 0;
+  font: 800 21px/1.4 var(--font-print);
+  font-stretch: 75%;
+  transform: scaleY(1.35);
+}
+.help-groups {
+  min-height: 0;
+  padding: 4px 28px 22px;
+  overflow: auto;
+  columns: 2 280px;
+  column-gap: 40px;
+}
+.help-groups section {
+  margin-bottom: 20px;
+  break-inside: avoid;
+}
+.help h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 6px;
+  font: 700 13px/1.2 var(--font-print);
+  font-stretch: 75%;
+}
+.help h3::after {
+  content: '';
+  flex: 1;
+  border-top: 2px dashed var(--line);
+}
+.help dl {
+  margin: 0;
+}
+.help dl > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 30px;
+}
+.help dt {
+  display: flex;
+  gap: 3px;
+  flex: 0 0 92px;
+}
+.help dd {
+  margin: 0;
+}

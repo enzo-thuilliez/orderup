@@ -1,0 +1,277 @@
+/* The steel rail everything hangs from */
+.rail {
+  position: absolute;
+  z-index: 5;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--rail);
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top, 0px) 14px 5px;
+  color: var(--ink);
+  background:
+    linear-gradient(
+        color-mix(in srgb, var(--ink) 62%, var(--steel)),
+        color-mix(in srgb, var(--ink) 30%, var(--steel))
+      )
+      bottom / 100% 5px no-repeat,
+    linear-gradient(var(--enamel), var(--steel) 88%, var(--enamel) 90%);
+  box-shadow: 0 5px 14px rgb(14 28 87 / 0.35);
+  pointer-events: auto;
+}
+.rail > * {
+  flex: none;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.logo svg {
+  width: 30px;
+  height: 30px;
+  fill: var(--paper);
+}
+.logo svg rect {
+  fill: var(--blue);
+}
+.logo svg .logo-plate {
+  fill: var(--mustard);
+}
+.logo-name {
+  font: 800 15px/1 var(--font-print);
+  font-stretch: 75%;
+  letter-spacing: -0.02em;
+  transform: scaleY(1.45);
+}
+
+.rail-link {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--ink);
+  font: 600 12px/1 var(--font-print);
+  font-stretch: 75%;
+}
+/* Blue: the page itself. A food colour would be a cook. */
+.rail-link i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.rail-link[data-link='open'] i {
+  animation: alive 2.6s ease-in-out infinite;
+}
+.rail-link[data-link='connecting'] i,
+.rail-link[data-link='closed'] i {
+  box-sizing: border-box;
+  border: 2px solid var(--ink);
+  background: none;
+  animation: alive 0.9s ease-in-out infinite;
+}
+.rail-link[data-link='incompatible'] i {
+  border-radius: 1px;
+  background: var(--ink);
+}
+@keyframes alive {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.72);
+  }
+}
+
+/* How many cooks in each state */
+.counts {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.counts button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: 18px;
+  color: var(--ink);
+  background: none;
+  font: 500 13px/1 var(--font-body);
+  cursor: pointer;
+}
+.counts button:not(:disabled):hover {
+  background: var(--paper);
+}
+.counts button:disabled {
+  color: var(--ink-soft);
+  cursor: default;
+}
+.counts [data-none] .token {
+  border-style: dashed;
+  border-color: var(--ink-soft);
+  color: var(--ink-soft);
+  background: none;
+}
+.counts b {
+  font: 800 15px/1 var(--font-print);
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+  animation: stamp-in var(--normal) var(--spring);
+}
+@keyframes stamp-in {
+  from {
+    transform: scale(1.8);
+  }
+}
+/* Someone waits: the one count on solid colour. */
+.counts button[data-state='waiting']:not(:disabled) {
+  background: var(--tomato);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.counts button[data-state='waiting']:not(:disabled) .token {
+  background: var(--paper);
+}
+
+.rail-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.rail-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin-right: 6px;
+  padding: 0 8px 0 10px;
+  border: 1.5px solid color-mix(in srgb, var(--ink) 55%, var(--steel));
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--paper);
+  font: 500 13px/1 var(--font-body);
+  cursor: pointer;
+}
+.rail-find:hover {
+  border-color: var(--blue);
+}
+.rail-find .icon {
+  width: 16px;
+  height: 16px;
+}
+.rail [aria-expanded='true'].btn-icon {
+  color: var(--paper);
+  background: var(--blue);
+}
+
+/* The name of the kitchen, on tape */
+.kitchen-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.rail > .kitchen-button {
+  flex: 0 1 auto;
+}
+.kitchen-button .tape {
+  min-width: 0;
+  max-width: 220px;
+  transition: transform var(--fast) var(--ease-out);
+}
+.kitchen-button:hover .tape {
+  transform: translateY(-1px) rotate(1.2deg);
+}
+.kitchen-button-elsewhere {
+  flex: none;
+  padding: 4px 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--tomato);
+  font: 700 12px/1 var(--font-body);
+}
+.chef-button {
+  min-height: 34px;
+  padding: 4px 12px;
+}
+
+@media (max-width: 1240px) {
+  .count-words {
+    display: none;
+  }
+  .counts button {
+    padding-right: 11px;
+  }
+}
+@media (max-width: 960px) {
+  .rail-find > :not(.icon),
+  .kitchen-button-words {
+    display: none;
+  }
+  .rail-find {
+    width: 36px;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .rail-link > [aria-hidden]:not(i) {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .rail {
+    gap: 8px;
+    padding-inline: 10px 4px;
+  }
+  .logo-name,
+  .rail-wide,
+  .chef-button span {
+    display: none;
+  }
+  .rail-link {
+    /* On the corner of the logo. */
+    margin: 0 0 22px -14px;
+  }
+  .rail-link i {
+    box-shadow: 0 0 0 2px var(--enamel);
+  }
+  .counts {
+    gap: 0;
+  }
+  .counts button {
+    gap: 4px;
+    height: 44px;
+    padding: 0 5px;
+    border-radius: 10px;
+  }
+  .counts button[data-none] {
+    display: none;
+  }
+  .counts button[data-state='waiting']:not(:disabled) {
+    height: 34px;
+    align-self: center;
+    border-radius: 17px;
+  }
+  .rail-tools {
+    margin-left: 0;
+  }
+  .rail-find {
+    width: 44px;
+    height: 44px;
+  }
+  .kitchen-button .tape {
+    font-size: 15px;
+  }
+}

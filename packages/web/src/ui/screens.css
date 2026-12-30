@@ -335,7 +335,7 @@
 
 /* --- One that hangs from the rail --- */
 .screen-banner {
-  top: 14px;
+  top: calc(var(--rail) - 6px);
   right: 14px;
   left: 14px;
   display: grid;
@@ -345,18 +345,6 @@
   position: relative;
   width: fit-content;
   max-width: min(520px, 100%);
-}
-/* The ball of the rail that holds it. */
-.screen-banner .screen-ticket::before {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  top: -5px;
-  left: calc(50% - 26px);
-  width: 52px;
-  height: 11px;
-  border-radius: 5px;
-  background: linear-gradient(var(--enamel), var(--steel) 45%, #7f8bb0);
 }
 .screen-banner .screen-actions {
   margin-top: 12px;
@@ -480,5 +468,14 @@
   .screen *,
   .screen {
     animation: none !important;
+  }
+}
+@media (max-width: 760px) {
+  /* Under the thumb, clear of who waits. */
+  .screen-banner {
+    top: auto;
+    right: 8px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    left: 8px;
   }
 }

@@ -69,6 +69,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   kitchen can load more of them.
 - Kitchen (web): text selected in the cook panel stays selected while it updates. Press `L`
   for a plain list of the cooks, which screen readers can read too.
+- Kitchen (web): a new page on a ticket rail, from phone to wide screen. Counts per state at
+  the top, a red ticket for cooks who need you, name tags that never cover each other,
+  `Ctrl+K` to go to any cook, board or setting, and every shortcut on `?`.
 - Service report: press `R` for a receipt of your day, with time cooking, time spent waiting
   for you, tools and tokens. Save it as an image; repo names are hidden unless you ask.
 - Claude Code plugin: get the hooks with `/plugin install`, with no change to `settings.json`.

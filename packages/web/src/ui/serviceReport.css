@@ -1,44 +1,39 @@
-.report-button {
-  position: absolute;
-  top: 14px;
-  left: 56px;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--night) 60%, transparent);
-  font-size: 17px;
-  cursor: pointer;
-  pointer-events: auto;
-}
+/* Today's receipt, out of the rail */
 .report {
   position: absolute;
-  z-index: 3;
-  inset: 24px 0;
-  width: min(320px, calc(100vw - 28px));
-  height: fit-content;
-  max-height: calc(100% - 48px);
-  margin: auto;
+  z-index: 11;
+  inset: calc(var(--rail) - 10px) 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 18px;
+  width: min(340px, calc(100vw - 32px));
+  max-height: calc(100% - var(--rail) - 12px);
+  margin: 0 auto;
   pointer-events: auto;
+}
+/* The rail stays in front of what hangs from it. */
+.overlay:has(.report) .rail {
+  z-index: 12;
 }
 .report:focus {
   outline: none;
+  box-shadow: none;
 }
-.report p {
+.report > p {
   margin: 0;
-  padding: 14px 20px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--night) 85%, transparent);
+  padding: 34px 20px 20px;
   text-align: center;
 }
 .report-paper {
   min-height: 0;
   overflow: auto;
-  filter: drop-shadow(0 8px 20px rgb(0 0 0 / 0.5));
+  scrollbar-width: none;
+  animation: feed 900ms steps(14) backwards;
+}
+@keyframes feed {
+  from {
+    transform: translateY(-102%);
+  }
 }
 .report canvas {
   display: block;
@@ -47,37 +42,24 @@
 .report-actions {
   display: flex;
   flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--night) 88%, transparent);
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 14px 16px 12px;
+  animation: fade var(--normal) 500ms backwards;
 }
 .report-actions label {
   flex-basis: 100%;
-  font-size: 13px;
+  font-size: 14px;
 }
 .report-actions input {
-  margin: 0 6px 0 0;
-  accent-color: var(--copper);
-  vertical-align: -2px;
+  width: 18px;
+  height: 18px;
+  margin: 0 8px 0 0;
+  accent-color: var(--blue);
+  vertical-align: -4px;
 }
-.report-actions button {
+.report-actions .btn-primary {
   flex: 1;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--copper);
-  color: var(--ticket);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.report-actions .report-close {
-  background: rgb(251 233 208 / 0.18);
-}
-.report :focus-visible,
-.report-button:focus-visible {
-  outline: 2px solid var(--cream);
-  outline-offset: 2px;
 }

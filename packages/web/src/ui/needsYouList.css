@@ -1,56 +1,135 @@
-/* Waiting cooks, longest wait first */
+/* Waiting cooks: the red copy of the ticket */
 .needs-you {
-  position: absolute;
-  top: 58px;
-  left: 14px;
-  width: 210px;
-  max-height: 40vh;
-  overflow: auto;
-  padding: 8px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--night) 78%, transparent);
+  --slip: var(--tomato);
+  z-index: 1;
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 46%;
+  padding: 20px 6px 8px;
   pointer-events: auto;
 }
 .needs-you h2 {
-  margin: 0 4px 6px;
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin: 0;
+  padding: 0 8px 11px;
+  font: 800 16px/1 var(--font-print);
+  font-stretch: 75%;
+  text-transform: uppercase;
+  transform: scaleY(1.35);
+  transform-origin: 0 0;
+}
+.needs-you h2 .cap {
+  margin-left: auto;
+  transform: scaleY(0.74);
 }
 .needs-you ul {
-  display: grid;
-  gap: 4px;
+  min-height: 0;
   margin: 0;
   padding: 0;
+  overflow: auto;
+  border-top: 2px dashed color-mix(in srgb, var(--ink) 55%, transparent);
   list-style: none;
 }
 .needs-you button {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 10px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 9px 8px 8px;
   border: 0;
-  border-radius: 8px;
-  background: var(--tomato);
-  color: var(--ticket);
-  font: inherit;
-  font-weight: 600;
+  border-radius: 6px;
+  color: var(--ink);
+  background: none;
+  font: 600 13px/1.25 var(--font-body);
+  text-align: left;
   cursor: pointer;
 }
-.needs-you button span:first-child {
+.needs-you li + li {
+  border-top: 1px dashed color-mix(in srgb, var(--ink) 45%, transparent);
+}
+.needs-you button:hover {
+  background: color-mix(in srgb, var(--paper) 30%, transparent);
+}
+.needs-you .tape {
+  justify-self: start;
+  font-size: 15px;
+}
+.needs-you-time {
+  font: 700 12px/1 var(--font-print);
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+}
+.needs-you-why {
+  grid-column: 1 / -1;
+}
+/* Several at once: one line each. */
+.needs-you [data-dense] button {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 7px 8px 6px;
+}
+.needs-you [data-dense] .tape {
+  max-width: 120px;
+  font-size: 14px;
+}
+.needs-you [data-dense] .needs-you-why {
+  grid-area: 1 / 2;
   overflow: hidden;
-  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.needs-you button small {
-  display: block;
-  font-weight: 400;
+.needs-you [data-dense] .needs-you-time {
+  grid-area: 1 / 3;
 }
-.needs-you-time {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+.needs-you-more {
+  display: none;
+}
+/* A phone: one line under the rail. The next one shows when it is served. */
+@media (max-width: 760px) {
+  .needs-you.slip {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 4px 2px;
+  }
+  .needs-you h2,
+  .needs-you li:nth-child(n + 2) {
+    display: none;
+  }
+  .needs-you ul {
+    flex: 1 1 0;
+    order: -1;
+    min-width: 0;
+    border: 0;
+  }
+  .needs-you .needs-you-more {
+    display: block;
+    margin-right: 12px;
+    font: 800 16px/1 var(--font-print);
+    font-stretch: 75%;
+  }
+  .needs-you button,
+  .needs-you [data-dense] button {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    min-height: 44px;
+    padding-block: 4px;
+  }
+  .needs-you .needs-you-why {
+    grid-area: 1 / 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .needs-you .needs-you-time {
+    grid-area: 1 / 3;
+  }
 }
 .needs-you :focus-visible {
-  outline: 2px solid var(--cream);
+  outline-color: var(--ink);
   outline-offset: -2px;
 }

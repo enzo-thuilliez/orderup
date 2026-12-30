@@ -3,9 +3,10 @@ import type { PlanLimits, SessionView, Spend } from 'orderup-shared';
 import type { SpendMessage } from '../net/store';
 import { formatTokens, totalTokens } from './cook';
 
-/** The head chef first, then the rest of the crew, then the others as they came. */
+/** The head chef first, then the crew, then the others as they came. Cooks on a break go last. */
 export function sidebarOrder(sessions: Iterable<SessionView>): SessionView[] {
-  const rank = (s: SessionView) => (s.station === 'head-chef' ? 0 : s.kind === 'crew' ? 1 : 2);
+  const rank = (s: SessionView) =>
+    s.station === 'head-chef' ? 0 : (s.kind === 'crew' ? 1 : 2) + (s.state === 'idle' ? 2 : 0);
   return [...sessions].sort((a, b) => rank(a) - rank(b));
 }
 

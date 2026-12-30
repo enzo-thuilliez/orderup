@@ -1,36 +1,42 @@
 /* Public demo page */
 .hosted {
-  position: absolute;
-  top: 14px;
-  left: 102px;
-  max-width: calc(100vw - 116px);
+  --tear: 5px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  box-sizing: border-box;
-  padding: 4px 4px 4px 12px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--night) 78%, transparent);
-  font-size: 13px;
+  justify-content: center;
+  gap: 6px 14px;
+  max-width: calc(100vw - 32px);
+  padding: 9px 10px 9px 16px;
+  font-size: 14px;
   pointer-events: auto;
 }
 .hosted button {
-  min-width: 126px;
-  white-space: nowrap;
-  padding: 5px 10px;
+  min-width: 154px;
+  min-height: 34px;
+  padding: 4px 12px;
   border: 0;
-  border-radius: 7px;
-  background: var(--copper);
-  color: var(--ticket);
-  font:
-    600 12px/1.4 ui-monospace,
-    Menlo,
-    Consolas,
-    monospace;
+  border-radius: 6px;
+  color: var(--paper);
+  background: var(--blue);
+  font: 700 13px/1.2 var(--font-print);
+  font-stretch: 75%;
+  white-space: nowrap;
   cursor: pointer;
 }
-.hosted ~ .hud-perf {
-  top: 58px;
-  left: 240px;
+.hosted button:hover {
+  background: var(--blue-deep);
+}
+@media (max-width: 760px) {
+  .hosted {
+    gap: 4px 10px;
+    padding: 6px 8px 6px 14px;
+    font-size: 13px;
+  }
+  .hosted span {
+    flex: 1 1 140px;
+  }
+  .hosted button {
+    min-height: 44px;
+  }
 }

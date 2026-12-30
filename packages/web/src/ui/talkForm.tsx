@@ -1,6 +1,7 @@
 /** Talk to the head chef: the only cook who takes orders (ADR-016 point 6). */
 import { useEffect, useRef } from 'preact/hooks';
 import type { CookDesk } from '../net/cookDesk';
+import { CloseButton } from './closeButton';
 
 export function TalkForm(props: { desk: CookDesk; busy: boolean; autoFocus?: boolean }) {
   const { desk, busy, autoFocus } = props;
@@ -43,11 +44,16 @@ export function TalkForm(props: { desk: CookDesk; busy: boolean; autoFocus?: boo
       <div class="talk-actions">
         <span>{busy ? 'The chef is cooking.' : 'Uses your Claude plan or API credit.'}</span>
         {busy ? (
-          <button type="button" disabled={desk.sending.value} onClick={() => desk.stop()}>
+          <button
+            type="button"
+            class="btn"
+            disabled={desk.sending.value}
+            onClick={() => desk.stop()}
+          >
             Stop
           </button>
         ) : (
-          <button type="submit" disabled={desk.sending.value}>
+          <button type="submit" class="btn btn-primary" disabled={desk.sending.value}>
             {desk.sending.value ? 'Sending…' : 'Send'}
           </button>
         )}
@@ -59,21 +65,13 @@ export function TalkForm(props: { desk: CookDesk; busy: boolean; autoFocus?: boo
 /** The chef is not in the kitchen yet: the first order brings them in. */
 export function ChefCard({ desk, onClose }: { desk: CookDesk; onClose: () => void }) {
   return (
-    <aside class="panel chef-card" aria-label="Head chef">
+    <aside class="panel slip slip-hang chef-card" aria-label="Head chef">
       <header class="panel-head">
         <div>
-          <h2 class="panel-title">Head chef</h2>
+          <h2 class="panel-title tape">Head chef</h2>
           <div class="panel-sub">Splits your order between the stations</div>
         </div>
-        <button
-          type="button"
-          class="panel-close"
-          title="Close (Esc)"
-          aria-label="Close"
-          onClick={onClose}
-        >
-          ×
-        </button>
+        <CloseButton keys="Esc" onClose={onClose} />
       </header>
       <TalkForm desk={desk} busy={false} autoFocus />
     </aside>

@@ -1,20 +1,31 @@
-/* A wall board, opened */
+/* A wall board, opened: the enamel of the tray, with tickets on it */
 .board {
   position: absolute;
-  z-index: 2;
-  inset: 62px 0 60px;
-  width: min(440px, calc(100vw - 28px));
-  height: fit-content;
-  max-height: calc(100% - 122px);
-  margin: 0 auto;
+  z-index: 11;
+  inset: calc(var(--rail) + 20px) 0 24px;
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
-  background: var(--ticket);
-  color: var(--ink);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
-  pointer-events: auto;
+  width: min(940px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100% - var(--rail) - 44px);
+  box-sizing: border-box;
+  margin: 0 auto;
   overflow: hidden;
+  border: 7px solid var(--blue);
+  border-radius: 22px;
+  color: var(--ink);
+  background: var(--enamel);
+  box-shadow:
+    inset 0 0 0 2px var(--steel),
+    0 24px 60px rgb(14 28 87 / 0.5);
+  pointer-events: auto;
+  animation: set-down 280ms var(--ease-out) backwards;
+}
+@keyframes set-down {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
 }
 .board:focus {
   outline: none;
@@ -23,112 +34,203 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
-  background: var(--ink);
-  color: var(--ticket);
+  flex: none;
+  padding: 16px 14px 6px 24px;
 }
 .board-head h2 {
   margin: 0;
-  font-size: 17px;
+  font: 800 21px/1.5 var(--font-print);
+  font-stretch: 75%;
+  transform: scaleY(1.35);
 }
-.board-head button {
+.board-tabs {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  padding: 8px 22px 14px;
+}
+.board-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 10px;
   border: 0;
+  border-radius: 6px;
+  color: var(--ink);
   background: none;
-  color: inherit;
-  font-size: 22px;
-  line-height: 1;
+  font: 600 14px/1 var(--font-body);
   cursor: pointer;
 }
-.board p {
-  margin: 0;
-  padding: 14px 14px 6px;
+.board-tabs button:hover {
+  background: color-mix(in srgb, var(--tape) 30%, transparent);
 }
-.board ul {
+.board-tabs button[aria-pressed='true'] {
+  color: var(--paper);
+  background: var(--blue);
+}
+.board-note,
+.board-alert {
+  flex: none;
+  max-width: 60ch;
+  margin: 0;
+  padding: 10px 24px 26px;
+  font-size: 15px;
+}
+.board .board-alert {
+  margin: 0 24px 14px;
+  padding: 4px 12px;
+  border-left: 4px solid var(--ink);
+  font-weight: 600;
+}
+.board > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 22px 18px;
   min-height: 0;
   margin: 0;
-  padding: 6px;
+  padding: 6px 24px 30px;
   overflow: auto;
   list-style: none;
 }
-.board li > * {
-  display: grid;
-  grid-template-columns: 56px 1fr;
-  gap: 2px 8px;
-  padding: 8px;
-  border-radius: 8px;
-  color: inherit;
-  overflow-wrap: anywhere;
-  text-decoration: none;
+.board > ul > li {
+  display: flex;
+  flex-direction: column;
+  animation: rise-in var(--normal) var(--ease-out) backwards;
 }
-/* An issue: its link, then what the chef can do with it */
-.board .board-ticket {
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) rotate(-1deg);
+  }
+}
+/* A strip of tape holds each ticket. */
+.board > ul > li > :first-child::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 54px;
+  height: 15px;
+  margin-left: -27px;
+  background: color-mix(in srgb, var(--tape) 88%, transparent);
+  rotate: -2deg;
+}
+.board-card {
   display: grid;
   grid-template-columns: 1fr auto;
-  align-items: center;
-}
-.board .board-ticket > button,
-.board .hand > button {
-  width: auto;
-  padding: 4px 10px;
-  border: 1px solid var(--copper);
-  border-radius: 8px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  text-align: center;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.board .hand {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-}
-.board .hand > .hand-go {
-  background: var(--copper);
-  color: var(--ticket);
-}
-.board .board-alert {
-  color: var(--tomato);
-  font-weight: 600;
-}
-.board li > button {
+  align-content: start;
+  gap: 6px 8px;
+  flex: 1;
+  box-sizing: border-box;
   width: 100%;
+  padding: 18px 16px 12px;
   border: 0;
+  color: inherit;
   background: none;
-  font: inherit;
+  font: 400 14px/1.4 var(--font-body);
+  overflow-wrap: anywhere;
   text-align: left;
+  text-decoration: none;
+}
+button.board-card {
   cursor: pointer;
 }
-.board li > button:hover,
-.board a:hover {
-  background: rgb(200 117 63 / 0.18);
-}
-.board li > button:focus-visible,
-.board a:focus-visible {
-  outline: 2px solid var(--copper);
-  outline-offset: -2px;
+a.board-card:hover .board-title,
+button.board-card:hover .board-title {
+  text-decoration: underline;
+  text-decoration-color: var(--blue);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
 }
 .board-number {
-  font-weight: 700;
+  font: 800 17px/1.5 var(--font-print);
+  font-stretch: 75%;
 }
-/* Checks: the words next to it say the same. */
-.board-number[data-tone] {
-  padding-left: 6px;
-  border-left: 4px solid var(--brass);
-}
-.board-number[data-tone='good'] {
-  border-color: var(--leaf);
-}
-.board-number[data-tone='bad'] {
-  border-color: var(--tomato);
+.board-title {
+  display: -webkit-box;
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-weight: 600;
+  font-size: 15px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 .board-tags {
-  grid-column: 2;
-  font-size: 12px;
-  opacity: 0.8;
+  grid-column: 1 / -1;
+  color: var(--ink-soft);
+  font: 500 12px/1.5 var(--font-print);
+  font-stretch: 75%;
+}
+/* How the checks went. Not in food colours: those are cooks. */
+.board-tone {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+}
+.board-tone .icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.6;
+}
+.board-tone[data-tone='good'] {
+  border-color: var(--blue);
+  color: var(--paper);
+  background: var(--blue);
+}
+.board-tone[data-tone='bad'] {
+  color: var(--paper);
+  background: var(--ink);
+}
+.board-ticket > .btn {
+  align-self: flex-start;
+  margin: 0 16px 14px;
+}
+.hand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 16px 14px;
+  padding-top: 10px;
+  border-top: 2px dashed var(--line);
+  font-size: 13px;
+}
+.hand > span {
+  flex-basis: 100%;
+}
+.hand > .btn {
+  flex: 1;
+}
+@media (max-width: 760px) {
+  .board {
+    inset: calc(var(--rail) + 10px) 0 10px;
+    width: calc(100vw - 16px);
+    max-height: calc(100% - var(--rail) - 20px);
+    border-width: 5px;
+    border-radius: 18px;
+  }
+  .board-head {
+    padding: 12px 8px 4px 16px;
+  }
+  .board-tabs {
+    padding: 4px 10px 10px;
+  }
+  .board-tabs button {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 6px;
+  }
+  .board-tabs .icon,
+  .board-tabs .cap {
+    display: none;
+  }
+  .board > ul {
+    padding-inline: 14px;
+  }
 }
