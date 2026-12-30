@@ -22,3 +22,13 @@ export function frameInterval({ moving, cooks, reducedMotion }: Scene): number {
 export function frameDue(now: number, lastDrawn: number, interval: number): boolean {
   return now - lastDrawn >= interval - 4;
 }
+
+/**
+ * Whether to draw the shadows again, `age` ms after the last time. Nobody can tell that the
+ * shadow of a chopping hand is a little late, and it is a second look at the whole kitchen.
+ */
+export function shadowDue({ moving, cooks, reducedMotion }: Scene, age: number): boolean {
+  if (moving) return true;
+  if (reducedMotion) return age >= 500;
+  return age >= (cooks ? 100 : 1000);
+}

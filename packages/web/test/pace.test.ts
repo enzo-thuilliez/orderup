@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { frameDue, frameInterval } from '../src/logic/pace';
+import { frameDue, frameInterval, shadowDue } from '../src/logic/pace';
 
 /** Frames drawn in a second out of the ones a display offers. */
 function drawn(hz: number, interval: number): number {
@@ -31,5 +31,14 @@ describe('drawing pace', () => {
   });
   it('keeps every frame of the demo recording, 20 per second', () => {
     expect(drawn(20, frameInterval(still))).toBe(20);
+  });
+});
+
+describe('shadows', () => {
+  it('follow a walking cook and rest under a standing one', () => {
+    expect(shadowDue({ ...still, moving: true }, 0)).toBe(true);
+    expect(shadowDue(still, 33)).toBe(false);
+    expect(shadowDue(still, 100)).toBe(true);
+    expect(shadowDue({ ...still, reducedMotion: true }, 100)).toBe(false);
   });
 });

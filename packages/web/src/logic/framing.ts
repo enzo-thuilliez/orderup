@@ -1,5 +1,6 @@
 /** Fits the kitchen and its labels to the window. Pure geometry, no three.js. */
-import { PASS, PATIO, ROOM } from './layout';
+import { PASS, PATIO, ROOM, WALL_HEIGHT, type Rect } from './layout';
+import { TRAY, TRAY_LIP, TRAY_RADIUS } from './table';
 
 export interface Vec3 {
   x: number;
@@ -14,51 +15,91 @@ export interface Framing {
 
 /** Room for the head, hat and name tag of a cook. */
 const COOK_TOP = 2.6;
-/** Share of the half-window kept free on each side. */
-const MARGIN = 0.06;
 
-/** Everywhere a cook can stop: the stations, the pass and the patio. */
-const EXTENT: readonly Vec3[] = [0, COOK_TOP].flatMap((y) => [
-  { x: ROOM.minX + 0.6, y, z: ROOM.minZ + 1 },
-  { x: ROOM.minX + 0.6, y, z: PASS.z },
-  { x: ROOM.maxX - 0.6, y, z: PASS.z },
-  { x: PATIO.maxX - 0.6, y, z: PATIO.minZ + 1 },
-  { x: PATIO.maxX - 0.6, y, z: PATIO.maxZ },
-]);
+/** Share of the window kept free on each side, for what is written there. */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
 
-/** From the kitchen to the camera: the usual three-quarter view, or along the room in a tall window. */
-const WIDE_VIEW: Vec3 = { x: 7.2, y: 8.9, z: 13.3 };
-const TALL_VIEW: Vec3 = { x: -13, y: 14, z: 6.5 };
+const WIDE_INSETS: Insets = { top: 0.045, right: 0.03, bottom: 0.05, left: 0.03 };
+/** The header and the list of cooks take the top and the bottom of a phone. */
+const TALL_INSETS: Insets = { top: 0.13, right: 0.03, bottom: 0.14, left: 0.03 };
+
+/** What the overview has to show: the tray, the walls, and a cook at the far ends. */
+const EXTENT: readonly Vec3[] = [
+  ...rounded(TRAY, TRAY_RADIUS, TRAY_LIP),
+  ...corners(ROOM.minX, ROOM.maxX, ROOM.minZ, PASS.z, WALL_HEIGHT),
+  ...corners(PATIO.minX, PATIO.maxX - 0.6, PATIO.minZ + 0.6, PATIO.maxZ, COOK_TOP),
+];
+
+/** From the kitchen to the camera, as one looks at a dish. Along the room in a tall window. */
+const WIDE_VIEW: Vec3 = { x: 0.31, y: 0.79, z: 0.95 };
+const TALL_VIEW: Vec3 = { x: -0.95, y: 1.5, z: 0.2 };
+/** Height of the point the camera turns around: a cook's chest. */
+const PIVOT_Y = 0.8;
 
 /**
- * The overview pose that shows every spot a cook can stand on, as close as possible.
+ * The overview pose that shows the whole tray between the insets, as close as possible.
  * `fov` is the vertical field of view in degrees.
  */
-export function frameKitchen(aspect: number, fov: number): Framing {
+export function frameKitchen(
+  aspect: number,
+  fov: number,
+  insets: Insets = aspect < 1 ? TALL_INSETS : WIDE_INSETS,
+): Framing {
   const back = unit(aspect < 1 ? TALL_VIEW : WIDE_VIEW);
   const right = unit({ x: back.z, y: 0, z: -back.x });
   const up = cross(back, right);
-  const tanY = Math.tan((fov * Math.PI) / 360) * (1 - MARGIN);
+  const tanY = Math.tan((fov * Math.PI) / 360);
   const tanX = tanY * aspect;
+  const x = fit(right, back, tanX * (2 * insets.left - 1), tanX * (1 - 2 * insets.right));
+  const y = fit(up, back, tanY * (2 * insets.bottom - 1), tanY * (1 - 2 * insets.top));
+  const distance = Math.max(x.distance, y.distance);
+  const origin: Vec3 = { x: 0, y: 0, z: 0 };
+  const position = add(
+    add(add(origin, right, x.shift(distance)), up, y.shift(distance)),
+    back,
+    distance,
+  );
+  return { position, target: add(position, back, (PIVOT_Y - position.y) / back.y) };
+}
 
-  // Slide the target sideways and up until the tightest points on both sides sit at the edges.
-  let target: Vec3 = { x: 1.8, y: 0.6, z: -0.8 };
-  let distance = 0;
-  for (let i = 0; i < 12; i++) {
-    let [left, rightmost, low, high] = [0, 0, 0, 0];
-    for (const p of EXTENT) {
-      const v = sub(p, target);
-      const depth = dot(v, back);
-      left = Math.max(left, depth - dot(v, right) / tanX);
-      rightmost = Math.max(rightmost, depth + dot(v, right) / tanX);
-      low = Math.max(low, depth - dot(v, up) / tanY);
-      high = Math.max(high, depth + dot(v, up) / tanY);
-    }
-    distance = Math.max(left, rightmost, low, high);
-    target = add(target, right, ((rightmost - left) * tanX) / 2);
-    target = add(target, up, ((high - low) * tanY) / 2);
+/** How far back, and how far along `axis`, the camera must be to see EXTENT between two slopes. */
+function fit(axis: Vec3, back: Vec3, low: number, high: number) {
+  let max = -Infinity;
+  let min = Infinity;
+  for (const p of EXTENT) {
+    const along = dot(p, axis);
+    const depth = dot(p, back);
+    max = Math.max(max, along + high * depth);
+    min = Math.min(min, along + low * depth);
   }
-  return { position: add(target, back, distance), target };
+  return {
+    distance: (max - min) / (high - low),
+    shift: (distance: number) => (max - high * distance + min - low * distance) / 2,
+  };
+}
+
+function corners(minX: number, maxX: number, minZ: number, maxZ: number, top: number): Vec3[] {
+  return [minX, maxX].flatMap((x) => [minZ, maxZ].map((z) => ({ x, y: top, z })));
+}
+
+/** Points along the corners of a rounded rectangle. */
+function rounded(r: Rect, radius: number, y: number): Vec3[] {
+  const points: Vec3[] = [];
+  for (let i = 0; i < 16; i++) {
+    const a = ((i + 0.5) / 16) * Math.PI * 2;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    points.push({
+      x: (c > 0 ? r.maxX - radius : r.minX + radius) + c * radius,
+      y,
+      z: (s > 0 ? r.maxZ - radius : r.minZ + radius) + s * radius,
+    });
+  }
+  return points;
 }
 
 /**
@@ -74,10 +115,6 @@ export function keepInside(at: number, size: number, available: number, margin =
 
 function dot(a: Vec3, b: Vec3): number {
   return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-
-function sub(a: Vec3, b: Vec3): Vec3 {
-  return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
 }
 
 function add(a: Vec3, b: Vec3, k: number): Vec3 {

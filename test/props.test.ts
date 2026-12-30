@@ -35,7 +35,8 @@ describe('loadProps', () => {
       );
       expect(box.min.y).toBeCloseTo(0, 2);
       expect(box.max.y).toBeGreaterThan(0.05);
-      expect(box.max.y).toBeLessThan(3);
+      // What stands around the tray is as big as to a dish.
+      expect(box.max.y).toBeLessThan(name === 'table-setting' ? 9 : 3);
       const uv = geometry[name].attributes.uv!;
       for (let i = 0; i < uv.count; i++) {
         const slot = uv.getX(i) * ATLAS_SIZE;
