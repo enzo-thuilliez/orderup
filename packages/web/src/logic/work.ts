@@ -73,16 +73,22 @@ export function handsFree(work: Work): boolean {
 }
 
 /**
- * One frame of work. `wanted` is the job it should do, or null when it has to leave: then only the
- * tool goes back. Slow jobs (doors, a toss) are finished first when it is another job that waits.
+ * One frame of work. `wanted` is the job it should do, or null for something without the station.
+ * Slow jobs (doors, a toss) are finished first, unless it `leaves`: then only the tool goes back.
  * Until the feet are `there`, nothing is taken and nothing starts.
  */
-export function stepWork(work: Work, wanted: Act | null, dt: number, there = true): Work {
+export function stepWork(
+  work: Work,
+  wanted: Act | null,
+  dt: number,
+  there = true,
+  leaves = false,
+): Work {
   const next = { ...work };
   if (wanted !== work.act) {
     const round = work.act ? ROUND[work.act] : undefined;
     const ends =
-      wanted === null ||
+      leaves ||
       !round ||
       work.clock <= 0 ||
       Math.floor((work.clock + dt) / round) > Math.floor(work.clock / round);

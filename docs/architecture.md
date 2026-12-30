@@ -847,8 +847,16 @@ session's usage across its runs.
   (`scene/cook/`). The furniture is one mesh and three walls that fade when they hide the room.
   Everything that moves by itself (doors, pans, lids, mixer) is one more draw call
   (`scene/kitchenParts.ts`). Steam, bubbles and flames are instanced.
-- **Stations.** `kitchen.stations[i]` follows `STATIONS` of `logic/layout.ts`: its kind, the points
-  where hands go, and `play(action, at)` to open the oven or toss the pan (`logic/moves.ts`).
+- **Stations.** `logic/bench.ts` says where things are at a station, in the axes of its cook: fixed
+  points, and points on parts that move, from the same `kitchenParts.json` and the same curves
+  (`logic/moves.ts`) that draw them. So a hand on the oven door stays on it while it opens.
+  `logic/benchActs.ts` has the acts done there, `logic/work.ts` the order of things: put the tool
+  back, step along the counter (`logic/shuffle.ts`), take the next one, start; a door is shut before
+  another job. The cooks tell the kitchen what their hands do through `kitchen.hands`, on every
+  frame: `drive(action, since, station)` for doors, pans and the bell, `hold(role, station, matrix,
+weight)` for a tool in a hand. What is not said any more goes back to its rest. The second cook
+  of a shared station and the commis work with what they hold. `test/cookHands.test.ts` checks that
+  no hand is more than a centimetre away from what it uses.
 - **Pace.** Full frame rate while something moves: a cook walking, the camera, a change just
   received. Otherwise 30 fps with cooks at work, 10 fps in an empty kitchen, 2 fps with
   `prefers-reduced-motion` (`logic/pace.ts`). Browsers draw nothing in a hidden tab.

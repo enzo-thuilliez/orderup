@@ -27,6 +27,7 @@ import {
   HAND_OVER_SECONDS,
   handOver,
   pairUp,
+  TICKET_CAUGHT,
   TICKET_READ,
   TICKET_SECONDS,
   workLoop,
@@ -94,6 +95,8 @@ const BESIDE = 0.85;
 const EYE_HEIGHT = 1.5;
 const TOAST_HEIGHT = 1.16;
 const TOAST_AHEAD = 0.32;
+/** From the palm to the clip of a ticket it catches: the paper stands above the fingers. */
+const PAPER_OVER_HAND = 0.31;
 
 interface Label {
   object: CSS2DObject;
@@ -135,10 +138,12 @@ interface Cook {
   greetedAt: number;
   greetFrom: Point | null;
   greetings: number;
-  /** At the rail until then, taking a new order. */
+  /** At the rail until then, taking a new order. 0 when it got its order somewhere else. */
   holdUntil: number;
   /** A new order to read once at the station. */
   order: boolean;
+  /** Of its ticket on the rail: 0 while the cook has it. */
+  ticketSize: number;
   /** Scene time when the walker came near. */
   nearSince: number | null;
   act: Act | null;
@@ -263,7 +268,6 @@ export class Cooks {
       cook.session = session;
       cook.slot = this.slots.get(id)!;
       cook.ticket?.draw(session);
-      cook.ticket?.object.position.setX(passSpot(cook.slot).x);
       this.syncCommis(cook);
       this.retarget(cook);
     }
@@ -366,9 +370,8 @@ export class Cooks {
       const { figure } = cook;
       this.pickBody(figure, cook.pos, false);
       const stumble = reduced ? 0 : stumbleTilt(t - cook.stumbledAt);
-      // The big hop of "Order up!" is part of the cheer.
-      const hop = s.state === 'waiting' && act === 'bell' ? plan.hop : 0;
-      figure.root.position.set(cook.pos.x, hop, cook.pos.z);
+      // The hops of a call and of "Order up!" are part of their acts (``plan.hop` is for others).
+      figure.root.position.set(cook.pos.x, 0, cook.pos.z);
       figure.root.rotation.y = cook.heading;
       figure.root.rotation.z = stumble;
       figure.lookAt(this.attention(cook, mate, greet, t));
@@ -401,6 +404,7 @@ export class Cooks {
         for (const cue of cues) playCue(cook.label, cue, reduced);
       }
       cook.ticket?.update(t);
+      this.moveTicket(cook, t, dt);
       this.updateCommis(cook, dt, t);
     }
     this.steam.end();
@@ -528,6 +532,7 @@ export class Cooks {
       greetings: -1,
       holdUntil: 0,
       order: false,
+      ticketSize: 1,
       nearSince: null,
       act: null,
       work: IDLE_HANDS,
@@ -550,7 +555,24 @@ export class Cooks {
     const { state } = cook.session;
     if (next !== 'working' || (state !== 'done' && state !== 'idle')) return;
     cook.order = true;
-    if (state === 'done' && !cook.path.length) cook.holdUntil = this.time + TICKET_SECONDS;
+    cook.holdUntil = state === 'done' && !cook.path.length ? this.time + TICKET_SECONDS : 0;
+  }
+
+  /** The ticket comes down into the hand of its cook, and is back on the rail once it is read. */
+  private moveTicket(cook: Cook, t: number, dt: number): void {
+    const { ticket } = cook;
+    if (!ticket) return;
+    const { x } = passSpot(cook.slot);
+    const taken = cook.order && cook.holdUntil > 0 && !this.reduced;
+    const since = t - (cook.holdUntil - TICKET_SECONDS);
+    if (taken && since < TICKET_CAUGHT) {
+      const end = cook.figure.handAt('right');
+      end.y += PAPER_OVER_HAND;
+      ticket.fall(Math.max(0, since / TICKET_CAUGHT), x, this.rail.worldToLocal(end));
+      return;
+    }
+    cook.ticketSize = taken ? 0 : this.reduced ? 1 : Math.min(1, cook.ticketSize + dt / 0.3);
+    ticket.hang(x, cook.ticketSize);
   }
 
   /** One frame of its hands. Until they are free, it goes on with the job at hand. */
@@ -561,7 +583,7 @@ export class Cooks {
       cook.work = stillWork(wanted, STILL[act] ?? 0);
       return { bench, act };
     }
-    cook.work = stepWork(cook.work, wanted, dt, cook.figure.inPlace);
+    cook.work = stepWork(cook.work, wanted, dt, cook.figure.inPlace, away);
     if (cook.work.act) cook.job = cook.work.act;
     return { bench, act: cook.job && !handsFree(cook.work) ? cook.job : act };
   }

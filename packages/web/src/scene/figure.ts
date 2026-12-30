@@ -518,9 +518,11 @@ export class CookFigure {
       bone.position.x += x;
       bone.position.y += y;
       bone.position.z += z;
+      if (placed.down) bone.position.applyMatrix4(inverse.copy(rig.root.matrix).invert());
       bone.quaternion.setFromEuler(euler.set(pitch, yaw, roll));
     }
     bone.scale.set(size * scale, size * scale * tall, size * scale);
+    if (placed.down) bone.scale.divide(rig.root.scale);
     bone.updateMatrix();
   }
 }
@@ -569,7 +571,7 @@ function clamp(x: number, limit: number): number {
 
 /** Features swap in the middle of a change instead of fading through each other. */
 function shownSize(weight: number): number {
-  return Math.min(1, Math.max(0, (weight - 0.45) / 0.35));
+  return Math.min(1, Math.max(0, (weight - 0.3) / 0.35));
 }
 
 function resize(bone: THREE.Bone, size: number): void {

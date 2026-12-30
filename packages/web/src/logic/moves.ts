@@ -120,7 +120,7 @@ export function movePose(role: string, since: number, i = 0): Pose {
       break;
     }
     case 'lid':
-      pose.y = 0.13 * openShut(t);
+      pose.y = 0.085 * openShut(t);
       pose.x = -0.05 * openShut(t);
       pose.rz = 0.5 * openShut(t);
       break;

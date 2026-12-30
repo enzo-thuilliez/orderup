@@ -5,9 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { ATLAS_SIZE, atlasTexture } from '../packages/web/src/scene/atlas';
 import slots from '../packages/web/src/scene/atlas.json';
 import { palette } from '../packages/web/src/palette';
-import { STATIONS } from '../packages/web/src/logic/layout';
-import { KitchenParts, PLACES } from '../packages/web/src/scene/kitchenParts';
-import { stations } from '../packages/web/src/scene/kitchenParts.json';
+import { PLACES } from '../packages/web/src/logic/bench';
+import { KitchenParts } from '../packages/web/src/scene/kitchenParts';
 import { PARTS_FILE, PROP_NAMES, loadProps } from '../packages/web/src/scene/props';
 
 const assets = path.join(import.meta.dirname, '../packages/web/public/assets');
@@ -64,21 +63,24 @@ describe('loadProps', () => {
     expect(kitchen.mesh.instanceCount).toBe(PLACES.length);
   });
 
+  it('puts a tool in the hand that holds it, and back when it is let go', async () => {
+    const kitchen = new KitchenParts(await loadProps(read));
+    const i = PLACES.findIndex((p) => p.role === 'knife' && p.station === 0);
+    const where = () => {
+      const m = new THREE.Matrix4();
+      kitchen.mesh.getMatrixAt(i, m);
+      return new THREE.Vector3().setFromMatrixPosition(m);
+    };
+    const rest = where();
+    const palm = new THREE.Vector3(1, 1.2, 3);
+    kitchen.hold('knife', 0, new THREE.Matrix4().setPosition(palm), 1);
+    kitchen.update(1);
+    expect(where().distanceTo(palm)).toBeLessThan(1e-4);
+    kitchen.update(1.1);
+    expect(where().distanceTo(rest)).toBeLessThan(1e-4);
+  });
+
   it('fails when a file is missing', async () => {
     await expect(loadProps(() => Promise.reject(new Error('gone')))).rejects.toThrow('gone');
-  });
-});
-
-describe('stations', () => {
-  it('puts the hands within reach of the cook who stands there', () => {
-    expect(stations).toHaveLength(STATIONS.length);
-    stations.forEach(({ left, right }, i) => {
-      const { x, z } = STATIONS[i]!;
-      for (const [px, py, pz] of [...Object.values(left), ...Object.values(right)]) {
-        expect(Math.hypot(px! - x, pz! - z)).toBeLessThan(1.6);
-        expect(py).toBeGreaterThan(0.4);
-        expect(py).toBeLessThan(1.5);
-      }
-    });
   });
 });

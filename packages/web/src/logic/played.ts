@@ -53,6 +53,8 @@ export interface Placed {
   /** Size, and size of the height alone. */
   scale?: number;
   tall?: number;
+  /** It has been put down: it no longer moves with the cook. */
+  down?: boolean;
   /** Follows the middle of both palms, or the right one, instead of standing at x, y, z. */
   by?: 'both' | 'right' | 'left';
 }

@@ -76,6 +76,8 @@ export function greeting(count: number, age: number): Playing {
 /** Seconds spent at the rail to take an order, and to read it at the station. */
 export const TICKET_SECONDS = 1.25;
 export const TICKET_READ = 1.4;
+/** Seconds into taking an order when the paper is in the hand (`ticket` in motions.ts). */
+export const TICKET_CAUGHT = 0.68;
 export const HAND_OVER_SECONDS = 1.8;
 const HAND_OVER_EVERY = 13;
 

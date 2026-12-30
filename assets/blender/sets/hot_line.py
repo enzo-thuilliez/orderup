@@ -213,7 +213,7 @@ def stove(stage, k, depth, i):
         towel(k, 0.36 if i == 0 else -0.36, 0.905, front + 0.05, long=0.34)
 
     top = HEIGHT + GRATE
-    a, b, c = 0.32, -0.26, 0.17
+    a, b, c = 0.32, -0.25, 0.26
     if i < 2:
         for x in (-a, a):
             for z in (b, c):
@@ -525,12 +525,12 @@ def hood(k, wall, cx, w):
         k.box("darkSteel", 0.2, 0.012, deep - 0.3, cx + (i - 11.5) * 0.32, low + 0.002, back + deep / 2 - 0.05, bevel=0)
     for x in (-3, 0, 3):
         k.box("lampLight", 0.9, 0.02, 0.05, cx + x, low - 0.004, back + deep - 0.1, bevel=0.005, under=0.004)
-    # The rail in front, on short arms.
-    y, z = low - 0.05, back + deep + 0.075
+    # The rail hangs under the hood: in front of it, pans would touch the hats of the cooks.
+    y, z = low - 0.05, back + deep - 0.26
     k.pipe("brass", [(cx - w / 2 + 0.06, y, z), (cx + w / 2 - 0.06, y, z)], 0.014, n=12)
     for i in range(6):
         x = cx + (i - 2.5) * (w - 0.3) / 5
-        k.pipe("brass", [(x, low + 0.05, z - 0.075), (x, low + 0.05, z - 0.02), (x, y, z)], 0.009, n=8)
+        k.pipe("brass", [(x, low + 0.01, z), (x, y, z)], 0.009, n=8)
     for s in (-1, 1):
         k.ball("brass", 0.024, cx + s * (w / 2 - 0.05), y, z, n=12, m=8)
     things = {

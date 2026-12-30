@@ -162,7 +162,7 @@ export const BENCH_ACTS = {
     const down = 1 - cut;
     const round = (beat % 6) / 6;
     const along = round < 0.86 ? 0 : Math.sin(((round - 0.86) / 0.14) * Math.PI);
-    if (bench) lean(out, bench, 0.33, 0.18);
+    if (bench) lean(out, bench, 0.32, 0.24);
     else out.eyes = { x: 0, y: -0.9 };
     alive(pose, t, 0.4);
     pose.hips.y -= down * 0.006;
@@ -206,7 +206,7 @@ export const BENCH_ACTS = {
     grab(
       pose,
       'left',
-      moved(at, m(0.09) + along * 0.02, m(0.062) + along * 0.015, 0.005),
+      moved(at, m(0.09) + along * 0.02, m(0.062) + along * 0.015, -0.01),
       { fingers: [-0.8, -0.3, 0.7], palm: [-0.15, -1, 0.05], elbow: 0.6 },
       0,
     );
@@ -248,7 +248,7 @@ export const BENCH_ACTS = {
     ]);
     // The verdict: a small nod, eyes closed.
     const nod = c > 1.35 && c < 2.3 ? Math.sin((c - 1.35) * 9) * 0.06 : 0;
-    if (bench) lean(out, bench, 0.29, 0.12);
+    if (bench) lean(out, bench, 0.27, 0.14);
     else out.eyes = { x: 0, y: -0.9 };
     if (up > 0.3) delete out.eyes;
     out.mood = c > 1.1 && c < 2.3 ? 'happy' : 'calm';
@@ -274,14 +274,18 @@ export const BENCH_ACTS = {
     const pot = bench.point('pot');
     pose.side = pot.x + 0.24;
     pose.head.yaw = -0.12 + up * 0.06;
-    // Up over the rim, then its cup comes to the mouth.
-    const rise = ease(up * 2.6);
-    const over = ease(up * 1.5 - 0.5);
-    const cup = between(moved(pot, 0, m(0.048) + rise * 0.11, 0.015), mouth(pose), over);
-    use(pose, 'ladle', cup, {
-      fingers: mixed(STIRRING.fingers, SIPPING.fingers, over),
-      palm: mixed(STIRRING.palm, SIPPING.palm, over),
-      elbow: 0.95 - over * 0.3,
+    // Up over the rim, then its cup comes to the mouth. The hand goes straight from one to the other.
+    use(pose, 'ladle', moved(pot, 0, m(0.048) + ease(up * 2.6) * 0.07, 0.015), STIRRING);
+    const from = { ...pose.right };
+    use(pose, 'ladle', mouth(pose), SIPPING);
+    const to = pose.right;
+    const over = ease(up * 1.4 - 0.4);
+    hand(pose, 'right', {
+      out: from.out + (to.out - from.out) * over,
+      y: from.y + (to.y - from.y) * over,
+      z: from.z + (to.z - from.z) * over,
+      fingers: mixed(from.fingers, to.fingers, over),
+      palm: mixed(from.palm, to.palm, over),
     });
     onCounter(pose, 'left', pot.x + 0.42, bench.edge + 0.1);
   },
@@ -441,7 +445,7 @@ export const BENCH_ACTS = {
     out.eyes = { x: 0.2, y: -0.8 };
     out.mood = 'calm';
     // The plate lies on one open hand over the water, the sponge goes round on it.
-    const plate = { x: sink.x, y: m(1.13), z: 0.665 };
+    const plate = { x: sink.x, y: m(1.07), z: 0.665 };
     const under: Hold = { fingers: [-1, -0.04, 0.12], palm: [-0.06, 1, -0.32], elbow: 0.5 };
     grab(pose, 'left', moved(plate, m(0.075), 0, 0), under, 0);
     const [round, ahead] = [Math.cos(a) * 0.045, Math.sin(a) * 0.045];
@@ -559,7 +563,7 @@ export const BENCH_ACTS = {
     const up = Math.sin(air * Math.PI);
     const handle = b.on('pan', [0, 0.07, 0.31], c);
     pose.side = handle.x + 0.17;
-    pose.step = near(b, 0.4);
+    pose.step = near(b, 0.5);
     pose.hips.y = -0.012 - Math.max(0, dip) * 0.02;
     pose.spine.pitch = 0.08 + dip * 0.04;
     pose.spine.yaw = -0.16;
@@ -583,36 +587,27 @@ export const BENCH_ACTS = {
       [1.8, 1],
       [2.35, 0],
     ]);
-    pose.side = b.on('lid', [0, 0, 0]).x - 0.08;
-    pose.step = near(b, 0.23);
+    // The pot is beside its head: this head is wider than any pot.
+    pose.side = b.on('lid', [0, 0, 0]).x - 0.32;
+    pose.step = near(b, 0.24);
     // On its toes: it is a tall pot.
     pose.hips.y = 0.034;
-    pose.hips.z = 0.05;
-    pose.hips.pitch = 0.1;
     for (const foot of [pose.rightFoot, pose.leftFoot])
       Object.assign(foot, { y: 0.034, pitch: 0.3 });
-    pose.spine.pitch = 0.22 + open * 0.1;
-    pose.spine.yaw = -0.05;
-    // The nose over the pot.
-    pose.head.pitch = 0.16 + open * 0.1;
-    pose.head.yaw = 0.16;
+    pose.hips.z = 0.03;
+    pose.spine.pitch = 0.24 + open * 0.04;
+    pose.spine.yaw = -0.22;
+    pose.spine.roll = -0.05 * open;
+    // Its nose follows the steam.
+    pose.head.pitch = 0.1 + open * 0.06;
+    pose.head.yaw = 0.26;
     pose.head.roll = wave(t, 1.2) * 0.06 * open;
     out.eyes = { x: 0.2, y: -0.8 };
     out.mood = open > 0.7 ? 'happy' : 'focused';
     out.drive = { action: 'lid', since: c };
     const knob: Hold = { fingers: [-0.3, -0.25, 1], palm: DOWN, elbow: 0.75 };
     grab(pose, 'left', b.on('lid', [0, 0.092, 0], c), knob, 0.004);
-    // The other hand brings the smell over.
-    const fan = open * Math.sin(t * 8);
-    hand(pose, 'right', {
-      out: 0.2 - open * 0.13,
-      y: 0.93 + open * 0.12,
-      z: 0.33 + fan * 0.03 + open * 0.02,
-      fingers: [-0.8, 0.45, 0.3],
-      palm: [0, -0.3 + fan * 0.3, -1],
-      elbow: 0.7,
-      hold: 1,
-    });
+    onCounter(pose, 'right', pose.side - 0.24, b.edge + 0.08);
   },
 
   oven(out, t, { bench }) {
@@ -627,12 +622,12 @@ export const BENCH_ACTS = {
     ]);
     const look = wave(t, 1.7) * open;
     // Knees bent, behind the door.
-    pose.step = -0.1 - open * 0.06;
-    pose.hips.y = -0.13 - open * 0.02;
-    pose.hips.z = -0.07;
-    pose.hips.pitch = 0.4;
-    pose.spine.pitch = 0.5;
-    pose.head.pitch = 0.3;
+    pose.step = -0.11 - open * 0.1;
+    pose.hips.y = -0.17;
+    pose.hips.z = -0.06;
+    pose.hips.pitch = 0.12;
+    pose.spine.pitch = 0.24;
+    pose.head.pitch = 0.2;
     pose.head.yaw = look * 0.22;
     pose.head.roll = look * 0.1;
     pose.rightFoot.out = pose.leftFoot.out = 0.15;
@@ -651,7 +646,7 @@ export const BENCH_ACTS = {
 } satisfies Partial<Record<Act, Player>>;
 
 /** How a hand holds the ladle: leaning on the rim, and with its cup at the mouth. */
-const STIRRING = tilted({ fingers: [-0.55, 0, 0.8], palm: [-0.8, 0, -0.55] }, 0.62);
+const STIRRING = tilted({ fingers: [-0.55, 0, 0.8], palm: [-0.8, 0, -0.55], elbow: 0.95 }, 0.62);
 const SIPPING: Hold = { fingers: [0.1, 0.12, 1], palm: [0, 1, -0.12] };
 
 /** The ladle near the bottom of the pot, going round. */
@@ -666,11 +661,11 @@ function dip(pose: Pose, pot: P, a: number, round: number): void {
 }
 
 /** Leans the top of a held tool back towards the cook. */
-function tilted({ fingers, palm }: Hold, angle: number): Hold {
+function tilted({ fingers, palm, elbow }: Hold, angle: number): Hold {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   const back = ([x, y, z]: Vec): Vec => [x, y * c + z * s, z * c - y * s];
-  return { fingers: back(fingers), palm: back(palm) };
+  return { fingers: back(fingers), palm: back(palm), elbow };
 }
 
 function mixed(a: Vec, b: Vec, k: number): Vec {

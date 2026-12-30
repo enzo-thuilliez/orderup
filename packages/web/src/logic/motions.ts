@@ -184,7 +184,7 @@ const ACTS: Record<Act, Player> = {
       [0.7, 1],
       [1.2, 0],
     ]);
-    const has = c > 0.6;
+    const has = c > 0.56;
     pose.hips.y = up * 0.02;
     pose.squash = -up * 0.03;
     pose.rightFoot.pitch = pose.leftFoot.pitch = up * 0.3;
@@ -219,6 +219,11 @@ const ACTS: Record<Act, Player> = {
     const side = Math.floor(t / BELL_PERIOD) % 2 ? 1 : -1;
     alive(pose, t, 0.5);
     pose.step = 0.17;
+    // A little hop with the call. The hand stays on the bell.
+    const hop = c > 0.45 && c < 0.85 ? Math.sin(((c - 0.45) / 0.4) * Math.PI) * 0.055 : 0;
+    pose.hips.y += hop;
+    pose.rightFoot.y = pose.leftFoot.y = hop;
+    pose.rightFoot.pitch = pose.leftFoot.pitch = hop * 6;
     pose.spine.pitch = 0.1 - lift * 0.05;
     pose.spine.yaw = 0.12;
     pose.head.pitch = 0.05 - call * 0.17;
@@ -284,14 +289,14 @@ const ACTS: Record<Act, Player> = {
       hold: 1 - back,
     });
     out.props = {
-      plate: back > 0 ? { y: TOP, z: PLATE_Z - pose.step } : { by: 'both', y: -0.03 - down * 0.04 },
+      plate: back > 0 ? { y: TOP, z: PLATE_Z, down: true } : { by: 'both', y: -0.03 - down * 0.04 },
     };
     out.mood = 'happy';
   },
 
   cheer(out, t) {
     const { pose } = out;
-    out.props = { plate: { y: TOP, z: PLATE_Z } };
+    out.props = { plate: { y: TOP, z: PLATE_Z, down: true } };
     // Down, up in the air, land, and two pumps of the fist.
     const crouch = keys(t, [
       [0, 0],
@@ -359,7 +364,7 @@ const ACTS: Record<Act, Player> = {
       palm: [-0.5 + show * 0.3, show, -0.9 + show * 0.9],
       elbow: 1 - show * 0.5,
     });
-    out.props = { plate: { y: TOP, z: PLATE_Z } };
+    out.props = { plate: { y: TOP, z: PLATE_Z, down: true } };
     out.mood = 'happy';
   },
 
