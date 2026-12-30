@@ -48,7 +48,7 @@
   counter-increment: step;
 }
 .screen-steps li::before {
-  content: counter(step) 'x';
+  content: counter(step) '.';
   font: 800 15px/1 var(--font-print);
   font-stretch: 75%;
 }
