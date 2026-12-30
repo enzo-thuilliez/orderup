@@ -7,7 +7,7 @@
   padding: 0;
   border: 0;
   border-radius: 10px;
-  background: rgb(43 29 20 / 0.6);
+  background: color-mix(in srgb, var(--night) 60%, transparent);
   font-size: 17px;
   cursor: pointer;
   pointer-events: auto;
@@ -32,7 +32,7 @@
   margin: 0;
   padding: 14px 20px;
   border-radius: 12px;
-  background: rgb(43 29 20 / 0.85);
+  background: color-mix(in srgb, var(--night) 85%, transparent);
   text-align: center;
 }
 .report-paper {
@@ -51,7 +51,7 @@
   gap: 8px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgb(43 29 20 / 0.88);
+  background: color-mix(in srgb, var(--night) 88%, transparent);
 }
 .report-actions label {
   flex-basis: 100%;

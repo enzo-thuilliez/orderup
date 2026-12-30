@@ -26,7 +26,8 @@ export async function loadProps(read: (file: string) => Promise<ArrayBuffer>): P
     geometry: Object.fromEntries(loaded) as Props['geometry'],
     material: new THREE.MeshStandardMaterial({
       map: atlasTexture(),
-      flatShading: true,
+      // White times the shade baked in the model.
+      vertexColors: true,
       roughness: 0.7,
     }),
   };
@@ -50,6 +51,10 @@ function singleGeometry(name: string, scene: THREE.Object3D): THREE.BufferGeomet
   const geometry = mesh.geometry as THREE.BufferGeometry;
   for (const [key, attribute] of Object.entries(geometry.attributes)) {
     geometry.setAttribute(key, asFloats(attribute as THREE.BufferAttribute));
+  }
+  if (!geometry.attributes.color) {
+    const white = new Float32Array(geometry.attributes.position!.count * 3).fill(1);
+    geometry.setAttribute('color', new THREE.BufferAttribute(white, 3));
   }
   return geometry.applyMatrix4(mesh.matrixWorld);
 }

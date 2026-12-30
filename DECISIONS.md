@@ -788,3 +788,31 @@ ones, supersede them instead.
     (ADR-011).
 - **Consequences:** The plugin has no `version`, so each commit on `main` is an update for its users.
   Not checked on macOS and Windows yet.
+
+## ADR-021: The hive identity
+
+- **Status:** proposed (2026-12-30)
+- **Context:** The page was brown on green, with system fonts and grey boxes. Similar projects show
+  an office or a room in 3D and look alike. A screenshot of OrderUp should be recognisable once
+  cropped, and a cook's state should look the same everywhere.
+- **Decision:**
+  - **1. The hexagon is the only shape of its own.** Pointy-top cells, one grid (`logic/hex.ts`) for
+    the floor, the world around the kitchen, the boot screen and the overlay. Buttons and rows are
+    hexagons stretched sideways, panels have two corners cut at the same angle. No other
+    decoration: it stays a sign because it is rare on the parts you read.
+  - **2. Aubergine and five colours**, in `palette.ts`, copied to CSS variables by `theme.ts`. Each
+    cook state has one: basil for working, tomato for waiting, saffron for done, blueberry for
+    idle. Those four never decorate something that has no state. The text on them is dark.
+  - **3. Two bundled fonts.** Bowlby One, a diner sign, for titles and counts; Onest for the rest.
+    Both under the OFL, with their licence next to them. Nothing is fetched from the network.
+  - **4. Motion tells something**: what arrived, what changed, where it went. Short (120 to 420 ms),
+    on `transform` and `opacity`, and off with `prefers-reduced-motion`.
+  - **5. Models come from scripts.** Blender runs without a window from Python (`bpy`), so each model
+    is a script in `assets/blender/`. A model can be reviewed, changed and rebuilt like code.
+    Shade is baked into vertex colours, the only thing the pipeline keeps besides the shape.
+- **Alternatives considered:**
+  - A component kit (HeroUI, shadcn/ui): needs React and Tailwind, and gives the look of the many
+    other pages made with it.
+  - An animation library (Motion, GSAP): CSS and the frame loop already cover what is needed here.
+  - Generated models (Meshy): costs credits, and each result needs clean-up to match the others.
+- **Consequences:** 58 kB of fonts. New colours need a contrast check (`theme.test.ts`).

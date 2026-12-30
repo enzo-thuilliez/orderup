@@ -1,0 +1,125 @@
+/* The hive identity (ADR-021): type, shapes and motion. Colours are in palette.ts. */
+@font-face {
+  font-family: 'Bowlby One';
+  src: url('./fonts/bowlby-one.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Onest';
+  src: url('./fonts/onest.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  /* Short signs only: titles, counts, "Order up!". Everything you read is in --font-body. */
+  --font-sign: 'Bowlby One', 'Arial Black', system-ui, sans-serif;
+  --font-body: 'Onest', system-ui, sans-serif;
+  --font-code: ui-monospace, Menlo, Consolas, monospace;
+
+  /* Pointy-top hexagon. Keep the box at --hex-ratio or it looks squashed. */
+  --hex: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  --hex-ratio: 0.866;
+  /* Buttons, rows and tags: a hexagon stretched sideways. The points are --cut deep. */
+  --cut: 10px;
+  --hex-bar: polygon(
+    var(--cut) 0,
+    calc(100% - var(--cut)) 0,
+    100% 50%,
+    calc(100% - var(--cut)) 100%,
+    var(--cut) 100%,
+    0 50%
+  );
+  /* Cards and panels: two opposite corners cut at the hexagon's angle. */
+  --hex-card: polygon(
+    calc(var(--cut) * 1.732) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut) * 1.732) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+
+  --surface: color-mix(in srgb, var(--night) 88%, transparent);
+  --surface-raised: var(--plum);
+  --line: color-mix(in srgb, var(--lilac) 22%, transparent);
+  --text: var(--cream);
+  --text-soft: var(--lilac);
+
+  /* Quick in, quicker out. Springs only on small things. */
+  --fast: 120ms;
+  --normal: 220ms;
+  --slow: 420ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  font:
+    14px/1.45 'Onest',
+    system-ui,
+    sans-serif;
+}
+
+/* A state's colour, as a fill. The text on it is always --void: cream would not have the contrast. */
+[data-state='working'] {
+  --state: var(--state-working);
+}
+[data-state='waiting'] {
+  --state: var(--state-waiting);
+}
+[data-state='done'] {
+  --state: var(--state-done);
+}
+[data-state='idle'] {
+  --state: var(--state-idle);
+}
+
+.sign {
+  font-family: var(--font-sign);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+/* <Hex>: a cell that fills up with honey. */
+.hex {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--size, 28px);
+  aspect-ratio: var(--hex-ratio);
+  clip-path: var(--hex);
+  background: var(--hex-back, var(--plum-light));
+  color: var(--cream);
+}
+.hex[data-full] {
+  color: var(--void);
+}
+.hex-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--state, var(--saffron));
+  transform: scaleY(var(--level, 1));
+  transform-origin: bottom;
+  transition: transform var(--slow) var(--ease-out);
+}
+.hex > :not(.hex-fill) {
+  position: relative;
+}
+
+:focus-visible {
+  outline: 3px solid var(--saffron);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
