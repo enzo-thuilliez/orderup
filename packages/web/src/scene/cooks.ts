@@ -53,6 +53,7 @@ import {
   type Point,
   type Spot,
 } from '../logic/layout';
+import { sidestep } from '../logic/sidestep';
 import { benchOf, stationKind, steamAt } from '../logic/bench';
 import { lightBody } from '../logic/detail';
 import { crewHue, lookFor } from '../logic/look';
@@ -120,6 +121,8 @@ interface Cook {
   path: Point[];
   targetKey: string;
   leaving: boolean;
+  /** How far it is off its line, to its left: around the walker. */
+  aside: number;
   greetedAt: number;
   greetFrom: Point | null;
   greetings: number;
@@ -365,8 +368,14 @@ export class Cooks {
       const { figure } = cook;
       this.pickBody(figure, cook.pos, false);
       const stumble = reduced ? 0 : stumbleTilt(t - cook.stumbledAt);
-      // The hops of a call and of "Order up!" are part of their acts (``plan.hop` is for others).
-      figure.root.position.set(cook.pos.x, 0, cook.pos.z);
+      // The hops of a call and of "Order up!" are part of their acts (`plan.hop` is for others).
+      const around = moving && !reduced ? sidestep(cook.pos, cook.heading, this.walker) : 0;
+      cook.aside += (around - cook.aside) * (1 - Math.exp(-8 * dt));
+      figure.root.position.set(
+        cook.pos.x + Math.cos(cook.heading) * cook.aside,
+        0,
+        cook.pos.z - Math.sin(cook.heading) * cook.aside,
+      );
       figure.root.rotation.y = cook.heading;
       figure.root.rotation.z = stumble;
       figure.lookAt(this.attention(cook, mate, greet, t));
@@ -547,6 +556,7 @@ export class Cooks {
       path: [],
       targetKey: '',
       leaving: false,
+      aside: 0,
       greetedAt: -Infinity,
       greetFrom: null,
       greetings: -1,

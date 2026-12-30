@@ -185,6 +185,13 @@ const ACTS: Record<Act, Player> = {
       [1.2, 0],
     ]);
     const has = c > 0.56;
+    // The ticket shows its face to the room when it is caught, then to the cook.
+    const turn = keys(c, [
+      [0, 2.75],
+      [0.4, -0.45],
+      [0.85, -0.45],
+      [1.2, 2.75],
+    ]);
     pose.hips.y = up * 0.02;
     pose.squash = -up * 0.03;
     pose.rightFoot.pitch = pose.leftFoot.pitch = up * 0.3;
@@ -196,7 +203,7 @@ const ACTS: Record<Act, Player> = {
       y: 0.92 + up * 0.42,
       z: 0.36 - up * 0.08,
       fingers: [-0.3 * (1 - up), 1, 0.45],
-      palm: [-0.35, 0, up > 0.5 ? 0.8 : -0.8],
+      palm: [-Math.sin(turn), 0, Math.cos(turn)],
       elbow: 0.5 + up * 0.4,
     });
     hand(pose, 'left', { out: 0.33, y: 0.7, z: 0.12 });
