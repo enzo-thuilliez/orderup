@@ -152,6 +152,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   when draw calls climb.
 - New look (web): served on blue. Kitchens use blue tape because no food is blue: here blue is
   OrderUp, and each cook state is a food colour, the same everywhere.
+- The kitchen is served on an enamel tray, on a checked cloth, among giant cutlery. The cloth
+  lights up in a cook's colour when they need you or finish, a coaster under each cook shows
+  their state, and the graphics quality adapts to your computer.
 
 ## [0.1.0] - 2026-09-27
 
