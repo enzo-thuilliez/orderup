@@ -845,7 +845,8 @@ session's usage across its runs.
   apron follow on springs (`logic/spring.ts`).
 - **Looks.** `logic/look.ts` picks hat, hair, skin and neckerchief from the session id, so a cook
   looks the same after a reload. The head chef and the crew wear a tall toque with a star.
-- Cooks notice you: they look at the mouse, greet on a click (or `E`), and look up when you walk by.
+- Cooks notice you: they look at the mouse, greet on a click (or `E`), look up when you walk by, and
+  walk around you (`logic/sidestep.ts`).
 - Commis (subagents) pop in beside their chef, a third smaller, work with their own pose and
   bubble, help or mirror the chef otherwise, and wave before shrinking away.
 - `prefers-reduced-motion`: cooks and commis appear at their spot without walking or popping,
