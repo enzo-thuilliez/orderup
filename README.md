@@ -10,6 +10,8 @@
 ![Node 22.13+](https://img.shields.io/badge/node-%E2%89%A522.13-111?style=flat-square)
 ![Local only](https://img.shields.io/badge/runs-127.0.0.1%20only-111?style=flat-square)
 
+**[Try the live demo](https://enzo-thuilliez.github.io/orderup/)**
+
 [Quick start](#quick-start) · [Usage](#usage) · [How it works](#how-it-works) · [Privacy](#privacy) · [Roadmap](ROADMAP.md)
 
 </div>

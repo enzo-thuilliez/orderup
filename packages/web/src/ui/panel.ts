@@ -5,6 +5,7 @@
 import type { SessionView } from 'orderup-shared';
 import { resumeCommand } from '../logic/resume';
 import { displayName, formatTokens, shortTarget, totalTokens } from '../logic/cook';
+import { copyButton } from './copyButton';
 
 const STATE_TEXT: Record<SessionView['state'], string> = {
   working: 'Cooking at the station',
@@ -187,29 +188,6 @@ export class Panel {
     }
     this.body.replaceChildren(...rows);
   }
-}
-
-const COPIED_MS = 1_500;
-
-function copyButton(label: string, text: () => string): HTMLElement {
-  const button = el('button', '', label) as HTMLButtonElement;
-  button.type = 'button';
-  let reset: ReturnType<typeof setTimeout> | undefined;
-  button.addEventListener('click', () => {
-    const say = (message: string) => {
-      button.textContent = message;
-      clearTimeout(reset);
-      reset = setTimeout(() => (button.textContent = label), COPIED_MS);
-    };
-    // Also covers a page without clipboard access (`navigator.clipboard` missing).
-    Promise.resolve()
-      .then(() => navigator.clipboard.writeText(text()))
-      .then(
-        () => say('Copied'),
-        () => say("Couldn't copy"),
-      );
-  });
-  return button;
 }
 
 function chatBox(): HTMLElement {

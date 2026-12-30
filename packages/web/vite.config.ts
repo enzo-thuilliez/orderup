@@ -28,8 +28,44 @@ function commandToken(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [commandToken()],
+/** `npm run build:pages`: the public demo on GitHub Pages. */
+const PAGES_URL = 'https://enzo-thuilliez.github.io/orderup/';
+
+/** Link preview (Open Graph) of the public demo. Not in the kitchen shipped with the CLI. */
+function linkPreview(): Plugin {
+  const image = 'og.jpg';
+  const tags = {
+    'og:type': 'website',
+    'og:url': PAGES_URL,
+    'og:title': 'OrderUp',
+    'og:description': 'Your Claude Code sessions, cooking in a cozy 3D kitchen.',
+    'og:image': PAGES_URL + image,
+    'og:image:width': '1200',
+    'og:image:height': '630',
+    'og:image:alt': 'A low-poly restaurant kitchen where each cook is a Claude Code session.',
+  };
+  return {
+    name: 'orderup-link-preview',
+    apply: 'build',
+    buildStart() {
+      const file = path.join(import.meta.dirname, '..', '..', 'docs', 'assets', image);
+      this.emitFile({ type: 'asset', fileName: image, source: readFileSync(file) });
+    },
+    transformIndexHtml() {
+      const metas = [
+        ...Object.entries(tags).map(([property, content]) => ({ property, content })),
+        { name: 'twitter:card', content: 'summary_large_image' },
+        { name: 'description', content: tags['og:description'] },
+      ];
+      return metas.map((attrs) => ({ tag: 'meta', attrs, injectTo: 'head' as const }));
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => ({
+  // Pages serves the demo from /orderup/, the CLI serves the kitchen from /.
+  base: mode === 'pages' ? './' : '/',
+  plugins: [commandToken(), ...(mode === 'pages' ? [linkPreview()] : [])],
   resolve: {
     // Resolve workspace packages to their TypeScript sources in dev and build.
     conditions: ['source', ...defaultClientConditions],
@@ -44,9 +80,9 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: 'dist',
+    outDir: mode === 'pages' ? '../../dist/pages' : 'dist',
     emptyOutDir: true,
     // three.js alone is ~500 kB; the page is served from localhost, not the web.
     chunkSizeWarningLimit: 800,
   },
-});
+}));

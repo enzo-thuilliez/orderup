@@ -22,6 +22,7 @@ import { css, palette } from './palette';
 import { Cooks } from './scene/cooks';
 import { buildKitchen } from './scene/kitchen';
 import { AlertSettingsPanel } from './ui/alertSettings';
+import { addHostedCard } from './ui/hostedCard';
 import { Hud, hudText } from './ui/hud';
 import { NeedsYouList } from './ui/needsYouList';
 import { Notifier } from './ui/notifier';
@@ -71,6 +72,9 @@ const kitchen = buildKitchen();
 scene.add(kitchen.group);
 const cooks = new Cooks(scene, kitchen.rail);
 const rig = new CameraRig(camera, renderer.domElement);
+/** The page on GitHub Pages (`npm run build:pages`): always the demo, there is no server to reach. */
+const hosted = import.meta.env.MODE === 'pages';
+if (hosted) addHostedCard(overlay);
 const hud = new Hud(overlay);
 const panel = new Panel(overlay);
 
@@ -129,7 +133,7 @@ function announce(alerts: Alerts): void {
 
 // --- Data: the server's WebSocket, or the scripted demo ---------------------------------------
 
-const demo = isDemo(location.search);
+const demo = hosted || isDemo(location.search);
 let state = initialState(demo ? 'demo' : 'connecting');
 let dirty = true;
 let alertState = initialAlerts();

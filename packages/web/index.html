@@ -252,6 +252,43 @@
         display: none !important;
       }
 
+      /* Public demo page */
+      .hosted {
+        position: absolute;
+        top: 14px;
+        left: 60px;
+        max-width: calc(100vw - 74px);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 36px;
+        box-sizing: border-box;
+        padding: 4px 4px 4px 12px;
+        border-radius: 10px;
+        background: rgb(43 29 20 / 0.78);
+        font-size: 13px;
+        pointer-events: auto;
+      }
+      .hosted button {
+        min-width: 126px;
+        white-space: nowrap;
+        padding: 5px 10px;
+        border: 0;
+        border-radius: 7px;
+        background: var(--copper);
+        color: var(--ticket);
+        font:
+          600 12px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        cursor: pointer;
+      }
+      .hosted ~ .hud-perf {
+        top: 58px;
+        left: 240px;
+      }
+
       /* Sound and notification settings */
       .alerts {
         position: absolute;
