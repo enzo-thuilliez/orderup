@@ -24,3 +24,6 @@ scripts/.probe-out/
 graphify-out/
 floorplan/
 CLAUDE.local.md
+
+# Blender scripts
+__pycache__/

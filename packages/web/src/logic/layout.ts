@@ -6,7 +6,8 @@
  *   z=-6  ┌──────── back counter (stations 5-9) ────────┐
  *         │  cooks face the wall                          door ─▶ patio (coffee break)
  *   z= 0  │  [isl 0] [isl 1] [isl 2] [isl 3] [isl 4]      │  cooks stand behind, facing +z
- *   z=4.2 │  ═════════════ the pass (bell, ticket rail) ═══│
+ *   z=3.5 │  ═════════════ the pass (bell, ticket rail) ═══│
+ *   z= 6  │  stools, tables                               │
  *   z= 7  └ dining side (open, no wall) ─────────────────┘
  */
 
@@ -40,8 +41,18 @@ export const COFFEE_TABLE_RADIUS = 0.45;
 export const ISLAND_XS = [-6, -3, 0, 3, 6] as const;
 export const ISLAND = { z: 0, width: 1.9, depth: 1 } as const;
 export const BACK_COUNTER = { z: -5.45, depth: 1.1, minX: -7.9, maxX: 7.9 } as const;
-export const PASS = { z: 4.2, depth: 0.8, minX: -7, maxX: 7, height: 1.0 } as const;
+export const PASS = { z: 3.5, depth: 0.8, minX: -7, maxX: 7, height: 1.0 } as const;
 export const BELL: Point = { x: 0, z: PASS.z };
+
+/** The dining side: stools along the pass, then two tables. The middle stays free to walk in. */
+export const STOOL_Z = 4.5;
+export const STOOL_XS = [-5.1, -3.7, -2.3, 2.3, 3.7, 5.1] as const;
+const STOOL_RADIUS = 0.2;
+export const TABLES: readonly Point[] = [
+  { x: -3, z: 5.95 },
+  { x: 3.6, z: 5.95 },
+];
+export const TABLE_RADIUS = 0.5;
 
 /** Island cooks stand behind the island facing the pass; back-row cooks face the wall. */
 const ISLAND_COOK_Z = -1.15;
@@ -164,6 +175,8 @@ export const OBSTACLES: readonly Rect[] = [
     maxZ: PASS.z + PASS.depth / 2,
   },
   centered(COFFEE_TABLE.x, COFFEE_TABLE.z, COFFEE_TABLE_RADIUS * 2, COFFEE_TABLE_RADIUS * 2),
+  ...STOOL_XS.map((x) => centered(x, STOOL_Z, STOOL_RADIUS * 2, STOOL_RADIUS * 2)),
+  ...TABLES.map(({ x, z }) => centered(x, z, TABLE_RADIUS * 2, TABLE_RADIUS * 2)),
 ];
 
 /** Personal radius of the first-person walker. */

@@ -1,12 +1,22 @@
 // Turns the models in assets/src into what the kitchen loads: npm run assets.
 // Each part takes its colour from the palette: name its material after a colour in
-// packages/web/src/scene/atlas.json. Output has one mesh, one material and no texture.
+// packages/web/src/scene/atlas.json. Output has one mesh, one material and no texture, except for
+// the files in NAMED, which keep one mesh per part.
 // `--check` writes nothing. It fails when the output is not what the sources give, when a file has
 // no row in ASSETS.md, or when the assets are too big (ADR-018). CI runs it.
 import { NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
-import { dedup, flatten, getBounds, join, meshopt, prune, weld } from '@gltf-transform/functions';
-import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
+import {
+  dedup,
+  flatten,
+  getBounds,
+  join,
+  meshopt,
+  prune,
+  simplify,
+  weld,
+} from '@gltf-transform/functions';
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -15,13 +25,16 @@ const MAX_BYTES = 3 * 1024 * 1024;
 /** Same as in packages/web/src/scene/atlas.ts. */
 const ATLAS_SIZE = 64;
 
+/** Files whose parts move on their own: each keeps its node, named after the part. */
+const NAMED = ['parts.glb'];
+
 const root = path.join(import.meta.dirname, '..');
 const sources = path.join(root, 'assets/src');
 const output = path.join(root, 'packages/web/public/assets');
 const slots = JSON.parse(readFileSync(path.join(root, 'packages/web/src/scene/atlas.json')));
 const { check } = parseArgs({ options: { check: { type: 'boolean', default: false } } }).values;
 
-await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
+await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO()
   .registerExtensions([EXTMeshoptCompression, KHRMeshQuantization])
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
@@ -69,21 +82,26 @@ function shade(doc, from, count) {
 }
 
 async function convert(file) {
+  const keepNamed = NAMED.includes(file);
   const doc = await io.read(path.join(sources, file));
   await doc.transform(
     useAtlas(file),
     flatten(),
-    join(),
+    join({ keepNamed }),
     weld(),
     dedup(),
+    // Drops the points nobody would miss: 2 mm off at most on the whole kitchen.
+    simplify({ simplifier: MeshoptSimplifier, ratio: 0, error: 0.0001 }),
     // The atlas is not in the file, so its coordinates look unused.
     prune({ keepAttributes: true }),
-    meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
+    // Fine enough for a hair's breadth on a model as wide as the kitchen.
+    meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 16 }),
   );
   const parts = doc.getRoot().listMeshes();
-  if (parts.length !== 1) throw new Error(`${file}: ${parts.length} meshes left, expected one`);
-  const triangles =
-    parts[0].listPrimitives().reduce((n, p) => n + p.getIndices().getCount(), 0) / 3;
+  if (parts.length !== 1 && !keepNamed)
+    throw new Error(`${file}: ${parts.length} meshes left, expected one`);
+  const indices = parts.flatMap((m) => m.listPrimitives()).map((p) => p.getIndices().getCount());
+  const triangles = indices.reduce((n, count) => n + count, 0) / 3;
   const { min, max } = getBounds(doc.getRoot().listScenes()[0]);
   const size = max.map((v, i) => (v - min[i]).toFixed(2)).join(' × ');
   return { bytes: Buffer.from(await io.writeBinary(doc)), triangles, size };
