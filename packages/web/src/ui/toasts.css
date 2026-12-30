@@ -241,8 +241,11 @@
   .toast:not([data-exit]):nth-last-child(n + 2) {
     display: none;
   }
+  /* The red line under the rail already says it. */
+  .toasts:has(.toast:last-child:is([data-group='needs-you'], [data-group^='failed']))
+    :is(.toast-list, .toast-printer),
   /* Without its picture there is nothing newer to say than the banner. */
-  .toasts:has(~ .screen-banner) {
+  .toasts:has(~ .screen-banner) :is(.toast-list, .toast-printer) {
     display: none;
   }
   .toast-list {

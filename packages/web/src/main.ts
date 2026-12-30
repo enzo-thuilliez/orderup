@@ -860,10 +860,10 @@ renderer.setAnimationLoop((now) => {
   const focus = overlay.openId.value ? null : focusedCook();
   if (focus !== lastFocus) {
     lastFocus = focus;
-    cooks.setFocus(focus);
     const s = focus ? shown.get(focus) : undefined;
     walkerSees = s ? `E wave at ${displayName(s)} · F open panel` : null;
   }
+  cooks.setFocus(overlay.openId.value ?? focus);
   hover();
   const reading = walkerSees || overlay.boardOpen.value ? null : readingBoard();
   overlay.prompt.value = reading ? `F read the ${BOARD_NAMES[reading]}` : walkerSees;

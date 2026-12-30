@@ -482,8 +482,9 @@ export class Cooks {
     return id && this.cooks.has(id) ? id : null;
   }
 
-  /** Highlight the cook the walker is facing. */
+  /** Highlight the cook the walker is facing, or the one in the panel. */
   setFocus(id: string | null): void {
+    if (id === this.focus) return;
     this.focus = id;
     this.showFocus();
   }
@@ -779,7 +780,8 @@ export class Cooks {
         activity: c.sub.activity,
         name: null,
         crew: false,
-        quiet: c.leftFor !== null || c.sub.state !== 'working',
+        // With twenty chefs their helpers would fill the picture: only next to the one you look at.
+        quiet: c.leftFor !== null || c.sub.state !== 'working' || !cook.label.focused,
       });
     }
   }

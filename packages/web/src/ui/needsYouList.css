@@ -93,6 +93,7 @@
 @media (max-width: 760px) {
   .needs-you.slip {
     display: flex;
+    flex-direction: row;
     align-items: center;
     padding: 6px 4px 2px;
   }
@@ -101,7 +102,7 @@
     display: none;
   }
   .needs-you ul {
-    flex: 1;
+    flex: 1 1 0;
     order: -1;
     min-width: 0;
     border: 0;
