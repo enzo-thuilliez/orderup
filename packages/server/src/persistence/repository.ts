@@ -223,6 +223,14 @@ export class Repository {
     return row ? toRun(row) : undefined;
   }
 
+  /** Runs with no end, oldest first. At startup, those of a server that crashed. */
+  runningRuns(): Run[] {
+    return this.db
+      .prepare("SELECT * FROM runs WHERE status = 'running' ORDER BY started_at, rowid")
+      .all()
+      .map(toRun);
+  }
+
   /** The most recent run with this trigger whose chef session is known, if any. */
   latestRunWithSession(trigger: RunTrigger): Run | undefined {
     const row = this.db

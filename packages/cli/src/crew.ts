@@ -10,6 +10,7 @@ import {
   stationsHash,
   type BrigadeConfig,
   type BrigadeConfigPatch,
+  type Recovery,
 } from 'orderup-server';
 import { installAgents, uninstallAgents } from './agents.js';
 import type { Io } from './hooks.js';
@@ -260,4 +261,21 @@ export async function runCrew(args: CrewArgs, deps: CrewDeps): Promise<number> {
   } finally {
     close();
   }
+}
+
+/** Tells what a crashed crew left behind, only when there is something to know. */
+export function recoveryText(recovery: Recovery | null): string {
+  if (!recovery) return '';
+  const lines: string[] = [];
+  const { runs, kept } = recovery;
+  if (runs.length > 0) {
+    lines.push(`The last crew stopped without closing: ${runs.length} run(s) marked as failed.`);
+  }
+  const unsaved = kept.filter(({ reason }) => reason !== 'unknown');
+  if (unsaved.length > 0) {
+    lines.push('These crew worktrees hold work that is nowhere else, so they were kept:');
+    const why = { changes: 'uncommitted changes', unpushed: 'commits not pushed', unknown: '' };
+    lines.push(...unsaved.map(({ path, reason }) => `  ${path} (${why[reason]})`));
+  }
+  return lines.map((line) => `${line}\n`).join('');
 }
