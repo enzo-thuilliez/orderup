@@ -9,7 +9,21 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232453e6'/%3E%3Ccircle cx='16' cy='7.5' r='2' fill='%23fffdf5'/%3E%3Cpath d='M16 9.5A10 10 0 0 0 6 19.5h20A10 10 0 0 0 16 9.5z' fill='%23fffdf5'/%3E%3Crect x='4' y='21.5' width='24' height='3.5' rx='1.75' fill='%23ffc21a'/%3E%3C/svg%3E"
     />
+    <link
+      rel="preload"
+      href="/src/fonts/martian-mono.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <style>
+      @font-face {
+        font-family: 'Martian Mono';
+        src: url('/src/fonts/martian-mono.woff2') format('woff2');
+        font-weight: 100 800;
+        font-stretch: 75% 112.5%;
+        font-display: swap;
+      }
       /* First paint only. theme.ts sets every colour from palette.ts; a test keeps these equal. */
       :root {
         --navy: #0e1c57;
@@ -54,21 +68,251 @@
       [hidden] {
         display: none !important;
       }
-      #loading {
-        position: fixed;
-        inset: auto 0 50%;
-        width: fit-content;
-        margin: auto;
-        padding: 10px 16px;
-        border-radius: 10px;
-        background: var(--navy);
-        color: var(--paper);
-        /* Usually gone before anyone could read it. */
-        animation: loading-in 0.3s 0.4s backwards;
+      /* The cloth and the tray of the scene, seen from the same side. ui/screens.css uses them too. */
+      .cloth {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        background: var(--blue-deep);
       }
-      @keyframes loading-in {
+      .cloth::before {
+        content: '';
+        position: absolute;
+        inset: -55% -45%;
+        background:
+          linear-gradient(90deg, rgb(111 143 242 / 0.52) 50%, transparent 0) 0 0 / 132px 132px,
+          linear-gradient(rgb(111 143 242 / 0.52) 50%, transparent 0) 0 0 / 132px 132px,
+          #1c45cc;
+        transform: perspective(1500px) rotateX(46deg) rotateZ(-18deg);
+      }
+      .cloth::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(90% 70% at 30% 8%, rgb(255 255 255 / 0.16), transparent 70%),
+          radial-gradient(75% 75% at 50% 58%, transparent 45%, rgb(14 28 87 / 0.62));
+      }
+      .boot {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        overflow: hidden;
+        --dish: min(580px, 112vw, 78vh);
+      }
+      .boot-dish {
+        position: absolute;
+        top: 65%;
+        left: 50%;
+        width: var(--dish);
+        aspect-ratio: 560 / 440;
+        transform: translate(-50%, -50%);
+      }
+      .boot-dish svg {
+        position: absolute;
+        inset: 0;
+        overflow: visible;
+      }
+      .boot-lid {
+        position: absolute;
+        inset: 0;
+        transform-origin: 78% 66%;
+        animation: boot-rattle 2.6s 1.2s infinite;
+      }
+      /* The dome above its widest point, for the light that slides over it. */
+      .boot-glint {
+        position: absolute;
+        inset: 22.4% 19.8% 39.2%;
+        overflow: hidden;
+        border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+        mask: linear-gradient(#000 45%, transparent);
+      }
+      .boot-glint i {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 22%;
+        background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.75), transparent);
+        transform: translateX(-160%) skewX(-14deg);
+        animation: boot-shine 2.6s 0.5s ease-in-out infinite;
+      }
+      .boot-dish .boot-wisp {
+        inset: auto;
+        width: 9%;
+        fill: none;
+        stroke: #fff;
+        stroke-width: 15;
+        stroke-linecap: round;
+        opacity: 0;
+        filter: blur(5px);
+        animation: boot-wisp 2.6s ease-out infinite;
+      }
+      .boot-printer {
+        position: absolute;
+        top: max(20px, 5vh);
+        left: 50%;
+        width: 330px;
+        margin-left: -165px;
+      }
+      .boot-slot {
+        position: relative;
+        z-index: 1;
+        height: 26px;
+        border-radius: 9px;
+        background: linear-gradient(#fff, #d3d9e6 60%, #aeb7cc);
+        box-shadow:
+          0 10px 18px rgb(14 28 87 / 0.35),
+          inset 0 -9px 0 -4px var(--navy);
+      }
+      /* Cuts the paper at the slot, not its shadow below. */
+      .boot-feed {
+        margin: -7px -30px 0;
+        padding: 0 42px 30px;
+        overflow: hidden;
+      }
+      .boot-ticket {
+        padding: 18px 16px 20px;
+        color: var(--ink);
+        background: var(--paper);
+        --t: 6px;
+        mask:
+          linear-gradient(#000 0 0) top / 100% calc(100% - var(--t)) no-repeat,
+          conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) 0 100% / calc(var(--t) * 2)
+            var(--t) repeat-x;
+        font:
+          500 13px/1 'Martian Mono',
+          ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        font-stretch: 75%;
+        font-variant-numeric: tabular-nums;
+        /* One line of paper at a time, as a ticket printer feeds it. */
+        animation: boot-feed 0.75s steps(7) backwards;
+      }
+      .boot-ticket b {
+        display: inline-block;
+        margin-bottom: 14px;
+        font-size: 21px;
+        font-weight: 800;
+        transform: scaleY(1.5);
+        transform-origin: 0 0;
+      }
+      .boot-ticket small {
+        float: right;
+        padding-top: 9px;
+        font-size: 11px;
+      }
+      .boot-ticket ul {
+        margin: 0;
+        padding: 13px 0 0;
+        border-top: 2px dashed rgb(22 26 46 / 0.3);
+        list-style: none;
+      }
+      .boot-ticket li {
+        display: flex;
+        gap: 0.7ch;
+        padding: 4px 0;
+        white-space: nowrap;
+      }
+      .boot-ticket i {
+        flex: 1;
+        overflow: hidden;
+        opacity: 0.45;
+        font-style: normal;
+      }
+      .boot-ticket i::before {
+        content: '........................................';
+      }
+      .boot-ticket li[data-step='next'] {
+        opacity: 0.62;
+      }
+      .boot-ticket li[data-step='now'] span:last-child {
+        animation: boot-blink 0.9s steps(2, jump-none) infinite;
+      }
+      .boot-ticket li[data-step='failed'] span:last-child {
+        padding: 2px 5px;
+        margin: -2px 0;
+        color: var(--paper);
+        background: var(--ink);
+      }
+      .boot-slow {
+        margin: 10px 0 0;
+        font-family: Onest, system-ui, sans-serif;
+        font-size: 13px;
+        line-height: 1.4;
+      }
+      .boot-slow:not([data-late]) {
+        display: none;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      @keyframes boot-feed {
         from {
+          transform: translateY(-104%);
+        }
+      }
+      @keyframes boot-blink {
+        to {
+          opacity: 0.25;
+        }
+      }
+      @keyframes boot-rattle {
+        0%,
+        16%,
+        100% {
+          transform: none;
+        }
+        3% {
+          transform: rotate(1.6deg) translateY(-3px);
+        }
+        6% {
+          transform: rotate(-0.5deg);
+        }
+        9% {
+          transform: rotate(1.1deg) translateY(-2px);
+        }
+        12% {
+          transform: rotate(0.2deg);
+        }
+      }
+      @keyframes boot-shine {
+        60%,
+        100% {
+          transform: translateX(520%) skewX(-14deg);
+        }
+      }
+      @keyframes boot-wisp {
+        0% {
           opacity: 0;
+          transform: translateY(25%) scaleY(0.6);
+        }
+        30% {
+          opacity: 0.85;
+        }
+        100% {
+          opacity: 0;
+          transform: translateY(-75%) scaleY(1.25);
+        }
+      }
+      @media (max-height: 560px) {
+        /* No room for one above the other. */
+        .boot-printer {
+          left: 27%;
+        }
+        .boot-dish {
+          top: 56%;
+          left: 70%;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot * {
+          animation: none !important;
         }
       }
     </style>
@@ -76,7 +320,127 @@
   <body>
     <div id="app"></div>
     <div id="overlay"></div>
-    <div id="loading" role="status">Warming up the stoves…</div>
-    <script type="module" src="/src/main.ts"></script>
+    <!-- ui/boot.ts fills in the ticket, and takes the whole thing away when the kitchen is ready. -->
+    <div id="loading" class="boot">
+      <div class="cloth"><div class="boot-plate"></div></div>
+      <div class="boot-dish" aria-hidden="true">
+        <svg class="boot-tray" viewBox="0 0 560 440">
+          <defs>
+            <linearGradient id="boot-steel" x2="0" y2="1">
+              <stop offset="0" stop-color="#f7f9fe" />
+              <stop offset="0.3" stop-color="#cdd6ea" />
+              <stop offset="0.5" stop-color="#93a0c6" />
+              <stop offset="0.6" stop-color="#56639a" />
+              <stop offset="0.68" stop-color="#7f94d8" />
+              <stop offset="0.8" stop-color="#dfe6f6" />
+              <stop offset="1" stop-color="#f6f8fd" />
+            </linearGradient>
+            <radialGradient id="boot-edge" cx="0.46" cy="0.44" r="0.6">
+              <stop offset="0.6" stop-color="#16329c" stop-opacity="0" />
+              <stop offset="0.86" stop-color="#16329c" stop-opacity="0.36" />
+              <stop offset="1" stop-color="#0e1c57" stop-opacity="0.75" />
+            </radialGradient>
+            <radialGradient id="boot-brass" cx="0.36" cy="0.3">
+              <stop offset="0" stop-color="#fff6d6" />
+              <stop offset="0.35" stop-color="#f7c64f" />
+              <stop offset="1" stop-color="#a86a14" />
+            </radialGradient>
+            <radialGradient id="boot-shade">
+              <stop offset="0.55" stop-color="#0e1c57" stop-opacity="0.55" />
+              <stop offset="1" stop-color="#0e1c57" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <ellipse cx="298" cy="302" rx="300" ry="160" fill="url(#boot-shade)" />
+          <path d="M20 270v14c0 72 116 130 260 130s260-58 260-130v-14z" fill="#b9c3dc" />
+          <ellipse cx="280" cy="270" rx="260" ry="130" fill="#16329c" />
+          <ellipse cx="280" cy="268" rx="250" ry="123" fill="#d9e0f0" />
+          <ellipse cx="280" cy="273" rx="240" ry="116" fill="#f6f8fd" />
+          <ellipse cx="300" cy="290" rx="222" ry="106" fill="url(#boot-shade)" />
+        </svg>
+        <div class="boot-lid">
+          <svg viewBox="0 0 560 440">
+            <path d="M94 268v7c0 51 83 93 186 93s186-42 186-93v-7z" fill="#46527f" />
+            <ellipse cx="280" cy="268" rx="186" ry="93" fill="#e3e9f6" />
+            <ellipse cx="280" cy="266" rx="178" ry="88" fill="#6d79a3" />
+            <path
+              d="M110 268a170 170 0 0 1 340 0c0 47-76 85-170 85s-170-38-170-85z"
+              fill="url(#boot-steel)"
+            />
+            <path
+              d="M110 268a170 170 0 0 1 340 0c0 47-76 85-170 85s-170-38-170-85z"
+              fill="url(#boot-edge)"
+            />
+            <path
+              d="M158 214c10-34 30-58 56-75l22 32c-20 12-34 30-42 53zM224 133c10-5 20-8 31-10l6 38c-6 1-12 3-18 6z"
+              fill="#fff"
+              opacity="0.92"
+            />
+            <path d="M269 104h22l5 21c-9 6-23 6-32 0z" fill="#b87a1e" />
+            <circle cx="280" cy="92" r="21" fill="url(#boot-brass)" />
+          </svg>
+          <div class="boot-glint"><i></i></div>
+        </div>
+        <svg
+          class="boot-wisp"
+          viewBox="0 0 40 110"
+          style="left: 13%; top: 44%; animation-delay: 0.1s"
+        >
+          <path d="M20 104c-16-18 14-30 0-52s8-30 0-46" />
+        </svg>
+        <svg
+          class="boot-wisp"
+          viewBox="0 0 40 110"
+          style="left: 80%; top: 43%; animation-delay: 1.3s"
+        >
+          <path d="M20 104c-16-18 14-30 0-52s8-30 0-46" />
+        </svg>
+        <svg
+          class="boot-wisp"
+          viewBox="0 0 40 110"
+          style="left: 24%; top: 60%; animation-delay: 1.9s"
+        >
+          <path d="M20 104c-16-18 14-30 0-52s8-30 0-46" />
+        </svg>
+        <svg
+          class="boot-wisp"
+          viewBox="0 0 40 110"
+          style="left: 70%; top: 61%; animation-delay: 0.7s"
+        >
+          <path d="M20 104c-16-18 14-30 0-52s8-30 0-46" />
+        </svg>
+        <div class="boot-puff" style="--x: -190%; --y: 10%"></div>
+        <div class="boot-puff" style="--x: 190%; --y: 0%"></div>
+        <div class="boot-puff" style="--x: -120%; --y: -90%"></div>
+        <div class="boot-puff" style="--x: 130%; --y: -100%"></div>
+        <div class="boot-puff" style="--x: 0%; --y: -150%"></div>
+        <div class="boot-puff" style="--x: -70%; --y: 60%"></div>
+        <div class="boot-puff" style="--x: 80%; --y: 60%"></div>
+        <svg class="boot-ding" viewBox="0 0 100 60">
+          <path d="M50 14V-6M22 24 8 9M78 24 92 9M8 48l-19-7M92 48l19-7" />
+        </svg>
+      </div>
+      <div class="boot-printer">
+        <div class="boot-slot"></div>
+        <div class="boot-feed">
+          <div class="boot-ticket" aria-hidden="true">
+            <small></small><b>ORDER UP</b>
+            <ul>
+              <li data-step="now"><span>1x PAGE</span><i></i><span>NOW</span></li>
+              <li data-step="next"><span>1x KITCHEN</span><i></i><span>NEXT</span></li>
+              <li data-step="next"><span>1x SERVER</span><i></i><span>NEXT</span></li>
+              <li data-step="next"><span>1x COOKS</span><i></i><span>NEXT</span></li>
+            </ul>
+            <p class="boot-slow"></p>
+          </div>
+        </div>
+      </div>
+      <p class="sr-only" role="status">OrderUp is getting the kitchen ready.</p>
+    </div>
+    <noscript>
+      <p style="position: fixed; inset: auto 0 24px; z-index: 11; margin: 0; text-align: center">
+        OrderUp draws its kitchen with JavaScript: turn it on for this page, then reload.
+      </p>
+    </noscript>
+    <script type="module" src="/src/start.ts"></script>
   </body>
 </html>
