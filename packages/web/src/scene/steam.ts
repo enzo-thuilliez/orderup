@@ -31,9 +31,9 @@ const soot = new THREE.Color(palette.smoke);
 const STEAM: Look = {
   lit: white,
   shade: white.clone().lerp(new THREE.Color(palette.tape), 0.35),
-  opacity: 0.6,
-  size: 1.9,
-  rise: 1.1,
+  opacity: 0.42,
+  size: 1.5,
+  rise: 0.8,
 };
 export const SMOKE: Look = {
   lit: soot.clone().lerp(white, 0.36),
