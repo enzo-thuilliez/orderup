@@ -1,52 +1,94 @@
-/** Warm kitchen palette. Every scene colour comes from here. */
+/**
+ * The colours of OrderUp (ADR-021). Kitchens use blue for tape and plasters because no food is
+ * blue: here blue is OrderUp itself, and a food colour is a cook's state. Every colour of the
+ * scene and of the page comes from here; `theme.ts` turns it into CSS variables.
+ */
+
+// OrderUp: the cloth, the enamel, the tape, the buttons.
+const navy = 0x0e1c57;
+const blueDeep = 0x16329c;
+const blue = 0x2453e6;
+const blueLight = 0x6f8ff2;
+const tape = 0x8fb0ff;
+const enamel = 0xf6f8fd;
+
+// Paper and ink.
+const paper = 0xfffdf5;
+const ink = 0x161a2e;
+const inkSoft = 0x4a5070;
+
+// Food.
+const basil = 0x3dbb5c;
+const tomato = 0xf2503a;
+const mustard = 0xffc21a;
+const coffee = 0xc9986a;
+
+/** One food per cook state, in the scene, the stamps, the lists, the toasts and the tab icon. */
+export const stateColors = {
+  working: basil,
+  waiting: tomato,
+  done: mustard,
+  idle: coffee,
+} as const;
+
 export const palette = {
-  night: 0x2b1d14,
-  sky: 0x3a2618,
-  floorTile: 0xd9b48f,
-  floorGrout: 0xb8916c,
-  wall: 0xf1dcc0,
-  wallTrim: 0xa8683f,
-  tileSplash: 0xe9cfae,
-  counter: 0x8a5a3b,
-  counterTop: 0xe8dccb,
-  copper: 0xc8753f,
-  steel: 0xb9b2aa,
-  darkSteel: 0x5b524c,
-  wood: 0xa26b43,
-  woodDark: 0x6e4428,
-  door: 0x7b4a2c,
-  doorKnob: 0xe0b04a,
-  patio: 0x9c8672,
-  grass: 0x6f8a4a,
-  leaf: 0x7fa052,
-  tomato: 0xd9573b,
-  carrot: 0xe8913a,
+  navy,
+  blueDeep,
+  blue,
+  blueLight,
+  tape,
+  enamel,
+  paper,
+  inkSoft,
+  basil,
+  mustard,
+  night: blueDeep,
+  sky: 0xbfe0ff,
+  floorTile: 0xf6dcab,
+  floorGrout: 0xe9c284,
+  wall: 0xeef2fb,
+  wallTrim: blue,
+  tileSplash: 0xffffff,
+  counter: blueDeep,
+  counterTop: 0xe9edf6,
+  copper: 0xe5824a,
+  steel: 0xd3d9e6,
+  darkSteel: 0x3a4160,
+  wood: 0xe0a566,
+  woodDark: 0xa8693a,
+  door: blue,
+  doorKnob: mustard,
+  patio: 0xd59a5f,
+  grass: blue,
+  leaf: 0x45b05a,
+  tomato,
+  carrot: 0xff8a2b,
   flame: 0xff9a3c,
-  lampLight: 0xffd6a0,
-  lampShade: 0x3f2f25,
-  ambient: 0xffe8cc,
-  cream: 0xfbe9d0,
-  jacket: 0xfaf4ea,
-  trousers: 0x3b302b,
-  skin: 0xf2c9a0,
-  blush: 0xf0927a,
-  eye: 0x2b1d14,
+  lampLight: 0xffe3b8,
+  lampShade: blue,
+  ambient: 0xfff4e4,
+  cream: paper,
+  jacket: 0xffffff,
+  trousers: 0x26305c,
+  skin: 0xf5c39b,
+  blush: 0xf58b78,
+  eye: ink,
   hat: 0xffffff,
-  plate: 0xfdfaf4,
-  brass: 0xe0b04a,
-  mug: 0x5e8c9c,
-  steam: 0xfff4e6,
-  smoke: 0x2e2824,
-  glass: 0xdfeef0,
-  broth: 0xe8b04a,
-  coffee: 0x4a2c1a,
-  ticket: 0xfff8ea,
-  ticketInk: 0x3b2a1f,
-  ticketAccent: 0xc8753f,
+  plate: 0xffffff,
+  brass: 0xf2b632,
+  mug: blueLight,
+  steam: 0xffffff,
+  smoke: 0x2a2f45,
+  glass: 0xe4eef5,
+  broth: 0xffb340,
+  coffee: 0x5a3520,
+  ticket: paper,
+  ticketInk: ink,
+  ticketAccent: blue,
   /** Aprons for observed cooks, picked by a hash of the session id. */
-  aprons: [0xc8753f, 0x6f9a8d, 0xd6a13c, 0x9b6fa6, 0x5f86b8, 0xc4596a, 0x7fa052, 0xb07a52],
+  aprons: [0x2453e6, 0xe4572e, 0x1f9e8f, 0xf0a51e, 0x8e5bd0, 0xe0527f, 0x4fa84c, 0x31406f],
   /** Crew aprons use the persona hue with this saturation and lightness. */
-  crewApron: { s: 0.55, l: 0.55 },
+  crewApron: { s: 0.68, l: 0.52 },
 } as const;
 
 /** `#rrggbb` for CSS. */

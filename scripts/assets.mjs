@@ -26,26 +26,46 @@ const io = new NodeIO()
   .registerExtensions([EXTMeshoptCompression, KHRMeshQuantization])
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 
+/** COLOR_0 is shade baked in Blender (ambient occlusion): white where nothing is baked. */
+const KEPT = ['POSITION', 'NORMAL', 'COLOR_0'];
+
 /** Point every part at the atlas slot named like its material, then use one material for all. */
 function useAtlas(name) {
   return (doc) => {
     const atlas = doc.createMaterial('atlas');
     const buffer = doc.getRoot().listBuffers()[0];
-    for (const mesh of doc.getRoot().listMeshes()) {
+    const parts = doc.getRoot().listMeshes();
+    const shaded = parts.some((m) => m.listPrimitives().some((p) => p.getAttribute('COLOR_0')));
+    for (const mesh of parts) {
       for (const part of mesh.listPrimitives()) {
         const color = part.getMaterial()?.getName();
         const slot = slots.indexOf(color);
         if (slot < 0) throw new Error(`${name}: material "${color}" is not in atlas.json`);
         for (const semantic of part.listSemantics()) {
-          if (semantic !== 'POSITION' && semantic !== 'NORMAL') part.setAttribute(semantic, null);
+          if (!KEPT.includes(semantic)) part.setAttribute(semantic, null);
         }
-        const uv = new Float32Array(part.getAttribute('POSITION').getCount() * 2);
+        const count = part.getAttribute('POSITION').getCount();
+        // Parts only join when they have the same attributes.
+        if (shaded) part.setAttribute('COLOR_0', shade(doc, part.getAttribute('COLOR_0'), count));
+        const uv = new Float32Array(count * 2);
         for (let i = 0; i < uv.length; i += 2) uv.set([(slot + 0.5) / ATLAS_SIZE, 0.5], i);
         const accessor = doc.createAccessor().setType('VEC2').setArray(uv).setBuffer(buffer);
         part.setAttribute('TEXCOORD_0', accessor).setMaterial(atlas);
       }
     }
   };
+}
+
+/** Shade as RGB bytes, whatever the export used. */
+function shade(doc, from, count) {
+  const rgb = new Uint8Array(count * 3).fill(255);
+  for (let i = 0; from && i < count; i++) {
+    const color = from.getElement(i, []);
+    for (let c = 0; c < 3; c++) rgb[i * 3 + c] = Math.round(Math.min(1, color[c]) * 255);
+  }
+  const buffer = doc.getRoot().listBuffers()[0];
+  const accessor = doc.createAccessor().setType('VEC3').setArray(rgb).setNormalized(true);
+  return accessor.setBuffer(buffer);
 }
 
 async function convert(file) {

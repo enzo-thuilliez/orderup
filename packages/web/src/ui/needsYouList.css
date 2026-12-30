@@ -8,7 +8,7 @@
   overflow: auto;
   padding: 8px;
   border-radius: 12px;
-  background: rgb(43 29 20 / 0.78);
+  background: color-mix(in srgb, var(--night) 78%, transparent);
   pointer-events: auto;
 }
 .needs-you h2 {

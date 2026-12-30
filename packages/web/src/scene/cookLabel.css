@@ -81,7 +81,7 @@
 .cook-label .tag {
   padding: 1px 7px;
   border-radius: 6px;
-  background: rgb(43 29 20 / 0.72);
+  background: color-mix(in srgb, var(--night) 72%, transparent);
   color: var(--cream);
   font-size: 11px;
   font-weight: 600;

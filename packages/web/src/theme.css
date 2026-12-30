@@ -1,0 +1,159 @@
+/* The kitchen's own stationery (ADR-021): order tickets, tape, stamps. Colours: palette.ts. */
+@font-face {
+  font-family: 'Martian Mono';
+  src: url('./fonts/martian-mono.woff2') format('woff2');
+  font-weight: 100 800;
+  font-stretch: 75% 112.5%;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Permanent Marker';
+  src: url('./fonts/permanent-marker.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Onest';
+  src: url('./fonts/onest.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  /* What the ticket printer prints: titles, figures, tools, files. */
+  --font-print: 'Martian Mono', ui-monospace, Menlo, Consolas, monospace;
+  /* What a person wrote on tape: the name of a cook or a kitchen, nothing else. */
+  --font-marker: 'Permanent Marker', 'Comic Sans MS', cursive;
+  /* Everything you read. */
+  --font-body: 'Onest', system-ui, sans-serif;
+
+  --shadow-paper: drop-shadow(0 1px 0 rgb(14 28 87 / 0.18))
+    drop-shadow(0 6px 10px rgb(14 28 87 / 0.28));
+
+  /* Paper lands fast and settles. */
+  --fast: 120ms;
+  --normal: 220ms;
+  --slow: 420ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  font:
+    14px/1.45 'Onest',
+    system-ui,
+    sans-serif;
+}
+
+/* A state's colour, as a fill. The text on it is always --ink. */
+[data-state='working'] {
+  --state: var(--state-working);
+}
+[data-state='waiting'] {
+  --state: var(--state-waiting);
+}
+[data-state='done'] {
+  --state: var(--state-done);
+}
+[data-state='idle'] {
+  --state: var(--state-idle);
+}
+
+.print {
+  font-family: var(--font-print);
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+}
+/* Double height, as a ticket printer makes a line bigger. */
+.print-tall {
+  display: inline-block;
+  font-family: var(--font-print);
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1;
+  transform: scaleY(1.5);
+  transform-origin: 0 0;
+  margin-bottom: 0.55em;
+}
+
+/* Paper torn off a roll. --tear is the size of the teeth. */
+.paper {
+  --tear: 6px;
+  color: var(--ink);
+  background: var(--paper);
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tear)) no-repeat,
+    conic-gradient(from 135deg at 50% 0, #0000 0 0, #000 0 90deg, #0000 0) 0 100% /
+      calc(var(--tear) * 2) var(--tear) repeat-x;
+}
+.paper-shadow {
+  filter: var(--shadow-paper);
+}
+.perforation {
+  height: 0;
+  margin: 10px 0;
+  border: 0;
+  border-top: 2px dashed color-mix(in srgb, var(--ink) 30%, transparent);
+}
+
+/* A name on a strip of kitchen tape. */
+.tape {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.32em 0.75em 0.26em;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--tape);
+  font: 400 17px/1.1 var(--font-marker);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  clip-path: polygon(
+    0 0,
+    3px 17%,
+    0 33%,
+    3px 50%,
+    0 67%,
+    3px 83%,
+    0 100%,
+    100% 100%,
+    calc(100% - 3px) 83%,
+    100% 67%,
+    calc(100% - 3px) 50%,
+    100% 33%,
+    calc(100% - 3px) 17%,
+    100% 0
+  );
+  rotate: -1.2deg;
+}
+
+/* A state, stamped on. */
+.stamp {
+  display: inline-block;
+  padding: 0.25em 0.55em;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  color: var(--ink);
+  background: var(--state, var(--tape));
+  font: 800 11px/1.2 var(--font-print);
+  font-stretch: 75%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  rotate: -3deg;
+}
+
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* Not `none`: an entrance has to reach its last frame. */
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

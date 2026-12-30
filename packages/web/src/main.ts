@@ -43,6 +43,8 @@ import { css, palette } from './palette';
 import { Cooks } from './scene/cooks';
 import { buildKitchen } from './scene/kitchen';
 import { WallBoard } from './scene/wallBoard';
+import { applyTheme } from './theme';
+import './theme.css';
 import { helpText, hudText } from './ui/hud';
 import { cardNotification, notificationText, Notifier } from './ui/notifier';
 import { Overlay } from './ui/overlay';
@@ -50,20 +52,7 @@ import { Overlay } from './ui/overlay';
 /** How close (m) a cook must be to the spot in front of the walker to be waved at or opened. */
 const REACH = 2.4;
 
-const root = document.documentElement.style;
-for (const [name, hex] of Object.entries({
-  night: palette.night,
-  cream: palette.cream,
-  copper: palette.copper,
-  tomato: palette.tomato,
-  ticket: palette.ticket,
-  ink: palette.ticketInk,
-  leaf: palette.leaf,
-  brass: palette.brass,
-  steel: palette.steel,
-})) {
-  root.setProperty(`--${name}`, css(hex));
-}
+applyTheme(document.documentElement.style);
 
 const container = document.getElementById('app')!;
 const overlayRoot = document.getElementById('overlay')!;
