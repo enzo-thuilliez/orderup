@@ -35,7 +35,8 @@ import {
 import { ROOM } from './logic/layout';
 import { needsYou, nextWaiting, trackWaiting } from './logic/needsYou';
 import { frameDue, frameInterval } from './logic/pace';
-import { loadSettings, saveSettings } from './logic/settings';
+import { stepNews, type Seen } from './logic/news';
+import { loadSettings, saveSettings, settingsText } from './logic/settings';
 import { screenFor, screenKind } from './logic/screens';
 import { Connection, readCommandToken, socketUrl, type Retry } from './net/connection';
 import { CookDesk, isTalkingChef } from './net/cookDesk';
@@ -58,6 +59,7 @@ import { boot } from './ui/boot';
 import { helpText, hudStatus } from './ui/hud';
 import { cardNotification, notificationText, Notifier } from './ui/notifier';
 import { Overlay } from './ui/overlay';
+import { toaster } from './ui/toaster';
 
 /** How close (m) a cook must be to the spot in front of the walker to be waved at or opened. */
 const REACH = 2.4;
@@ -176,18 +178,31 @@ const overlay = new Overlay(overlayRoot, {
     },
     onReveal: () => rig.intro(),
   },
+  toasts: {
+    onAction: ({ type, id }) => {
+      if (type === 'cook') return visit(id);
+      const card = state.cards?.get(id);
+      if (card) openReport(card);
+    },
+  },
   onChef: () => toggleChef(),
   onPick: (id) => visit(id),
   onPickKitchen: (id) => openKitchen(id),
   onLeaveKitchen: () => openKitchen(undefined),
   alerts: {
     onTest: () => chimes.play('bell', overlay.settings.value.volume),
-    requestPermission: () => notifier.request(),
+    requestPermission: async () => {
+      const answer = await notifier.request();
+      if (answer === 'denied') toaster.say({ kind: 'refused' });
+      return answer;
+    },
     permission: () => notifier.permission,
   },
 });
 overlay.settings.subscribe((next) => {
-  if (next !== savedSettings) saveSettings(next);
+  if (next === savedSettings) return;
+  saveSettings(next);
+  toaster.say({ kind: 'saved', what: settingsText(next) });
 });
 
 let waitingSince: ReadonlyMap<string, number> = new Map();
@@ -248,6 +263,21 @@ function dispatch(msg: KitchenMessage): void {
   // Read, here or in another tab.
   if (msg.type === 'crew.card.updated' && msg.card.status !== 'ready') notifier.clear(msg.card.id);
   announce(step.alerts);
+  tell(msg);
+}
+
+let seen: Seen = null;
+
+/** What just happened, in the corner. */
+function tell(msg: KitchenMessage): void {
+  const step = stepNews(seen, msg, (s) => demo || kitchenOf(s) === kitchenId);
+  seen = step.seen;
+  for (const subject of step.resolved) toaster.resolve(subject);
+  for (const news of step.news) {
+    // Their panel is open: it says so already.
+    if ('cook' in news && news.kind !== 'failed' && news.cook.id === overlay.openId.value) continue;
+    toaster.say(news);
+  }
 }
 
 function setStatus(status: ConnectionStatus): void {
@@ -256,6 +286,8 @@ function setStatus(status: ConnectionStatus): void {
   boot.server(state.status, heard ? state.sessions.size : null);
   if (status === 'closed') asOf ??= new Date().toLocaleTimeString([], TIME);
   if (status === 'open') {
+    // Back after a break. The banner said it was lost.
+    if (asOf && state.sessions.size) toaster.say({ kind: 'back' });
     asOf = null;
     desk.reconnected();
   } else desk.disconnected();
@@ -307,6 +339,7 @@ async function loadRepos(): Promise<void> {
 }
 
 function showKitchen(id: KitchenId | undefined): void {
+  toaster.clear();
   kitchenId = id;
   cooks.clear();
   table.clear();
@@ -435,6 +468,7 @@ renderer.domElement.addEventListener('webglcontextlost', () => {
 });
 renderer.domElement.addEventListener('webglcontextrestored', () => {
   lightsOut = false;
+  toaster.say({ kind: 'lights-on' });
   refresh();
 });
 

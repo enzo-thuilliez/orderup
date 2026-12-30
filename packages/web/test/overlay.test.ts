@@ -10,6 +10,7 @@ import type { CrewCommandDraft } from '../src/net/connection';
 import { CookDesk, type DeskRequest } from '../src/net/cookDesk';
 import { formatUsd, limitBars, loadSidebarOpen, spentToday } from '../src/logic/sidebar';
 import { cookLine } from '../src/ui/cookList';
+import { toaster } from '../src/ui/toaster';
 import { Overlay, type OverlayOptions } from '../src/ui/overlay';
 
 const session = (over: Partial<SessionView> = {}): SessionView => ({
@@ -34,6 +35,7 @@ let desk: CookDesk;
 const onPick = vi.fn();
 const onPickKitchen = vi.fn();
 const onRetry = vi.fn();
+const onAction = vi.fn();
 const onLeaveKitchen = vi.fn();
 const setup = (over: Partial<OverlayOptions> = {}) =>
   new Overlay(root, {
@@ -42,6 +44,7 @@ const setup = (over: Partial<OverlayOptions> = {}) =>
     loadRecap: () => Promise.resolve(demoRecap()),
     desk,
     screens: { onRetry, onDismiss: () => {}, onReveal: () => {} },
+    toasts: { onAction },
     onChef: () => {},
     onPick,
     onPickKitchen,
@@ -127,8 +130,8 @@ describe('screens', () => {
     // The keyboard is on the page, so Tab goes to its buttons.
     expect(document.activeElement).toBe(screen);
     // Said once: the countdown is not in the live region.
-    expect(find('[role=alert]').textContent).toContain('The kitchen is closed');
-    expect(find('[role=alert]').textContent).not.toMatch(/tries|8/);
+    expect(find('.screen-alert').textContent).toContain('The kitchen is closed');
+    expect(find('.screen-alert').textContent).not.toMatch(/tries|8/);
     find('.retry button').click();
     expect(onRetry).toHaveBeenCalledOnce();
 
@@ -141,7 +144,7 @@ describe('screens', () => {
     await drawn();
     expect(find('.sign-board').dataset.open).toBe('true');
     expect(document.activeElement).toBe(document.body);
-    expect(find('[role=alert]')).toBeNull();
+    expect(find('.screen-alert').textContent).toBe('');
   });
 
   it('keeps the kitchen on screen when the connection drops', async () => {
@@ -162,8 +165,47 @@ describe('screens', () => {
     const steps = [...root.querySelectorAll('.screen-steps li')];
     expect(steps).toHaveLength(3);
     expect(steps[0]!.textContent).toContain('pantry');
-    expect(find('[role=alert]')).toBeNull();
-    expect(find('.sr-only[role=status]').textContent).toContain('needs is a cook');
+    expect(find('.screen-alert').textContent).toBe('');
+    expect(find('.screen-status').textContent).toContain('needs is a cook');
+  });
+});
+
+describe('toasts', () => {
+  afterEach(() => toaster.clear());
+
+  it('says what happened, leads to the cook and goes on the spike', async () => {
+    setup();
+    toaster.say({ kind: 'needs-you', cook: { id: 's1', name: 'pantry' } });
+    toaster.say({ kind: 'saved', what: 'Sound off.' });
+    await drawn();
+    expect(root.querySelectorAll('.toast')).toHaveLength(2);
+    expect(find('.toast .tape').textContent).toBe('pantry');
+    expect(find('.toasts [role=alert]').textContent).toContain('pantry');
+    expect(find('.toasts [role=status]').textContent).toContain('Sound off');
+    find('.toast-action').click();
+    expect(onAction).toHaveBeenCalledWith({ type: 'cook', id: 's1' });
+    await drawn();
+    expect(find('[data-group=needs-you]').dataset.exit).toBe('spike');
+    expect(find('.toasts [role=alert]').textContent).toBe('');
+    find('[data-group=saved] .toast-close').click();
+    await drawn();
+    expect(root.querySelectorAll('.toast:not([data-exit])')).toHaveLength(0);
+  });
+
+  it('offers to copy again when the browser refused', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+    setup({ hosted: true });
+    await drawn();
+    find('.hosted button').click();
+    await effects();
+    expect(find('.toast').textContent).toContain('refused to copy npx orderup-cli');
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    find('.toast-action').click();
+    await effects();
+    expect(writeText).toHaveBeenCalledWith('npx orderup-cli');
+    expect(find('[data-group=copied]').textContent).toContain('Now paste it');
+    vi.unstubAllGlobals();
   });
 });
 

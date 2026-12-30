@@ -24,6 +24,8 @@ import { ReportCardView } from './reportCard';
 import { Screens, type ScreenHooks, type ScreenState } from './screens';
 import { ServiceReport, type LoadRecap } from './serviceReport';
 import { ChefCard } from './talkForm';
+import { toaster } from './toaster';
+import { Toasts, type ToastHooks } from './toasts';
 import './hud.css';
 
 export interface OverlayOptions {
@@ -34,6 +36,7 @@ export interface OverlayOptions {
   loadRecap: LoadRecap;
   desk: CookDesk;
   screens: ScreenHooks;
+  toasts: ToastHooks;
   /** The button that leads to the head chef. */
   onChef: () => void;
   onPick: (id: string) => void;
@@ -88,6 +91,7 @@ export class Overlay {
     const App = () => (
       <>
         {this.view()}
+        <Toasts toaster={toaster} hooks={options.toasts} />
         <Screens screen={this.screen} hooks={options.screens} />
       </>
     );

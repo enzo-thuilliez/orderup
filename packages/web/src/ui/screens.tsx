@@ -70,11 +70,15 @@ export function Screens({
   });
 
   const text = current && screenText(current.name, current);
+  const said = text && `${text.title}. ${text.what} ${text.works ?? ''}`;
   return (
     <>
       {/* Said once: the countdown next to it changes every second. */}
-      <p class="sr-only" role={text && isTrouble(current.name) ? 'alert' : 'status'}>
-        {text && `${text.title}. ${text.what} ${text.works ?? ''}`}
+      <p class="sr-only screen-alert" role="alert">
+        {name && isTrouble(name) && said}
+      </p>
+      <p class="sr-only screen-status" role="status">
+        {name && !isTrouble(name) && said}
       </p>
       {(name === 'lost' || name === 'lights-out') && <div class="screen-dim" data-name={name} />}
       {current && <Screen key={current.name} state={current} hooks={hooks} />}
@@ -254,7 +258,7 @@ function Command({ text }: { text: string }) {
   return (
     <span class="screen-command">
       <code class="print">{text}</code>
-      <CopyButton label="Copy" text={() => text} title={`Copy ${text}`} />
+      <CopyButton label="Copy" text={() => text} title={`Copy ${text}`} what={text} />
     </span>
   );
 }
