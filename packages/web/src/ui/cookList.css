@@ -287,40 +287,22 @@
 @media (max-width: 760px) {
   /* Sheets at the bottom: the kitchen stays in view above them. */
   .column {
-    top: auto;
     right: 0;
     bottom: 0;
     left: 0;
-    gap: 8px;
+    justify-content: space-between;
     width: auto;
-    max-height: calc(100% - var(--rail) - 120px);
   }
   .column[data-covered] {
-    top: calc(var(--rail) - 6px);
-    right: 0;
-    bottom: auto;
+    left: 0;
     width: auto;
   }
   .column .needs-you {
+    flex: none;
     margin: 0 8px;
-    animation-name: rise;
-  }
-  .column[data-covered] .needs-you {
-    padding-block: 8px 2px;
-    animation-name: hang;
-  }
-  /* One line above the open ticket: the cook stays in sight. */
-  .column[data-covered] .needs-you h2 {
-    display: none;
-  }
-  .column[data-covered] .needs-you ul {
-    max-height: 48px;
-    border: 0;
-  }
-  .column .needs-you ul {
-    max-height: 112px;
   }
   .column .cook-list {
+    margin-top: auto;
     width: auto;
     max-height: 56dvh;
     align-self: stretch;

@@ -1,7 +1,7 @@
-import { PROTOCOL_VERSION, type SessionView } from 'orderup-shared';
+import type { SessionView } from 'orderup-shared';
 import { describe, expect, it } from 'vitest';
 import { limbsFor } from '../src/scene/figure';
-import { hudText } from '../src/ui/hud';
+import { hudStatus } from '../src/ui/hud';
 import { duration, panelModel } from '../src/ui/panel';
 
 const session: SessionView = {
@@ -67,22 +67,14 @@ describe('panelModel', () => {
   });
 });
 
-describe('hudText', () => {
-  it('invites a session when the kitchen is empty', () => {
-    expect(hudText('open', 0).notice).toMatch(/Claude Code session/);
-    expect(hudText('open', 2)).toEqual({ status: 'Live · 2 cooks', notice: null });
-    expect(hudText('open', 1).status).toBe('Live · 1 cook');
-  });
-  it('explains how to start the server while disconnected', () => {
-    expect(hudText('connecting', 0).notice).toMatch(/\?demo/);
-    expect(hudText('closed', 3)).toEqual({ status: 'Reconnecting… · 3 cooks', notice: null });
-  });
-  it('flags a protocol mismatch', () => {
-    const t = hudText('incompatible', 0, { serverProtocol: PROTOCOL_VERSION + 1 });
-    expect(t.notice).toContain(`v${PROTOCOL_VERSION + 1}`);
-  });
-  it('labels the demo', () => {
-    expect(hudText('demo', 4).status).toMatch(/Demo/);
+describe('hudStatus', () => {
+  it('says how the kitchen is connected, with its cooks', () => {
+    expect(hudStatus('open', 2)).toBe('Live · 2 cooks');
+    expect(hudStatus('open', 1)).toBe('Live · 1 cook');
+    expect(hudStatus('connecting', 0)).toBe('Connecting…');
+    expect(hudStatus('closed', 3)).toBe('Reconnecting… · 3 cooks');
+    expect(hudStatus('demo', 4)).toMatch(/Demo/);
+    expect(hudStatus('incompatible', 0)).toBe('Out of date');
   });
 });
 

@@ -1,5 +1,11 @@
-import type { RecapResponse, ReportCard, RepoSummary, SessionView } from 'orderup-shared';
 import { effect } from '@preact/signals';
+import type {
+  HealthResponse,
+  RecapResponse,
+  ReportCard,
+  RepoSummary,
+  SessionView,
+} from 'orderup-shared';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Chimes } from './audio/chimes';
@@ -30,9 +36,11 @@ import {
 import { ROOM } from './logic/layout';
 import { needsYou, nextWaiting, trackWaiting } from './logic/needsYou';
 import { frameDue, frameInterval } from './logic/pace';
+import { stepNews, type Seen } from './logic/news';
 import { freeRoom } from './logic/room';
-import { loadSettings, saveSettings } from './logic/settings';
-import { Connection, readCommandToken, socketUrl } from './net/connection';
+import { screenFor, screenKind } from './logic/screens';
+import { loadSettings, saveSettings, settingsText } from './logic/settings';
+import { Connection, readCommandToken, socketUrl, type Retry } from './net/connection';
 import { CookDesk, isTalkingChef } from './net/cookDesk';
 import {
   applyMessage,
@@ -49,9 +57,11 @@ import { Table } from './scene/table';
 import { WallBoard } from './scene/wallBoard';
 import { applyTheme } from './theme';
 import './theme.css';
-import { hintParts, hudText } from './ui/hud';
+import { boot } from './ui/boot';
+import { hintParts, hudStatus } from './ui/hud';
 import { cardNotification, notificationText, Notifier } from './ui/notifier';
 import { Overlay } from './ui/overlay';
+import { toaster } from './ui/toaster';
 
 /** How close (px) to a cook the mouse has to be. */
 const HOVER_PIXELS = 26;
@@ -74,22 +84,32 @@ const labels = new CSS2DRenderer();
 labels.domElement.className = 'labels';
 container.appendChild(labels.domElement);
 
+boot.step('page', 'ok');
+boot.step('models', 'now');
+boot.whenLifted(() => {
+  if (!reducedMotion) rig.intro();
+});
+let modelsFailed = false;
 const kitchen = buildKitchen();
 scene.add(kitchen.group);
 const table = new Table();
 scene.add(table.group);
 // Loaded on the side: the kitchen already runs without its models, and keeps running if they fail.
 void import('./scene/props')
-  .then(({ fetchAsset, loadProps }) => loadProps(fetchAsset))
+  .then(({ fetchAsset, loadProps }) => loadProps(boot.counting(fetchAsset)))
   .then((props) => {
     kitchen.addProps(props);
     table.addProps(props);
   })
-  .then(() => stage.refreshShadows())
-  .catch((err: unknown) => console.warn('The kitchen could not load its models.', err))
-  .finally(() => {
-    document.getElementById('loading')?.remove();
-    if (!reducedMotion) rig.intro();
+  .then(() => {
+    stage.refreshShadows();
+    boot.step('models', 'ok');
+  })
+  .catch((err: unknown) => {
+    console.warn('The kitchen could not load its models.', err);
+    modelsFailed = true;
+    dirty = true;
+    boot.step('models', 'failed');
   });
 const cooks = new Cooks(scene, kitchen.rail);
 const boards: Record<BoardName, WallBoard> = {
@@ -148,6 +168,27 @@ const overlay = new Overlay(overlayRoot, {
     return (await res.json()) as RecapResponse;
   },
   desk,
+  screens: {
+    onRetry: () => {
+      if (retry) return conn?.retryNow();
+      repos = null;
+      reposFailed = false;
+      dirty = true;
+      void loadRepos();
+    },
+    onDismiss: () => {
+      modelsFailed = false;
+      dirty = true;
+    },
+    onReveal: () => rig.intro(),
+  },
+  toasts: {
+    onAction: ({ type, id }) => {
+      if (type === 'cook') return visit(id);
+      const card = state.cards?.get(id);
+      if (card) openReport(card);
+    },
+  },
   onChef: () => toggleChef(),
   onPick: (id) => visit(id),
   onPickKitchen: (id) => openKitchen(id),
@@ -159,12 +200,18 @@ const overlay = new Overlay(overlayRoot, {
   },
   alerts: {
     onTest: () => chimes.play('bell', overlay.settings.value.volume),
-    requestPermission: () => notifier.request(),
+    requestPermission: async () => {
+      const answer = await notifier.request();
+      if (answer === 'denied') toaster.say({ kind: 'refused' });
+      return answer;
+    },
     permission: () => notifier.permission,
   },
 });
 overlay.settings.subscribe((next) => {
-  if (next !== savedSettings) saveSettings(next);
+  if (next === savedSettings) return;
+  saveSettings(next);
+  toaster.say({ kind: 'saved', what: settingsText(next) });
 });
 
 let waitingSince: ReadonlyMap<string, number> = new Map();
@@ -205,11 +252,19 @@ function announce(alerts: Alerts): void {
 let state = initialState(demo ? 'demo' : 'connecting');
 let dirty = true;
 let alertState = initialAlerts();
+const TIME = { hour: '2-digit', minute: '2-digit' } as const;
+/** The server said who is there, at least once. */
+let heard = false;
+let retry: Retry | null = null;
+/** When the server was last there, as a time to read. */
+let asOf: string | null = null;
 
 function dispatch(msg: KitchenMessage): void {
   state = applyMessage(state, msg);
   waitingSince = trackWaiting(waitingSince, state.sessions.values());
   dirty = true;
+  if (msg.type === 'snapshot') heard = true;
+  boot.server(state.status, heard ? state.sessions.size : null);
   // Not in the frame loop: a background tab draws no frame, and that is when you need the bell.
   if (state.status === 'incompatible') return;
   const step = stepAlerts(alertState, msg, performance.now());
@@ -217,13 +272,34 @@ function dispatch(msg: KitchenMessage): void {
   // Read, here or in another tab.
   if (msg.type === 'crew.card.updated' && msg.card.status !== 'ready') notifier.clear(msg.card.id);
   announce(step.alerts);
+  tell(msg);
+}
+
+let seen: Seen = null;
+
+/** What just happened, in the corner. */
+function tell(msg: KitchenMessage): void {
+  const step = stepNews(seen, msg, (s) => demo || kitchenOf(s) === kitchenId);
+  seen = step.seen;
+  for (const subject of step.resolved) toaster.resolve(subject);
+  for (const news of step.news) {
+    // Their panel is open: it says so already.
+    if ('cook' in news && news.kind !== 'failed' && news.cook.id === overlay.openId.value) continue;
+    toaster.say(news);
+  }
 }
 
 function setStatus(status: ConnectionStatus): void {
   state = withStatus(state, status);
   dirty = true;
-  if (status === 'open') desk.reconnected();
-  else desk.disconnected();
+  boot.server(state.status, heard ? state.sessions.size : null);
+  if (status === 'closed') asOf ??= new Date().toLocaleTimeString([], TIME);
+  if (status === 'open') {
+    // Back after a break. The banner said it was lost.
+    if (asOf && state.sessions.size) toaster.say({ kind: 'back' });
+    asOf = null;
+    desk.reconnected();
+  } else desk.disconnected();
 }
 
 if (demo) {
@@ -238,6 +314,10 @@ if (demo) {
     url: socketUrl(location),
     onMessage: dispatch,
     onStatus: setStatus,
+    onRetry: (next) => {
+      retry = next;
+      dirty = true;
+    },
     onDesk: (msg) => desk.receive(msg),
     commandToken,
   });
@@ -249,14 +329,18 @@ if (demo) {
 /** Undefined: not chosen yet. */
 let kitchenId = demo ? undefined : kitchenInUrl(location.search);
 let repos: RepoSummary[] | null = null;
+let reposFailed = false;
 /** The cooks of the open kitchen. The bell and the tab's count follow every session. */
 let shown: ReadonlyMap<string, SessionView> = new Map();
 
 async function loadRepos(): Promise<void> {
   try {
     const res = await fetch('/repos');
-    repos = res.ok ? ((await res.json()) as RepoSummary[]) : [];
+    if (!res.ok) throw new Error(`/repos answered ${res.status}`);
+    repos = (await res.json()) as RepoSummary[];
+    reposFailed = false;
   } catch {
+    reposFailed = true;
     // The live sessions are still there to pick from.
     repos ??= [];
   }
@@ -264,6 +348,7 @@ async function loadRepos(): Promise<void> {
 }
 
 function showKitchen(id: KitchenId | undefined): void {
+  toaster.clear();
   kitchenId = id;
   cooks.clear();
   table.clear();
@@ -329,8 +414,10 @@ function refresh(): void {
     visit(chef);
   }
   const all = [...state.sessions.values()];
-  const reachable = state.status === 'open' || (state.status === 'closed' && all.length > 0);
-  overlay.picker.value = picking && reachable ? repos && kitchenEntries(repos, all) : undefined;
+  const reachable = state.status === 'open' || (state.status !== 'incompatible' && all.length > 0);
+  const entries = picking && reachable ? repos && kitchenEntries(repos, all) : undefined;
+  // With nothing to pick from, a card says how to get a first kitchen.
+  overlay.picker.value = entries?.length ? entries : undefined;
   overlay.kitchen.value =
     kitchenId === undefined
       ? null
@@ -339,12 +426,61 @@ function refresh(): void {
           elsewhere: waitingCount(all) - waitingCount(shown.values()),
         };
   overlay.link.value = state.status;
-  overlay.hud.value = hudText(state.status, picking ? all.length : shown.size, {
-    serverProtocol: state.serverProtocol,
-    picking,
-    ...(kitchenId ? { kitchen: kitchenName(kitchenId) } : {}),
-  });
+  overlay.status.value = hudStatus(state.status, picking ? all.length : shown.size);
+  updateScreen(picking, all.length);
 }
+
+// --- When something is wrong or missing ---------------------------------------------------------
+
+let lightsOut = false;
+/** Whether Claude Code ever wrote to this server. Asked once, by an empty kitchen. */
+let hooksHeard: boolean | null | undefined;
+
+function updateScreen(picking: boolean, cookCount: number): void {
+  const list = reposFailed ? 'failed' : repos ? 'ready' : 'loading';
+  const count = overlay.picker.value?.length ?? 0;
+  const name = screenFor({
+    status: state.status,
+    retry,
+    cooks: cookCount,
+    shown: shown.size,
+    heard,
+    lightsOut,
+    modelsFailed,
+    ...(picking ? { kitchens: { list, count } } : {}),
+  });
+  if ((name === 'empty' || name === 'no-kitchen') && hooksHeard === undefined) void askHooks();
+  overlay.screen.value = name && {
+    name,
+    retry,
+    asOf,
+    serverProtocol: state.serverProtocol,
+    hooksHeard: hooksHeard ?? null,
+    kitchen: kitchenId ? kitchenName(kitchenId) : null,
+  };
+}
+
+async function askHooks(): Promise<void> {
+  hooksHeard = null;
+  try {
+    const health = (await (await fetch('/health')).json()) as HealthResponse;
+    hooksHeard = health.lastHookAt !== null;
+    dirty = true;
+  } catch {
+    // Unknown: the card says less.
+  }
+}
+
+renderer.domElement.addEventListener('webglcontextlost', () => {
+  lightsOut = true;
+  // The frame loop may not come round without a picture.
+  refresh();
+});
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  lightsOut = false;
+  toaster.say({ kind: 'lights-on' });
+  refresh();
+});
 
 // --- Input -------------------------------------------------------------------------------------
 
@@ -469,6 +605,8 @@ updateHelp();
 window.addEventListener('keydown', (e) => {
   // The arrival screen is a plain list of buttons: leave the keyboard to the browser.
   if (overlay.picker.value !== undefined) return;
+  // So is a page that covers everything.
+  if (overlay.screen.value && screenKind(overlay.screen.value.name) === 'full') return;
   if (e.code === 'KeyK' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
     e.preventDefault();
     rig.releaseKeys();
@@ -645,7 +783,7 @@ effect(() => makeRoom(!reducedMotion));
 /** Frames the tray in what the list or the panel leaves of the window. */
 function makeRoom(glide: boolean): void {
   const panel = overlay.openId.value !== null || overlay.chefOpen.value;
-  const open = { list: overlay.listOpen.value, panel, asking: overlay.waiting.value.length };
+  const open = { list: overlay.listOpen.value, panel, asking: overlay.asking.value };
   const { clientWidth: width, clientHeight: height } = container;
   const room = freeRoom(width, height, open);
   covered = { top: room.top * height, right: room.right * width, bottom: 0 };

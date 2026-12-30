@@ -36,40 +36,10 @@
 .hint[data-mode='walk'] {
   padding-right: 16px;
 }
-/* Toasts go here: another part of the page fills it. */
-#toasts {
-  position: absolute;
-  z-index: 3;
-  bottom: 18px;
-  left: 16px;
-}
-/* Screens that cover everything: waiting for the server, an empty kitchen. */
-#screens {
-  position: absolute;
-  z-index: 30;
-  inset: 0;
-  pointer-events: none;
-}
-.hud-notice {
-  position: absolute;
-  top: 24%;
-  left: 50%;
-  width: max-content;
-  max-width: min(460px, calc(100vw - 32px));
-  padding: 24px 28px 20px;
-  font-size: 16px;
-  line-height: 1.5;
-  text-align: center;
-  white-space: pre-line;
-  translate: -50%;
-}
-.hud-notice::first-line {
-  font-weight: 700;
-}
 .hud-perf {
   position: absolute;
   bottom: 14px;
-  left: 14px;
+  left: 360px;
   padding: 5px 9px;
   border-radius: 4px;
   color: var(--paper);

@@ -2,7 +2,7 @@
  * Everything drawn over the kitchen (ADR-019). `main.ts` writes to these signals; the components
  * that read them redraw what changed, so focus and selected text survive a live update.
  */
-import { batch, effect, signal } from '@preact/signals';
+import { batch, computed, effect, signal } from '@preact/signals';
 import type { CookState, PlanLimits, ReportCard, SessionView } from 'orderup-shared';
 import { render } from 'preact';
 import type { CameraMode } from '../controls/cameraRig';
@@ -23,14 +23,17 @@ import { CookList } from './cookList';
 import { CookPanel } from './cookPanel';
 import { capName, HelpCard, Hint } from './helpCard';
 import { HostedCard } from './hostedCard';
-import type { HintPart, HudText } from './hud';
+import type { HintPart } from './hud';
 import { Icon } from './icons';
 import { KitchenButton, KitchenPicker } from './kitchenPicker';
 import { NeedsYouList } from './needsYouList';
 import { Rail, RailButton } from './rail';
 import { ReportCardView } from './reportCard';
+import { Screens, type ScreenHooks, type ScreenState } from './screens';
 import { ServiceReport, type LoadRecap } from './serviceReport';
 import { ChefCard } from './talkForm';
+import { toaster } from './toaster';
+import { Toasts, type ToastHooks } from './toasts';
 import './hud.css';
 
 export interface OverlayOptions {
@@ -40,6 +43,8 @@ export interface OverlayOptions {
   hosted: boolean;
   loadRecap: LoadRecap;
   desk: CookDesk;
+  screens: ScreenHooks;
+  toasts: ToastHooks;
   /** The button that leads to the head chef. */
   onChef: () => void;
   onPick: (id: string) => void;
@@ -56,8 +61,11 @@ export class Overlay {
   readonly sessions = signal<ReadonlyMap<string, SessionView>>(new Map());
   readonly waiting = signal<readonly WaitingCook[]>([]);
   readonly now = signal(0);
-  readonly hud = signal<HudText>({ status: '', notice: null });
   readonly link = signal<ConnectionStatus>('connecting');
+  /** The connection and the number of cooks, in words. */
+  readonly status = signal('');
+  /** What is wrong, or missing, and what to do about it. */
+  readonly screen = signal<ScreenState | null>(null);
   readonly hint = signal<readonly HintPart[]>([]);
   readonly mode = signal<CameraMode>('orbit');
   /** What the walker can do with who, or what, is in front. */
@@ -93,6 +101,8 @@ export class Overlay {
   /** The hint of a first visit is on screen. */
   private readonly hintOpen = signal(!hintSeen());
   private orders: ReadonlyMap<string, Order> = new Map();
+  /** Somebody other than the cook in the panel waits. */
+  readonly asking = computed(() => this.waiting.value.some((c) => c.id !== this.openId.value));
   private readonly panelFocus = signal(0);
   private readonly listFocus = signal(0);
 
@@ -101,7 +111,13 @@ export class Overlay {
     private readonly options: OverlayOptions,
   ) {
     this.settings = signal(options.settings);
-    const App = () => this.view();
+    const App = () => (
+      <>
+        {this.view()}
+        <Toasts toaster={toaster} hooks={options.toasts} />
+        <Screens screen={this.screen} hooks={options.screens} />
+      </>
+    );
     render(<App />, parent);
     // Whoever opened something knows how: the hint has done its work.
     effect(() => {
@@ -171,27 +187,28 @@ export class Overlay {
   }
 
   private view() {
+    if (this.picker.value !== undefined) {
+      return (
+        <KitchenPicker
+          kitchens={this.picker.value}
+          now={this.now.value}
+          onPick={this.options.onPickKitchen}
+        />
+      );
+    }
     return (
-      <>
-        {this.picker.value !== undefined ? (
-          <KitchenPicker
-            kitchens={this.picker.value}
-            now={this.now.value}
-            onPick={this.options.onPickKitchen}
-          />
-        ) : (
-          <div class="overlay">
-            {this.rail()}
-            {this.floating()}
-            {this.hanging()}
-            {this.dialogs()}
-          </div>
-        )}
-        {/* Filled by other parts of the page: nothing drawn here goes in. */}
-        <div id="toasts" />
-        <div id="screens" />
-      </>
+      <div class="overlay" data-sheet={this.sheet || undefined}>
+        {this.rail()}
+        {this.floating()}
+        {this.hanging()}
+        {this.dialogs()}
+      </div>
     );
+  }
+
+  /** On a phone the lower half of the window is taken. */
+  private get sheet(): boolean {
+    return this.openId.value !== null || this.chefOpen.value || this.listOpen.value;
   }
 
   private rail() {
@@ -202,7 +219,7 @@ export class Overlay {
     return (
       <Rail
         link={this.link.value}
-        status={this.hud.value.status}
+        status={this.status.value}
         counts={counts}
         onCycle={(state) => this.cycle(state)}
         tools={
@@ -272,7 +289,6 @@ export class Overlay {
     const walking = this.mode.value === 'walk';
     return (
       <>
-        {this.hud.value.notice && <div class="hud-notice slip">{this.hud.value.notice}</div>}
         {this.prompt.value && <div class="hud-prompt slip">{this.prompt}</div>}
         {walking && <div class="hud-crosshair" />}
         <div class="hud-foot">

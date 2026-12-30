@@ -17,17 +17,14 @@ export const PHONE_WIDTH = 760;
 export function freeRoom(
   width: number,
   height: number,
-  /** `asking`: how many cooks are on the red ticket, over the folded list of a phone. */
-  open: { list: boolean; panel: boolean; asking?: number },
+  /** `asking`: someone waits. On a phone that is one line under the rail. */
+  open: { list: boolean; panel: boolean; asking?: boolean },
 ): Insets {
   const top = (RAIL_HEIGHT + EDGE) / height;
   if (width <= PHONE_WIDTH) {
     const sheet = open.panel || open.list;
-    const asking = Math.min(open.asking ?? 0, 2);
-    const ticket = asking ? 66 + asking * 46 : 0;
-    const bottom = sheet ? SHEET_SHARE : (PEEK_HEIGHT + EDGE + ticket) / height;
-    // Above an open ticket hangs one line for who else waits.
-    const strip = open.panel ? STRIP_HEIGHT / height : 0;
+    const bottom = sheet ? SHEET_SHARE : (PEEK_HEIGHT + EDGE) / height;
+    const strip = open.asking ? STRIP_HEIGHT / height : 0;
     return { top: top + strip, right: 0.03, bottom, left: 0.03 };
   }
   const covered = open.panel ? PANEL_WIDTH + EDGE : open.list ? LIST_WIDTH + EDGE : 0;

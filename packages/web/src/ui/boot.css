@@ -1,0 +1,159 @@
+/* How the boot screen of index.html leaves. The rest of its style is there, for the first paint. */
+@property --grow {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+@property --hole {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 0%;
+}
+.boot-out {
+  pointer-events: none;
+}
+.boot-out .boot-ticket {
+  animation-play-state: paused;
+}
+.boot-out .boot-wisp {
+  visibility: hidden;
+}
+.boot[data-exit='swap'] {
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+
+.boot .cloth {
+  --size: calc(var(--dish) * 0.4643 * var(--grow)) calc(var(--dish) * 0.2321 * var(--grow));
+}
+/* The tray grows until its rim leaves the window, and the kitchen is what it holds. */
+.boot[data-exit='lift'] .cloth {
+  mask: radial-gradient(
+    ellipse var(--size) at 50% calc(65% + var(--dish) * 0.0893),
+    #0000 calc(var(--hole) - 0.4%),
+    #000 var(--hole)
+  );
+  animation: boot-open 0.78s 0.1s cubic-bezier(0.55, 0, 0.3, 1) both;
+}
+.boot-plate {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(
+    ellipse var(--size) at 50% calc(65% + var(--dish) * 0.0893),
+    var(--enamel) 90%,
+    #cfd7ea 95.4%,
+    var(--blue-deep) 95.8% 99.7%,
+    rgb(14 28 87 / 0.5) 100%,
+    transparent 116%
+  );
+}
+.boot[data-exit='lift'] .boot-plate {
+  display: block;
+}
+.boot[data-exit='lift'] .boot-tray {
+  opacity: 0;
+}
+.boot[data-exit='lift'] .boot-lid {
+  animation: boot-lift 0.72s cubic-bezier(0.45, -0.3, 0.6, 1) forwards;
+}
+.boot[data-exit='lift'] .boot-printer {
+  animation: boot-leave 0.4s 0.12s ease-in forwards;
+}
+.boot[data-exit='lift'] .boot-feed {
+  transform-origin: 90% 0;
+  animation: boot-tear 0.6s ease-in forwards;
+}
+@keyframes boot-open {
+  from {
+    --grow: 1;
+    --hole: 0%;
+  }
+  35% {
+    --hole: 62%;
+  }
+  to {
+    --grow: 14;
+    --hole: 93%;
+  }
+}
+/* Up and to the back of the table, where the scene keeps it. */
+@keyframes boot-lift {
+  22% {
+    transform: translate(0, 2%) scale(1.03, 0.97);
+  }
+  to {
+    transform: translate(62vw, -92vh) rotate(24deg) scale(0.9);
+  }
+}
+@keyframes boot-leave {
+  to {
+    transform: translateY(-60px);
+  }
+}
+@keyframes boot-tear {
+  18% {
+    transform: translateY(14px) rotate(-3deg);
+  }
+  to {
+    transform: translate(-60px, 105vh) rotate(-24deg);
+  }
+}
+
+/* Puffs from under the rim, and three strokes around the knob: ding. */
+.boot-puff,
+.boot-ding {
+  position: absolute;
+  opacity: 0;
+}
+.boot-puff {
+  top: 52%;
+  left: 38%;
+  width: 24%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(rgb(255 255 255 / 0.95) 20%, rgb(255 255 255 / 0) 70%);
+}
+.boot-dish .boot-ding {
+  inset: auto;
+  top: 5%;
+  left: 41.5%;
+  width: 17%;
+  overflow: visible;
+  stroke: #fff;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+.boot[data-exit='lift'] .boot-puff {
+  animation: boot-puff 0.85s 0.12s ease-out;
+}
+.boot[data-exit='lift'] .boot-ding {
+  animation: boot-ding 0.34s ease-out;
+}
+@keyframes boot-puff {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) scale(2.4);
+  }
+}
+@keyframes boot-ding {
+  0% {
+    opacity: 1;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}

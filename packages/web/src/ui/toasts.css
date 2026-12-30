@@ -1,0 +1,283 @@
+/* Toasts: small tickets out of the printer, bottom left; over the list on a phone. */
+.toasts {
+  --feed: 100%;
+  position: absolute;
+  z-index: 3;
+  bottom: 18px;
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  width: min(330px, calc(100vw - 28px));
+  pointer-events: none;
+}
+.toast-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px;
+}
+/* Whatever comes out of the slot is hidden until it is past it. */
+.toast {
+  clip-path: inset(-40px -400px -2px -400px);
+  color: var(--ink);
+  touch-action: pan-y;
+  pointer-events: auto;
+  cursor: grab;
+}
+.toast:active {
+  cursor: grabbing;
+}
+.toast > .paper-shadow {
+  animation: toast-feed 0.36s steps(6) backwards;
+}
+@keyframes toast-feed {
+  from {
+    transform: translateY(var(--feed));
+  }
+}
+.toast .paper {
+  position: relative;
+  --tear: 5px;
+  padding: 9px 12px 16px;
+}
+.toast header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+.toast .stamp {
+  flex: none;
+  animation: stamp-hits 0.26s 0.26s cubic-bezier(0.3, 0, 0.4, 1.4) backwards;
+}
+@keyframes stamp-hits {
+  from {
+    opacity: 0;
+    transform: scale(2.1) rotate(9deg);
+  }
+}
+.toast .tape {
+  min-width: 0;
+  font-size: 15px;
+}
+.toast .paper > .tape {
+  margin-top: 8px;
+}
+.toast-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  margin-top: 8px;
+}
+.toast p {
+  flex: 1;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.toast strong {
+  font-weight: 650;
+}
+.toast[data-quiet] p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.toast[data-quiet] .paper {
+  padding-block: 7px 13px;
+}
+.toast[data-quiet] .stamp {
+  font-size: 10px;
+}
+.toast-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px -4px auto;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-soft);
+  font: 500 20px/1 var(--font-body);
+  cursor: pointer;
+}
+.toast-close:hover {
+  background: var(--tape);
+  color: var(--ink);
+}
+.toast-action {
+  flex: none;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--blue);
+  color: var(--paper);
+  font: 700 13px/1.2 var(--font-body);
+  cursor: pointer;
+}
+.toast-action:hover {
+  background: var(--blue-deep);
+}
+.toast-action:active {
+  transform: translateY(1px);
+}
+/* The time left: an inked edge that gets shorter. */
+.toast-time {
+  position: absolute;
+  right: 0;
+  bottom: var(--tear);
+  left: 0;
+  height: 3px;
+  background: var(--blue);
+  transform-origin: 0 0;
+  animation: toast-time var(--time) linear forwards;
+}
+@keyframes toast-time {
+  to {
+    transform: scaleX(0);
+  }
+}
+.toast-list[data-paused] .toast-time {
+  animation-play-state: paused;
+}
+
+/* --- Out --- */
+.toast[data-exit] {
+  position: absolute;
+  z-index: -1;
+  left: 12px;
+  right: 12px;
+  clip-path: none;
+  pointer-events: none;
+}
+.toast[data-exit='left'] {
+  animation: toast-off 0.3s ease-in forwards;
+  --off: -115%;
+}
+.toast[data-exit='right'] {
+  animation: toast-off 0.3s ease-in forwards;
+  --off: 115%;
+}
+@keyframes toast-off {
+  to {
+    opacity: 0;
+    transform: translateX(var(--off)) rotate(calc(var(--off) / 100% * 3deg));
+  }
+}
+.toast[data-exit='spike'] {
+  z-index: 1;
+  transform-origin: 100% 100%;
+  animation: toast-spiked 0.4s cubic-bezier(0.5, 0, 0.7, 1) forwards;
+}
+@keyframes toast-spiked {
+  35% {
+    transform: translate(4px, calc(var(--away) * 0.2 - 26px)) scale(0.6) rotate(-5deg);
+  }
+  85% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(6px, calc(var(--away) + 12px)) scale(0.09) rotate(-3deg);
+  }
+}
+
+/* --- The printer --- */
+.toast-printer {
+  position: relative;
+  height: 18px;
+  margin-top: -3px;
+  opacity: 0;
+  transform: translateY(26px);
+  transition:
+    opacity var(--normal) 0.5s,
+    transform var(--normal) 0.5s var(--ease-out);
+}
+.toasts[data-busy] .toast-printer {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s;
+}
+.toast-printer span {
+  position: absolute;
+  inset: 0 26px 0 0;
+  border-radius: 7px;
+  background: linear-gradient(#fff, var(--steel) 60%, #aeb7cc);
+  box-shadow:
+    0 5px 10px rgb(14 28 87 / 0.35),
+    inset 0 7px 0 -4px var(--navy);
+}
+.toast-printer svg {
+  position: absolute;
+  right: -12px;
+  bottom: 0;
+  width: 34px;
+  filter: drop-shadow(0 4px 4px rgb(14 28 87 / 0.35));
+}
+.spiked {
+  animation: spiked 0.2s 0.36s backwards;
+}
+@keyframes spiked {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A low window keeps some kitchen: the latest two. */
+@media (max-height: 860px) {
+  .toast:not([data-exit]):nth-last-child(n + 3) {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .toasts {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 28px);
+  }
+  /* Over the edge of an open sheet, clear of its buttons. */
+  .overlay[data-sheet] ~ .toasts {
+    bottom: calc(56dvh + 4px);
+  }
+  .toast:not([data-exit]):nth-last-child(n + 2) {
+    display: none;
+  }
+  /* Without its picture there is nothing newer to say than the banner. */
+  .toasts:has(~ .screen-banner) {
+    display: none;
+  }
+  .toast-list {
+    padding: 0 6px;
+  }
+  .toast-close {
+    width: 44px;
+    height: 44px;
+    margin: -12px -12px -12px auto;
+  }
+  .toast-action {
+    min-height: 44px;
+    padding-inline: 16px;
+  }
+  .toast-printer {
+    height: 12px;
+  }
+  .toast-printer span {
+    inset: 0;
+  }
+  /* No room for it: the tickets still fly to the corner. */
+  .toast-printer svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .toast * {
+    animation: none !important;
+  }
+  .toast[data-exit] {
+    display: none;
+  }
+  /* The time still shows, a step at a time. */
+  .toast .toast-time {
+    animation: toast-time var(--time) steps(6) forwards !important;
+  }
+}

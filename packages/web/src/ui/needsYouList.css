@@ -86,9 +86,31 @@
 .needs-you [data-dense] .needs-you-time {
   grid-area: 1 / 3;
 }
+.needs-you-more {
+  display: none;
+}
+/* A phone: one line under the rail. The next one shows when it is served. */
 @media (max-width: 760px) {
-  .needs-you {
-    padding-top: 14px;
+  .needs-you.slip {
+    display: flex;
+    align-items: center;
+    padding: 6px 4px 2px;
+  }
+  .needs-you h2,
+  .needs-you li:nth-child(n + 2) {
+    display: none;
+  }
+  .needs-you ul {
+    flex: 1;
+    order: -1;
+    min-width: 0;
+    border: 0;
+  }
+  .needs-you .needs-you-more {
+    display: block;
+    margin-right: 12px;
+    font: 800 16px/1 var(--font-print);
+    font-stretch: 75%;
   }
   .needs-you button,
   .needs-you [data-dense] button {
@@ -104,9 +126,6 @@
   }
   .needs-you .needs-you-time {
     grid-area: 1 / 3;
-  }
-  .needs-you h2 .cap {
-    display: none;
   }
 }
 .needs-you :focus-visible {
