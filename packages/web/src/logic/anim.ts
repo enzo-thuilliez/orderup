@@ -227,23 +227,28 @@ export function blendInto<T extends object>(current: T, target: T, alpha: number
 
 // --- Steam -----------------------------------------------------------------------------------
 
-export const STEAM_PUFFS = 3;
-const STEAM_LIFE = 1.8;
+export const STEAM_PUFFS = 5;
+const STEAM_LIFE = 2.6;
 
 export interface Puff {
   /** Height above the pot, metres. */
   y: number;
   /** Sideways drift, metres. */
   dx: number;
+  /** Radius, metres. */
   scale: number;
+  /** How much of it shows, 0 to 1. */
+  alpha: number;
 }
 
-/** Puff `i` of a cook's steam at time `t`: rises, drifts, swells then fades out by shrinking. */
+/** Puff `i` of a cook's steam at time `t`: rises, drifts, and thins out while it swells. */
 export function steamPuff(i: number, t: number, seed: number): Puff {
   const life = (t / STEAM_LIFE + i / STEAM_PUFFS + (seed % 100) / 100) % 1;
   return {
-    y: life * 0.7,
-    dx: Math.sin(life * 5 + i * 2.1 + seed) * 0.05,
-    scale: Math.sin(life * Math.PI) * (0.11 + 0.04 * ((i + seed) % 2)),
+    // Fast out of the pot, then it hangs in the air.
+    y: 0.7 * (1 - (1 - life) ** 1.6),
+    dx: Math.sin(life * 5 + i * 2.1 + seed) * 0.05 * life,
+    scale: (0.045 + 0.085 * Math.sqrt(life)) * (1 - 0.18 * ((i + seed) % 2)),
+    alpha: Math.min(1, life / 0.12) * (1 - Math.max(0, (life - 0.35) / 0.65)) ** 1.2,
   };
 }
