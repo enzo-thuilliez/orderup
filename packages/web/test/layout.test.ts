@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BELL,
   COFFEE_SPOT_COUNT,
   DOOR_IN,
   DOOR_OUT,
@@ -8,6 +7,7 @@ import {
   ISLAND_GAPS,
   ISLAND_XS,
   OBSTACLES,
+  PASS,
   STATIONS,
   coffeeSpot,
   passSpot,
@@ -57,7 +57,7 @@ describe('layout', () => {
       const p = passSpot(i);
       expect(zoneOf(p)).toBe('front');
       expect(p.facing).toBe(0);
-      expect(p.z).toBeLessThan(BELL.z);
+      expect(p.z).toBeLessThan(PASS.z);
     }
   });
 

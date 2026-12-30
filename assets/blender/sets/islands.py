@@ -27,7 +27,8 @@ from kit.furniture import (
 )
 from kit.shapes import SOFT, rounded_rect
 
-from .hot_line import steak
+from .hot_line import cutting, hob, steak
+from .moving import rest
 
 
 def build(stage):
@@ -80,42 +81,27 @@ def prep(stage, k, i, w, d):
                     food.lettuce(k, x + px, pz, 0.12, r=0.115, seed=n + 1)
     handle(k, 0.62, 0.42, HEIGHT - 0.185, d / 2 - 0.08, r=0.01, out=0.05)
     towel(k, 0.42, HEIGHT - 0.185, d / 2 - 0.03)
-    # On the top: the board, the knife and what is being cut.
+    # On the top: the board, the knife and what is being cut, near the cook. On its right a pot.
     y = HEIGHT
-    k.box("cream", 0.72, 0.035, 0.42, 0, y, -0.2, bevel=0.009, r=0.04, under=0.004)
-    k.box("blue", 0.6, 0.0012, 0.012, 0, y + 0.035, -0.035, bevel=0)
-    top = y + 0.035
-    food.carrot(k, -0.26, -0.21, top, ry=0, s=1.15, tops=False)
-    for n in range(4):
-        with k.at(0.03 + n * 0.03, top + 0.031, -0.21, rz=-76):
-            food.carrot_slice(k, r=0.031)
-    for n in range(3):
-        food.carrot_slice(k, 0.2 + n * 0.05, -0.28 + 0.05 * (n % 2), top, r=0.031)
-    food.knife(k, 0.04, -0.1, top, ry=12)
-    for n in range(12):
-        a = n * 137.5
-        r = 0.05 * math.sqrt((n + 0.5) / 12)
-        with k.at(-0.24 + r * math.cos(a), top + 0.004 * (n % 4), -0.32 + 0.6 * r * math.sin(a)):
-            food.petal(k, 0.035, 0.03, a, 12 + (n % 3) * 10, color="basil", tone=0.85 + 0.05 * (n % 3))
-    food.bowl(k, "enamel", 0.62, -0.28, y, r=0.13, h=0.1)
-    for n in range(14):
-        a = n * 137.5
-        r = 0.082 * math.sqrt((n + 0.5) / 14)
-        with k.at(0.62 + r * math.cos(a), y + 0.05 + 0.02 * (n % 2) + 0.03 * (1 - r / 0.082), -0.28 + r * math.sin(a), ry=a, rx=20 * (n % 3)):
-            k.box("tomato", 0.032, 0.03, 0.032, bevel=0.005, under=0.004)
-    food.bowl(k, "enamel", -0.62, -0.28, y, r=0.13, h=0.1)
+    with k.at(0.06, y, -0.28):
+        cut = cutting(stage, k, i, "carrot")
+        for n in range(12):
+            a = n * 137.5
+            r = 0.045 * math.sqrt((n + 0.5) / 12)
+            with k.at(-0.25 + r * math.cos(a), cut[1] + 0.004 * (n % 4), 0.1 + 0.6 * r * math.sin(a)):
+                food.petal(k, 0.035, 0.03, a, 12 + (n % 3) * 10, color="basil", tone=0.85 + 0.05 * (n % 3))
+    with k.at(-0.56, y, -0.27):
+        pot = hob(stage, k, i, "copper", "broth")
+    food.bowl(k, "enamel", 0.66, -0.28, y, r=0.12, h=0.1)
     for n, (px, pz, py) in enumerate(((-0.05, 0.02, 0.05), (0.04, 0.04, 0.05), (0.0, -0.05, 0.05), (0.0, 0.01, 0.1))):
-        food.lemon(k, -0.62 + px, -0.28 + pz, y + py, ry=n * 55)
+        food.lemon(k, 0.66 + px, -0.28 + pz, y + py, ry=n * 55)
     # Facing the guests: a kitchen scale and loose vegetables.
     scale(k, 0.3, 0.26, y)
     food.lettuce(k, -0.4, 0.27, y, r=0.12, seed=3)
     food.tomato(k, -0.13, 0.3, y, r=0.066, seed=2)
     food.tomato(k, 0.0, 0.24, y, r=0.058, seed=4)
     food.carrot(k, -0.12, 0.13, y, ry=172, s=1.1)
-    stage.station(i, "prep", k,
-        {"rest": (0.24, top + 0.03, -0.42), "board": (0.17, top + 0.05, -0.23), "drawer": (0.07, HEIGHT - 0.18, -d / 2 + 0.02)},
-        {"rest": (-0.24, top + 0.03, -0.42), "knife": (-0.04, top + 0.05, -0.1), "drawer": (-0.07, HEIGHT - 0.18, -d / 2 + 0.02)},
-    )  # fmt: skip
+    stage.station(i, "prep", k, {"cut": (0.06 + cut[0], y + cut[1], -0.28 + cut[2]), "pot": (-0.56, y + pot, -0.27)})
 
 
 def scale(k, x, z, y):
@@ -175,31 +161,20 @@ def salad(stage, k, i, w, d):
     for n, what in enumerate(tubs):
         x = x0 + n * tw
         tub(k, x, z0, y + 0.046, tw - 0.012, td, what)
-    # The big bowl the cook tosses.
-    with k.at(0, y, -0.22):
-        with k.fine():
-            k.lathe("wood", [(0.1, 0), (0.11, 0.008), (0.19, 0.06), (0.235, 0.13), (0.245, 0.15), (0.232, 0.153), (0.18, 0.085), (0.001, 0.06)], n=30, crease=50)
-        for n in range(24):
-            a = n * 137.5
-            r = 0.12 * math.sqrt((n + 0.5) / 24)
-            with k.at(r * math.cos(math.radians(a)), 0.105 + 0.05 * (1 - (r / 0.12) ** 2), r * math.sin(math.radians(a))):
-                food.petal(k, 0.1, 0.085, 90 - a, 28 + 9 * (n % 3), tone=0.84 + 0.05 * (n % 4), color="basil" if n % 3 == 0 else "leaf", fine=True)
-        for n, (px, pz) in enumerate(((0.06, 0.07), (-0.09, 0.03), (0.02, -0.09), (0.12, -0.03), (-0.04, 0.12))):
-            k.ball("tomato", 0.028, px, 0.165 - 1.4 * (px * px + pz * pz), pz, n=12, m=7)
-        for n, (px, pz) in enumerate(((-0.03, 0.0), (0.09, 0.1), (-0.12, -0.05))):
-            with k.at(px, 0.172 - 1.4 * (px * px + pz * pz), pz, rx=18 * (n - 1), rz=14):
-                cucumber(k)
-    for s in (-1, 1):
-        with k.at(0.14 * s, y + 0.16, -0.3, ry=s * 28, rx=-38, rz=s * 10):
-            k.pipe("woodDark", [(0, 0, 0.06), (0, 0, -0.14)], [0.008, 0.011], n=8)
-            k.ball("woodDark", 0.036, 0, 0, 0.08, n=10, m=6, sy=0.25, sz=1.3)
+    # The big bowl the cook tosses, and on its right a board.
+    bx = 0.14
+    stage.place(k, "salad-bowl", bx, y, -0.23, station=i, role="salad-bowl")
+    for n in range(9):
+        a = n * 2.4
+        r = 0.1 * math.sqrt((n + 0.5) / 9)
+        model = "bite-tomato" if n % 3 == 2 else "bite-basil"
+        stage.place(k, model, bx + r * math.cos(a), y + 0.112, -0.23 + r * math.sin(a), ry=n * 77 % 360, station=i, role="leaf")
+    with k.at(-0.42, y, -0.28):
+        cut = cutting(stage, k, i, "cucumber", w=0.56)
     for n, (c, h) in enumerate((("mustard", 0.29), ("coffee", 0.25))):
-        food.bottle(k, c, 0.52 + n * 0.12, -0.3, y, r=0.042, h=h, cap="woodDark")
-    food.plates(k, -0.6, -0.28, y, count=5, r=0.15, rim="blue")
-    stage.station(i, "salad", k,
-        {"rest": (0.24, y + 0.03, -0.44), "bowl": (0.19, y + 0.25, -0.38)},
-        {"rest": (-0.24, y + 0.03, -0.44), "bowl": (-0.19, y + 0.25, -0.38), "plates": (-0.6, y + 0.13, -0.4)},
-    )  # fmt: skip
+        food.bottle(k, c, 0.47 + n * 0.02, -0.4 + n * 0.12, y, r=0.042, h=h, cap="woodDark")
+    food.plates(k, 0.7, -0.25, y, count=5, r=0.15, rim="blue")
+    stage.station(i, "salad", k, {"cut": (-0.42 + cut[0], y + cut[1], -0.28 + cut[2])})
 
 
 def cucumber(k, r=0.03):
@@ -292,8 +267,11 @@ def grill(stage, k, i, w, d):
     for pz in (-gd / 2 - 0.012, gd / 2 + 0.012):
         k.box("darkSteel", gw + 0.05, 0.026, 0.03, 0, y - 0.004, gz + pz, bevel=0.007)
     # Dinner.
-    for n, (px, pz) in enumerate(((-0.4, -0.2), (-0.2, -0.24), (-0.38, -0.02), (-0.18, -0.04))):
+    for n, (px, pz) in enumerate(((-0.4, -0.2), (-0.38, -0.02), (-0.18, -0.04))):
         steak(k, px, pz, top, ry=62 + 9 * n)
+    # The ones being turned.
+    for n in range(2):
+        stage.place(k, "patty", -0.19 + n * 0.17, top, -0.27, ry=20 * n, station=i, role="patty")
     for n in range(3):
         skewer(k, 0.16 + n * 0.12, -0.08, top + 0.022, seed=n)
     for n in range(2):
@@ -306,16 +284,10 @@ def grill(stage, k, i, w, d):
         for px, what in ((-0.2, "turner"), (-0.06, "skimmer")):
             food.hung_tool(k, px, 0, 0, what)
         towel(k, 0.15, 0, 0)
-    # Tongs, salt and a small brush pot.
-    with k.at(0.7, y, -0.28, ry=96):
-        for s in (-1, 1):
-            k.pipe("steel", [(0, 0.012, 0), (0.1, 0.014, s * 0.022), (0.28, 0.012, s * 0.03), (0.34, 0.01, s * 0.022)], [0.01, 0.009, 0.008, 0.012], n=8)
-        k.cylinder("blue", 0.017, 0.02, -0.004, 0.002, 0, n=12, bevel=0.005)
-    food.bowl(k, "enamel", -0.76, -0.28, y, r=0.09, h=0.07, fill="cream")
-    stage.station(i, "grill", k,
-        {"rest": (0.24, y + 0.05, -0.45), "tongs": (0.36, y + 0.09, -0.3)},
-        {"rest": (-0.24, y + 0.05, -0.45), "tongs": (-0.18, y + 0.09, -0.22)},
-    )  # fmt: skip
+    # Tongs on the steel edge at the cook's right, salt on the other side.
+    rest(stage, k, "tongs", i, -0.71, y + 0.014, -0.35, ry=8)
+    food.bowl(k, "enamel", 0.76, -0.28, y, r=0.09, h=0.07, fill="cream")
+    stage.station(i, "grill", k, {})
 
 
 def skewer(k, x, z, y, seed=0):
@@ -366,24 +338,20 @@ def pastry(stage, k, i, w, d):
             food.hung_tool(k, px, 0, 0, what)
     # Flour, dough and the pin.
     flour = [(0.27 * (1 + 0.1 * math.sin(3 * a) + 0.05 * math.cos(7 * a)) * math.cos(a), 0.19 * (1 + 0.1 * math.cos(4 * a)) * math.sin(a)) for a in (2 * math.pi * n / 30 for n in range(30))]
-    k.prism("cream", flour, 0.004, bevel=0.003, y=y, x=-0.12, z=-0.2)
+    k.prism("cream", flour, 0.004, bevel=0.003, y=y, x=-0.06, z=-0.25)
     dough = [(0.155 * (1 + 0.05 * math.sin(3 * a + 1)) * math.cos(a), 0.125 * (1 + 0.05 * math.cos(2 * a)) * math.sin(a)) for a in (2 * math.pi * n / 26 for n in range(26))]
-    k.prism("dough", dough, 0.028, bevel=0.016, y=y + 0.003, x=-0.12, z=-0.19, seg=3)
-    with k.at(-0.12, y + 0.062, -0.21, ry=8, rz=90):
-        k.lathe("wood", [(0.012, -0.235), (0.018, -0.23), (0.02, -0.2), (0.014, -0.165), (0.014, -0.15)], n=14, crease=50)
-        k.lathe("wood", [(0.026, -0.15), (0.032, -0.144), (0.032, 0.144), (0.026, 0.15), (0.014, 0.15), (0.014, 0.165), (0.02, 0.2), (0.018, 0.23), (0.012, 0.235), (0.001, 0.236)], n=18, crease=50)
+    k.prism("dough", dough, 0.028, bevel=0.016, y=y + 0.003, x=-0.06, z=-0.25, seg=3)
+    stage.place(k, "pin", -0.06, y + 0.063, -0.29, station=i, role="pin")
     for n, (px, pz) in enumerate(((-0.56, -0.36), (-0.46, -0.3), (-0.58, -0.24))):
         k.ball("dough", 0.045, px, y + 0.028, pz, n=14, m=7, sy=0.72)
-    mixer(stage, k, i, 0.36, -0.22, y)
+    mixer(stage, k, i, 0.42, -0.3, y)
     cake(k, -0.38, 0.23, y)
     # Tarts for the guests.
     k.box("wood", 0.5, 0.022, 0.24, 0.2, y, 0.26, bevel=0.007, r=0.03)
     for n in range(6):
         tart(k, 0.04 + (n % 3) * 0.16, 0.2 + (n // 3) * 0.12, y + 0.022, ("tomato", "mustard")[n % 2])
-    stage.station(i, "pastry", k,
-        {"rest": (0.1, y + 0.05, -0.42), "pin": (0.09, y + 0.085, -0.21), "mixer": (0.18, y + 0.3, -0.24)},
-        {"rest": (-0.34, y + 0.05, -0.42), "pin": (-0.33, y + 0.085, -0.21)},
-    )  # fmt: skip
+    # The knob of the mixer and the handle of its bowl.
+    stage.station(i, "pastry", k, {"dial": (0.38, y + 0.2, -0.386), "handle": (0.745, y + 0.15, -0.287)})
 
 
 def mixer(stage, k, i, x, z, y):
@@ -503,21 +471,21 @@ def dishes(stage, k, i, w, d):
         if math.hypot(px - sx + 0.02, pz - sz - 0.05) < 0.1:
             continue
         k.ball("enamel", 0.03 + 0.012 * ((n * 7) % 4), px, y - 0.042 + 0.012 * (n % 3), pz, n=10, m=6, sy=0.8)
-    for n, (px, pz, turn, lean) in enumerate(((0.33, -0.2, 24, 58), (0.27, -0.24, 14, 64))):
+    for n, (px, pz, turn, lean) in enumerate(((0.3, 0.0, 24, 58), (0.24, -0.04, 14, 64))):
         with k.at(px, y - 0.03, pz, ry=turn, rx=lean):
             food.plates(k, count=1, r=0.13, rim="blue", y=-0.02)
-    tap(stage, k, i, sx, sz + sd / 2 + 0.06, y)
+    # The one being washed, half out of the foam.
+    rest(stage, k, "dish", i, 0.09, y + 0.0, -0.2, ry=-10, rx=-38)
+    # The tap stands on the cook's left, its lever towards the cook.
+    with k.at(0.6, 0, -0.1, ry=90):
+        tap(stage, k, i, 0, 0, y)
     plate_rack(k, -0.4, 0.2, y)
-    # Soap and a sponge.
-    with k.at(0.66, y, -0.22):
-        k.box("mustard", 0.12, 0.03, 0.08, bevel=0.007, r=0.012)
-        k.box("leaf", 0.12, 0.014, 0.08, 0, 0.03, 0, bevel=0.004, r=0.012)
-    food.plates(k, -0.62, -0.26, y, count=7, r=0.15, rim="blue")
-    food.plates(k, -0.3, -0.3, y, count=4, r=0.11, rim="blue")
-    stage.station(i, "dishes", k,
-        {"rest": (0.38, y + 0.03, -0.42), "tap": (0.29, y + 0.12, 0.13), "sink": (0.32, y + 0.03, -0.2)},
-        {"rest": (-0.02, y + 0.03, -0.42), "sink": (0.05, y + 0.03, -0.2), "plates": (-0.4, y + 0.14, -0.3)},
-    )  # fmt: skip
+    # Soap, and a sponge on the edge.
+    food.bottle(k, "leaf", 0.82, -0.28, y, r=0.045, h=0.2, cap="enamel")
+    rest(stage, k, "sponge", i, -0.26, y + 0.021, -0.36, ry=84)
+    food.plates(k, -0.68, -0.26, y, count=7, r=0.15, rim="blue")
+    food.plates(k, -0.42, -0.28, y, count=4, r=0.1, rim="blue")
+    stage.station(i, "dishes", k, {"sink": (0.17, y + 0.02, -0.2), "lever": (0.6 - 0.045, y + 0.14, -0.1 - 0.098)})
 
 
 def basket(k, x, z, y, seed):

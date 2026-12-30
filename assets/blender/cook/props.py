@@ -8,7 +8,7 @@ from math import cos, pi, radians, sin
 
 import numpy as np
 
-from rig import BONES, PALM_X, PAN_REACH, SHOULDER
+from rig import PALM_X, SHOULDER
 from shapes import ball, hoop, join, lathe, rounded_box, slab, tube
 
 
@@ -64,36 +64,6 @@ def mug():
     # Its axis follows the thumb, its handle is in the palm.
     shape = join(cup, rim, coffee, ear).scale(1.3).turn("x", pi / 2)
     return shape.move(-PALM_X - 0.030, SHOULDER[1] - 0.122, SHOULDER[2] + 0.012).bone("mug")
-
-
-def pan():
-    dish = lathe(
-        [(-0.028, 0.085), (-0.024, 0.098), (0.014, 0.124), (0.020, 0.124), (0.019, 0.117),
-         (-0.014, 0.094), (-0.016, 0.06)], "darkSteel", 20,
-    ).move(-PAN_REACH, 0, 0)
-    handle = tube([(0.055, 0.004, 0), (-0.06, 0.004, 0), (-0.155, 0.0, 0)],
-                  [0.0165, 0.0165, 0.012], "darkSteel", 8, 0.75, (0, 1, 0))
-    base = join(dish, handle).move(-PALM_X, SHOULDER[1] - 0.028, SHOULDER[2]).bone("pan")
-    bits = []
-    for i, (slot, a, r) in enumerate((
-        ("tomato", 0.4, 0.052), ("leaf", 1.7, 0.058), ("carrot", 2.9, 0.050), ("broth", 4.1, 0.056),
-        ("tomato", 5.2, 0.050), ("carrot", 0.0, 0.004),
-    )):
-        size = 0.027 + 0.004 * (i % 2)
-        bits.append(ball(size, size * 0.72, size, slot, 8, 5, 2.8)
-                    .turn("y", a).move(r * cos(a), 0.004 * (i % 3), r * sin(a)))
-    x, y, z = BONES["toss"][0]
-    return join(base, join(*bits).move(x, y, z).bone("toss"))
-
-
-def sponge():
-    pts = rounded_box(0.095, 0.070, 0.016, 2)
-    soft = slab(pts, -0.013, 0.013, "broth", 0.004)
-    scour = slab(pts, -0.022, -0.012, "leaf", 0.002)
-    shape = join(scour, soft).turn("x", -pi / 2)
-    foam = [ball(r, r, r, "enamel", 7, 5).move(x, -0.012, z) for x, z, r in
-            ((0.045, 0.03, 0.017), (-0.040, 0.034, 0.013), (0.03, -0.036, 0.014), (-0.05, -0.02, 0.016))]
-    return join(shape, *foam).move(-PALM_X - 0.02, SHOULDER[1] - 0.062, SHOULDER[2]).bone("sponge")
 
 
 def paper(w, h, header, lines, zig=0):
@@ -158,12 +128,6 @@ def dinner_plate(r=0.155):
     return join(disc, hoop(r * 0.985, r * 0.985, 0.0048, 0.0042, "blue", 24, 6, 0.0235))
 
 
-def dish():
-    shape = dinner_plate(0.135).turn("x", pi / 2).turn("x", pi / 2)
-    # Upright, held by its edge: it goes up with the thumb.
-    return shape.move(PALM_X + 0.01, SHOULDER[1] - 0.040, SHOULDER[2] + 0.135).bone("dish")
-
-
 def plate():
     """Tonight's dish: a nest of pasta, tomatoes and a basil leaf."""
     parts = [dinner_plate()]
@@ -181,20 +145,6 @@ def plate():
     return join(*parts).bone("plate")
 
 
-def veg():
-    """A carrot being cut, along X: the slices are on the side of the knife."""
-    root = tube([(0.02, 0.030, 0), (0.09, 0.029, 0), (0.17, 0.024, 0)], [0.030, 0.029, 0.022],
-                "carrot", 10, up=(0, 1, 0))
-    tops = [tube([(0.185, 0.026, 0), (0.235, 0.040 + 0.012 * k, 0.022 * k)], [0.007, 0.014], "leaf", 6)
-            for k in (-1, 0, 1)]
-    slices = []
-    for x, z, lean in ((-0.035, 0.004, 0.35), (-0.072, -0.010, 0.75), (-0.105, 0.012, 1.45),
-                       (-0.085, 0.052, 1.5), (-0.140, -0.026, 1.5)):
-        coin = lathe([(-0.006, 0.026), (0.006, 0.026)], "carrot", 10).turn("z", pi / 2 - lean)
-        slices.append(coin.move(x, 0.007 + 0.022 * cos(lean), z))
-    return join(root, *tops, *slices).bone("veg")
-
-
 def pot():
     """A small copper pan with its handle on the left."""
     body = lathe(
@@ -208,35 +158,6 @@ def pot():
     return join(body, soup, handle, leaf).bone("pot")
 
 
-def bowl():
-    shell = lathe(
-        [(0.0, 0.055), (0.005, 0.064), (0.040, 0.118), (0.085, 0.145), (0.092, 0.145),
-         (0.088, 0.137), (0.050, 0.108)], "enamel", 22, close=(True, False),
-    )
-    rim = hoop(0.1435, 0.1435, 0.006, 0.0055, "blue", 22, 6, 0.091)
-    leaves = [ball(0.112, 0.030, 0.112, "leaf", 14, 6).move(0, 0.066, 0)]
-    for i in range(7):
-        a = 2 * pi * i / 7
-        r = 0.066 if i % 2 else 0.082
-        leaf = ball(0.045, 0.014, 0.032, "leaf", 8, 5).turn("z", 0.5).turn("y", -a)
-        leaves.append(leaf.move(r * cos(a), 0.092, r * sin(a)))
-    for a, r in ((0.3, 0.035), (2.3, 0.045), (4.4, 0.040)):
-        leaves.append(ball(0.022, 0.019, 0.022, "tomato", 9, 6).move(r * cos(a), 0.105, r * sin(a)))
-    return join(shell, rim, *leaves).bone("bowl")
-
-
-def dough():
-    return ball(0.115, 0.040, 0.095, "dough", 16, 9, 2.3).map(
-        lambda x, y, z: (x, max(y, -0.024) + 0.024, z)
-    ).bone("dough")
-
-
-def pin():
-    roll = tube([(-0.125, 0, 0), (0, 0, 0), (0.125, 0, 0)], [0.034, 0.035, 0.034], "wood", 12)
-    ends = [tube([(k * 0.150, 0, 0), (k * 0.215, 0, 0)], 0.0165, "blue", 8) for k in (-1, 1)]
-    return join(roll, *ends).bone("pin")
-
-
 def tomato():
     fruit = ball(0.045, 0.039, 0.045, "tomato", 12, 8)
     star = [tube([(0, 0.038, 0), (0.024 * cos(a), 0.038, 0.024 * sin(a))], [0.006, 0.003], "leaf", 5,
@@ -244,19 +165,8 @@ def tomato():
     return join(fruit, *star).bone("tomato")
 
 
-def bell():
-    base = lathe([(0.0, 0.100), (0.006, 0.104), (0.018, 0.102), (0.022, 0.092)], "blue", 20)
-    dome = [(0.020, 0.086), (0.030, 0.087)]
-    dome += [(0.030 + 0.062 * sin(a), 0.086 * cos(a)) for a in np.linspace(0.25, 1.45, 6)]
-    shape = join(base, lathe(dome, "brass", 20)).bone("bell")
-    knob = lathe([(0.086, 0.010), (0.104, 0.010), (0.106, 0.018), (0.114, 0.018), (0.118, 0.010)],
-                 "brass", 10).bone("bellTop")
-    return join(shape, knob)
-
-
 def props():
-    makers = (knife, ladle, spoon, mug, pan, sponge, ticket, card, tray, dish, plate, veg, pot, bowl,
-              dough, pin, tomato, bell)
+    makers = (knife, ladle, spoon, mug, ticket, card, tray, plate, pot, tomato)
     return {make.__name__: make() for make in makers}
 
 

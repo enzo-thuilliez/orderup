@@ -69,24 +69,31 @@ export class Steam {
     this.used = 0;
   }
 
-  /** Steam for a cook standing at `pos`, on its side towards `heading`. */
-  add(pos: Point, heading: number, t: number, seed: number): void {
+  /** A cloud next to a cook standing at `pos`, on its side towards `heading`. */
+  beside(pos: Point, heading: number, t: number, seed: number): void {
+    const x = pos.x + Math.sin(heading) * REACH;
+    const z = pos.z + Math.cos(heading) * REACH;
+    this.add({ x, y: COUNTER_HEIGHT + 0.12, z }, heading, t, seed);
+  }
+
+  /** Rising from `at`, and drifting towards `heading`. `much` is how thick it is, 0 to 1. */
+  add(from: Point & { y: number }, heading: number, t: number, seed: number, much = 1): void {
     if (this.used >= MAX_SOURCES) return;
     const { size, rise } = this.look;
     for (let i = 0; i < STEAM_PUFFS; i++) {
       const p = steamPuff(i, t, seed);
       const y = p.y * rise;
-      const out = REACH + y * LEAN + p.dx * size;
+      const out = y * LEAN + p.dx * size;
       const scale = p.scale * size;
       const at = this.used * STEAM_PUFFS + i;
       this.m.makeScale(scale, scale, scale);
       this.m.setPosition(
-        pos.x + Math.sin(heading) * out,
-        COUNTER_HEIGHT + 0.12 + y,
-        pos.z + Math.cos(heading) * out,
+        from.x + Math.sin(heading) * out,
+        from.y + y,
+        from.z + Math.cos(heading) * out,
       );
       this.mesh.setMatrixAt(at, this.m);
-      this.puffs.setXY(at, p.alpha, seed + i * 1.7 + t * (i % 2 ? 0.25 : -0.2));
+      this.puffs.setXY(at, p.alpha * much, seed + i * 1.7 + t * (i % 2 ? 0.25 : -0.2));
     }
     this.used++;
   }

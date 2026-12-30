@@ -16,9 +16,13 @@ import {
   type Placed,
   type Played,
 } from '../logic/motions';
-import { blendPose, standing, type Pose } from '../logic/pose';
+import type { Bench, P } from '../logic/bench';
+import { blendPose, standing, type FootPose, type Pose } from '../logic/pose';
+import { shuffle, type Shuffle } from '../logic/shuffle';
 import { stepSpring, type Spring } from '../logic/spring';
+import { TOOLS, type Work } from '../logic/work';
 import { bonesOf, type HeldProps } from './cook/heldProps';
+import type { Handling } from './kitchen';
 import type { CookModel } from './cook/model';
 import { Rig } from './cook/rig';
 
@@ -33,6 +37,10 @@ const BLEND = 0.28;
 const FACE_RATE = 20;
 const PROP_IN = 0.24;
 const PROP_OUT = 0.1;
+/** Seconds in which the hands close on what they hold, just before it moves. */
+const LOCK = 0.12;
+/** Metres from where the feet have to be when the hands may start. */
+const NEAR = 0.1;
 
 export interface Frame {
   /** Seconds, on this cook's own clock. */
@@ -48,6 +56,9 @@ export interface Frame {
   mood?: Mood | null;
   /** 0 to 1: how much it bends to keep its hat under a door. */
   duck?: number;
+  /** The station it works at, and how far it is with its tool there (`logic/work.ts`). */
+  bench?: Bench | null;
+  work?: Work | null;
   /** Hold one good pose (prefers-reduced-motion). */
   still?: boolean;
 }
@@ -77,6 +88,7 @@ const tmp2 = new THREE.Vector3();
 const quaternion = new THREE.Quaternion();
 const euler = new THREE.Euler();
 const inverse = new THREE.Matrix4();
+const tool = new THREE.Matrix4();
 
 export class CookFigure {
   readonly root = new THREE.Group();
@@ -99,6 +111,9 @@ export class CookFigure {
   private readonly looking = { at: new THREE.Vector3(), on: false, weight: 0, yaw: 0, pitch: 0 };
   private readonly trail = { hat: trail(), cloth: trail() };
   private hop: Spring = { x: 0, v: 0 };
+  private feet: Shuffle = { side: 0, step: 0, beat: 0, moving: false };
+  /** The feet are where the act wants them, or nearly. */
+  private there = true;
   private stillKey = '';
   private duck = 0;
   private walked = 0;
@@ -120,9 +135,9 @@ export class CookFigure {
     const skin = new THREE.SkinnedMesh(model.geometry(this.look, this.light), model.material);
     skin.castShadow = true;
     skin.receiveShadow = true;
-    // Room for raised arms, a hop and a step forward: the bones never go past it.
-    skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0.1), 1.45);
-    skin.raycast = (raycaster, hits) => pickCapsule(skin, raycaster, hits);
+    // Room for raised arms, a hop and a step along the counter: the bones never go past it.
+    skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0.1), 1.9);
+    skin.raycast = (raycaster, hits) => pickCapsule(skin, this.pose, raycaster, hits);
     skin.bind(rig.skeleton, new THREE.Matrix4());
     this.root.add(rig.root, skin);
     this.skin = skin;
@@ -153,6 +168,16 @@ export class CookFigure {
     const r = this.reaching[side];
     r.on = point !== null;
     if (point) r.at.copy(point);
+  }
+
+  /** The feet are where its work wants them: the hands can start. */
+  get inPlace(): boolean {
+    return this.there;
+  }
+
+  /** How far it stands from `root`, to its left: a cook at work walks along its counter. */
+  get aside(): number {
+    return this.pose.side;
   }
 
   /** Where a palm is in the world. */
@@ -192,9 +217,11 @@ export class CookFigure {
     // Counted in metres, so that a change of speed doesn't make the feet jump.
     this.walked += speed * dt;
     const t = act === 'walk' ? this.walked / speed : frame.t;
+    const { bench = null, work = null } = frame;
+    const since = work ? Math.max(0, work.clock) : frame.since;
     const played = play(act, {
-      t: still ? (STILL[act] ?? 0) : (frame.since ?? (ONCE.has(act) ? this.actAge : t)),
-      commis: this.commis,
+      t: still ? (STILL[act] ?? 0) : (since ?? (ONCE.has(act) ? this.actAge : t)),
+      bench: work ? bench : null,
       speed,
       carry: frame.carry ?? null,
     });
@@ -215,13 +242,29 @@ export class CookFigure {
       hands: rate('hands'),
       feet: rate('feet'),
     };
+    if (bench && work) this.reachTools(played.pose, bench, work);
     this.reachWorld(played.pose, dt);
+    // On a handle the hands keep up with it: from there on nothing may lag.
+    if (work && work.act && dt > 0) {
+      const lag = TOOLS[act] ? BLEND : 0;
+      const locked = Math.min(1, Math.max(0, (work.clock - lag) / LOCK + 1));
+      alpha.hands += (1 - alpha.hands) * locked;
+    }
+    const { side, step } = played.pose;
+    const walk = shuffle(this.feet, side, step, act === 'walk', dt);
+    this.there = Math.hypot(side - this.pose.side, step - this.pose.step) < NEAR;
+    [this.pose.side, this.pose.step] = [this.feet.side, this.feet.step];
     blendPose(this.pose, played.pose, alpha);
     const bounce = dt > 0 ? stepSpring(this.hop, 0, 3.2, 0.32, dt) : (this.hop.x = 0);
     const squash = this.pose.squash;
     this.pose.squash += bounce;
     this.lookWorld(dt);
+    const { rightFoot, leftFoot } = this.pose;
+    this.pose.rightFoot = plus(rightFoot, -walk.right.x, walk.right.y, walk.right.z);
+    this.pose.leftFoot = plus(leftFoot, walk.left.x, walk.left.y, walk.left.z);
     rig.apply(this.pose, alpha.hands);
+    this.pose.rightFoot = rightFoot;
+    this.pose.leftFoot = leftFoot;
     this.pose.squash = squash;
 
     this.drawFace(played, frame.t, dt, still);
@@ -244,6 +287,23 @@ export class CookFigure {
     }
   }
 
+  /** Tell the kitchen what the hands do to it. After `animate`, on every frame. */
+  handle(hands: Handling, station: number, work: Work | null): void {
+    const { rig, played } = this;
+    if (!rig || !played) return;
+    if (played.drive && (!work || work.clock >= 0)) {
+      hands.drive(played.drive.action, played.drive.since, station);
+    }
+    if (!work) return;
+    this.root.updateWorldMatrix(true, false);
+    for (const side of ['right', 'left'] as const) {
+      const grip = work[side];
+      if (!grip || grip.weight === 0) continue;
+      rig.toolAt(side, this.root.matrixWorld, tool);
+      hands.hold(grip.tool, station, tool, grip.weight);
+    }
+  }
+
   dispose(): void {
     this.rig?.skeleton.dispose();
     if (this.model) this.model.release(this.look, this.light);
@@ -251,6 +311,28 @@ export class CookFigure {
     this.rig = null;
     this.skin?.removeFromParent();
     this.root.removeFromParent();
+  }
+
+  /** The hands go where their tools lie, to take them or to put them back. */
+  private reachTools(pose: Pose, bench: Bench, work: Work): void {
+    for (const side of ['right', 'left'] as const) {
+      const grip = work[side];
+      if (!grip?.going) continue;
+      const at: P = bench.tool(grip.tool);
+      const s = side === 'right' ? -1 : 1;
+      // Out of reach: a step along the counter.
+      const shoulder = pose.side + s * 0.2;
+      pose.side += Math.max(0, Math.abs(at.x - shoulder) - 0.22) * Math.sign(at.x - shoulder);
+      Object.assign(pose[side], {
+        out: s * (at.x - pose.side),
+        y: at.y,
+        z: at.z - pose.step,
+        fingers: [-0.15, grip.tool === 'dish' ? 0.05 : -0.1, 1],
+        palm: grip.tool === 'dish' ? [-0.3, 1, 0] : [0, -1, 0],
+        elbow: 0.6,
+        hold: 1,
+      });
+    }
   }
 
   /** Bring targets of the world into the pose, where the rig can reach for them. */
@@ -264,6 +346,7 @@ export class CookFigure {
       const h = pose[side];
       const w = r.weight;
       const holding = h.hold > 0.5 || this.gripping(side);
+      p.x -= pose.side;
       h.out += ((side === 'right' ? -p.x : p.x) - h.out) * w;
       h.y += (p.y - h.y) * w;
       h.z += (p.z - pose.step - h.z) * w;
@@ -292,6 +375,8 @@ export class CookFigure {
     }
     this.root.updateWorldMatrix(true, false);
     const p = tmp.copy(l.at).applyMatrix4(inverse.copy(this.root.matrixWorld).invert());
+    p.x -= this.pose.side;
+    p.z -= this.pose.step;
     // Someone behind: look over the shoulder, not through the back of the head.
     const yaw = Math.max(-1.25, Math.min(1.25, Math.atan2(p.x, p.z)));
     const pitch = Math.max(-0.5, Math.min(0.45, -Math.atan2(p.y - 1.38, Math.hypot(p.x, p.z))));
@@ -417,21 +502,6 @@ export class CookFigure {
       }
       this.place(rig, kind, s);
     }
-    const toss = played!.toss;
-    if (toss) {
-      const food = rig.bone('toss');
-      food.position.copy(rig.restOf('toss'));
-      food.position.y += toss.y;
-      food.position.z += toss.z;
-      food.rotation.z = toss.turn;
-      food.updateMatrix();
-    }
-    if (played!.press !== undefined) {
-      const top = rig.bone('bellTop');
-      top.position.copy(rig.restOf('bellTop'));
-      top.position.y -= played!.press * 0.012;
-      top.updateMatrix();
-    }
   }
 
   private place(rig: Rig, kind: HeldProp, { placed, size }: Shown): void {
@@ -453,6 +523,10 @@ export class CookFigure {
     bone.scale.set(size * scale, size * scale * tall, size * scale);
     bone.updateMatrix();
   }
+}
+
+function plus(foot: FootPose, out: number, y: number, z: number): FootPose {
+  return { ...foot, out: foot.out + out, y: foot.y + y, z: foot.z + z };
 }
 
 interface Trail {
@@ -509,12 +583,13 @@ const PICK_RADIUS = 0.36;
 /** A cook is a capsule for the mouse: testing its ten thousand triangles would cost a frame. */
 function pickCapsule(
   skin: THREE.SkinnedMesh,
+  { side, step }: Pose,
   raycaster: THREE.Raycaster,
   hits: THREE.Intersection[],
 ): void {
   const { a, b, hit } = segment;
-  a.set(0, 0.3, 0).applyMatrix4(skin.matrixWorld);
-  b.set(0, 1.75, 0).applyMatrix4(skin.matrixWorld);
+  a.set(side, 0.3, step).applyMatrix4(skin.matrixWorld);
+  b.set(side, 1.75, step).applyMatrix4(skin.matrixWorld);
   const radius = PICK_RADIUS * tmp.setFromMatrixScale(skin.matrixWorld).x;
   if (raycaster.ray.distanceSqToSegment(a, b, hit) > radius * radius) return;
   const distance = raycaster.ray.origin.distanceTo(hit);

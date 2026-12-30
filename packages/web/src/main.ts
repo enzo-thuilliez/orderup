@@ -75,7 +75,7 @@ scene.add(kitchen.group);
 const table = new Table();
 scene.add(table.group);
 // Loaded on the side: the kitchen already runs without its models, and keeps running if they fail.
-const cooks = new Cooks(scene, kitchen.rail);
+const cooks = new Cooks(scene, kitchen.rail, kitchen.hands);
 void Promise.all([import('./scene/props'), import('./scene/cook/load')])
   .then(([{ fetchAsset, loadProps }, { loadCookModel }]) =>
     Promise.all([
@@ -664,12 +664,8 @@ renderer.setAnimationLoop((now) => {
   cooks.setWalker(rig.mode === 'walk' ? rig.feet : null);
   cooks.update(dt);
   perfAnim += performance.now() - animStart;
-  let ringing = false;
-  for (const s of shown.values()) {
-    if (s.state === 'waiting' && !s.failure) ringing = true;
-  }
-  // Reduced motion: the stove flames and the pass bell hold still too.
-  kitchen.update(reducedMotion ? 0 : elapsed, ringing && !reducedMotion);
+  // Reduced motion: the stove flames hold still too.
+  kitchen.update(reducedMotion ? 0 : elapsed);
   kitchen.fadeWalls(camera.position, rig.mode === 'orbit');
   for (const name of boardNames) boards[name].object.visible = camera.position.x > ROOM.minX;
 

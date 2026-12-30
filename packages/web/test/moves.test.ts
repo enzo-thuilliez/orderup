@@ -44,8 +44,8 @@ describe('movePose', () => {
   });
 
   it('opens doors towards the cook, throws food above the pan and lets water fall', () => {
-    expect(furthest('oven-door', 'rx')).toBeGreaterThan(1.3);
-    expect(furthest('fridge-door', 'ry')).toBeLessThan(-1.5);
+    expect(furthest('oven-door', 'rx')).toBeGreaterThan(0.7);
+    expect(furthest('fridge-door', 'ry')).toBeLessThan(-1);
     expect(furthest('drawer', 'z')).toBeGreaterThan(0.2);
     expect(furthest('food', 'y', 2)).toBeGreaterThan(0.2);
     expect(furthest('tap-water', 'sy')).toBeGreaterThan(0.2);

@@ -8,11 +8,11 @@ import {
   handOver,
   loopBeat,
   pairUp,
-  stationKind,
   TICKET_READ,
   workLoop,
   type ActInput,
 } from '../src/logic/acts';
+import { stationKind } from '../src/logic/bench';
 import { STATIONS } from '../src/logic/layout';
 
 const input = (over: Partial<ActInput> = {}): ActInput => ({
@@ -33,10 +33,11 @@ const seen = (motion: ActInput['motion'], station: ActInput['station']) =>
 
 describe('workLoop', () => {
   it('suits the station', () => {
-    expect(seen('stir', 'grill')).toEqual(new Set(['toss', 'stir']));
-    expect(seen('chop', 'pastry')).toEqual(new Set(['knead', 'roll']));
-    expect(seen('stir', 'dishes')).toEqual(new Set(['scrub', 'stack']));
-    expect(seen('read', 'cold')).toEqual(new Set(['fridge', 'taste']));
+    expect(seen('stir', 'range')).toEqual(new Set(['toss', 'oven']));
+    expect(seen('chop', 'pastry')).toEqual(new Set(['roll']));
+    expect(seen('stir', 'dishes')).toEqual(new Set(['scrub', 'rinse']));
+    expect(seen('read', 'bakery')).toEqual(new Set(['fridge', 'read']));
+    expect(seen('read', null)).toEqual(new Set(['taste', 'read']));
   });
 
   it('keeps a loop for a whole beat', () => {

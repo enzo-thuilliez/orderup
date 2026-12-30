@@ -34,20 +34,12 @@ export const PROP_KINDS = [
   'ladle',
   'spoon',
   'mug',
-  'pan',
-  'sponge',
   'ticket',
   'tray',
-  'dish',
-  'veg',
   'pot',
-  'bowl',
-  'dough',
-  'pin',
   'plate',
   'card',
   'tomato',
-  'bell',
 ] as const;
 export type PropKind = (typeof PROP_KINDS)[number];
 

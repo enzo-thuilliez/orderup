@@ -2,30 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { bend } from '../src/logic/ik';
 import { blink, FACES } from '../src/logic/face';
 import { crewHue, lookFor, lookKey } from '../src/logic/look';
-import { play, STILL, strideTime, walkCycle, type Act } from '../src/logic/motions';
+import { play, strideTime, walkCycle, type Act } from '../src/logic/motions';
 import { blendPose, standing } from '../src/logic/pose';
 import { stepSpring } from '../src/logic/spring';
 import { palette } from '../src/palette';
 
 const ACTS: Act[] = [
-  'walk', 'chop', 'scrape', 'stir', 'toss', 'knead', 'roll', 'mix', 'scrub', 'stack', 'taste',
-  'read', 'fridge', 'direct', 'ticket', 'bell', 'plate', 'serve', 'cheer', 'proud', 'sip', 'gaze',
+  'walk', 'chop', 'stir', 'taste', 'read', 'direct', 'ticket', 'bell', 'plate', 'serve', 'cheer', 'proud', 'sip', 'gaze',
   'stretch', 'chat', 'clink', 'help', 'give', 'take', 'dizzy', 'sorry', 'wave', 'bow', 'thumbs',
 ]; // prettier-ignore
 
 describe('play', () => {
   it.each(ACTS)('%s stays within a cook, at any time', (act) => {
-    for (const commis of [false, true]) {
-      for (let t = 0; t < 7; t += 0.05) {
-        const { pose, mood } = play(act, { t, commis });
-        expect(FACES[mood]).toBeDefined();
-        for (const h of [pose.right, pose.left]) {
-          expect(Math.hypot(h.out, h.y - 0.95, h.z)).toBeLessThan(0.75);
-          expect(h.y).toBeGreaterThan(0.4);
-          expect(Math.hypot(...h.fingers)).toBeGreaterThan(0.1);
-        }
-        for (const f of [pose.rightFoot, pose.leftFoot]) expect(f.y).toBeGreaterThan(-0.01);
+    for (let t = 0; t < 7; t += 0.05) {
+      const { pose, mood } = play(act, { t });
+      expect(FACES[mood]).toBeDefined();
+      for (const h of [pose.right, pose.left]) {
+        expect(Math.hypot(h.out, h.y - 0.95, h.z)).toBeLessThan(0.75);
+        expect(h.y).toBeGreaterThan(0.4);
+        expect(Math.hypot(...h.fingers)).toBeGreaterThan(0.1);
       }
+      for (const f of [pose.rightFoot, pose.leftFoot]) expect(f.y).toBeGreaterThan(-0.01);
     }
   });
 
@@ -40,10 +37,6 @@ describe('play', () => {
       before = pose;
     }
     expect(jumps).toBe(0);
-  });
-
-  it('holds a moment that exists', () => {
-    for (const act of Object.keys(STILL)) expect(ACTS).toContain(act);
   });
 
   it('keeps what it brings along in its hands', () => {
