@@ -164,6 +164,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Small order tickets tell you what just happened: a cook needs you, finished or stopped and
   why, with a button that takes you there. Similar ones are grouped, and they wait while you
   read them.
+- New cooks, modelled by hand: each session gets its own face, hair, hat and apron. They have
+  expressions, chop, stir and plate, carry the dish to the pass, take a ticket, chat on their
+  break, look dizzy when a turn fails, and wave when you click.
 
 ## [0.1.0] - 2026-09-27
 

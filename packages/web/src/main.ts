@@ -95,11 +95,17 @@ scene.add(kitchen.group);
 const table = new Table();
 scene.add(table.group);
 // Loaded on the side: the kitchen already runs without its models, and keeps running if they fail.
-void import('./scene/props')
-  .then(({ fetchAsset, loadProps }) => loadProps(boot.counting(fetchAsset)))
-  .then((props) => {
-    kitchen.addProps(props);
-    table.addProps(props);
+const cooks = new Cooks(scene, kitchen.rail);
+void Promise.all([import('./scene/props'), import('./scene/cook/load')])
+  .then(([{ fetchAsset, loadProps }, { loadCookModel }]) => {
+    const read = boot.counting(fetchAsset);
+    return Promise.all([
+      loadCookModel(read).then((model) => cooks.addModel(model)),
+      loadProps(read).then((props) => {
+        kitchen.addProps(props);
+        table.addProps(props);
+      }),
+    ]);
   })
   .then(() => {
     stage.refreshShadows();
@@ -111,7 +117,6 @@ void import('./scene/props')
     dirty = true;
     boot.step('models', 'failed');
   });
-const cooks = new Cooks(scene, kitchen.rail);
 const boards: Record<BoardName, WallBoard> = {
   issues: new WallBoard(-0.8),
   pulls: new WallBoard(0.84),
@@ -689,7 +694,7 @@ window.addEventListener('keydown', (e) => {
   if (rig.mode !== 'walk') return;
   if (e.code === 'KeyE' && !e.repeat) {
     const id = focusedCook();
-    if (id) cooks.wave(id, rig.feet);
+    if (id) cooks.greet(id, rig.feet);
     return;
   }
   if (e.code === 'KeyF' && !e.repeat) {
@@ -712,6 +717,14 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => rig.keyUp(e.code));
 window.addEventListener('blur', () => rig.releaseKeys());
 
+function rayAt(e: { clientX: number; clientY: number }): THREE.Raycaster {
+  const rect = renderer.domElement.getBoundingClientRect();
+  const ray = new THREE.Raycaster();
+  const x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  ray.setFromCamera(new THREE.Vector2(x, 1 - ((e.clientY - rect.top) / rect.height) * 2), camera);
+  return ray;
+}
+
 // Click a cook in the overview to open its panel (a drag is an orbit, not a click).
 const down = new THREE.Vector2();
 renderer.domElement.addEventListener('pointerdown', (e) => down.set(e.clientX, e.clientY));
@@ -723,28 +736,25 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     return;
   }
   const rect = renderer.domElement.getBoundingClientRect();
-  const ndc = new THREE.Vector2(
-    ((e.clientX - rect.left) / rect.width) * 2 - 1,
-    -((e.clientY - rect.top) / rect.height) * 2 + 1,
-  );
-  const ray = new THREE.Raycaster();
-  ray.setFromCamera(ndc, camera);
+  const ray = rayAt(e);
   const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
   const id =
     cooks.pick(ray) ?? cooks.labelAt(at) ?? (touch ? cooks.pickNear(at, view(), 28) : null);
   const board = boardNames.find((name) => boards[name].isHit(ray));
-  if (id) openPanel(id);
-  else if (board) toggleBoard(board);
+  if (id) {
+    cooks.greet(id, camera.position);
+    openPanel(id);
+  } else if (board) toggleBoard(board);
   else {
     closePanel();
     overlay.boardOpen.value = null;
   }
 });
 
-// The cook under the mouse, or under their label, says all they have to say.
-let mouse: { x: number; y: number } | null = null;
+// The cook under the mouse, or under their label, looks up and says all they have to say.
+let mouse: { x: number; y: number; event: PointerEvent } | null = null;
 renderer.domElement.addEventListener('pointermove', (e) => {
-  mouse = e.pointerType === 'mouse' && !e.buttons ? { x: e.offsetX, y: e.offsetY } : null;
+  mouse = e.pointerType === 'mouse' && !e.buttons ? { x: e.offsetX, y: e.offsetY, event: e } : null;
   wake();
 });
 renderer.domElement.addEventListener('pointerleave', () => (mouse = null));
@@ -754,7 +764,8 @@ function hover(): void {
     mouse && rig.mode === 'orbit'
       ? (cooks.pickNear(mouse, view(), HOVER_PIXELS) ?? cooks.labelAt(mouse))
       : null;
-  if (cooks.setHover(id)) renderer.domElement.style.cursor = id ? 'pointer' : '';
+  const at = id && mouse ? rayAt(mouse.event).ray.at(3, new THREE.Vector3()) : undefined;
+  if (cooks.hover(id, at)) renderer.domElement.style.cursor = id ? 'pointer' : '';
 }
 
 // --- Loop --------------------------------------------------------------------------------------
@@ -833,6 +844,8 @@ renderer.setAnimationLoop((now) => {
   rig.update(dt);
   table.update(elapsed, camera, reducedMotion);
   const animStart = performance.now();
+  cooks.setQuality(stage.quality);
+  cooks.setWalker(rig.mode === 'walk' ? rig.feet : null);
   cooks.update(dt);
   perfAnim += performance.now() - animStart;
   let ringing = false;
