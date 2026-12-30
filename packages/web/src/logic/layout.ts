@@ -42,7 +42,8 @@ export const ISLAND_XS = [-6, -3, 0, 3, 6] as const;
 export const ISLAND = { z: 0, width: 1.9, depth: 1 } as const;
 export const BACK_COUNTER = { z: -5.45, depth: 1.1, minX: -7.9, maxX: 7.9 } as const;
 export const PASS = { z: 3.5, depth: 0.8, minX: -7, maxX: 7, height: 1.0 } as const;
-export const BELL: Point = { x: 0, z: PASS.z };
+/** Where cooks stand along the pass, one place per station. Each has its own bell. */
+export const PASS_XS: readonly number[] = Array.from({ length: 10 }, (_, i) => -6.3 + i * 1.4);
 
 /** The dining side: stools along the pass, then two tables. The middle stays free to walk in. */
 export const STOOL_Z = 4.5;
@@ -101,7 +102,7 @@ export function potSpot(slot: number): Point | null {
 export function passSpot(slot: number): Spot {
   const n = STATIONS.length;
   const lap = Math.floor(slot / n);
-  const x = -6.3 + mod(slot, n) * 1.4 + lap * 0.35;
+  const x = PASS_XS[mod(slot, n)]! + lap * 0.35;
   return { x, z: PASS_COOK_Z, facing: 0 };
 }
 

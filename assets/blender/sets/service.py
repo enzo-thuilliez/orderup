@@ -10,6 +10,8 @@ from kit.shapes import ellipse, rounded_rect
 # Same as RAIL_Y and RAIL_Z in packages/web/src/scene/kitchen.ts.
 RAIL_Y = 2.45
 RAIL_OUT = 0.1
+# From the middle of a place at the pass, and from the middle of the counter.
+BELL_ASIDE, BELL_Z = 0.31, -0.2
 
 
 def build(stage):
@@ -116,33 +118,28 @@ def gantry(stage, k, w):
 
 def on_top(stage, k):
     y = HEIGHT
-    # The service bell on its own stand.
-    with k.fine():
-        k.cylinder("darkSteel", 0.155, 0.022, 0, y, 0, n=32, bevel=0.007)
-        k.lathe("brass", [(0.158, 0.0), (0.168, 0.005), (0.158, 0.012)], n=32, y=y, crease=60, caps=(False, False))
-    k.cylinder("darkSteel", 0.03, 0.04, 0, y + 0.02, 0, n=14, bevel=0.004)
-    stage.place(k, "bell-dome", 0, y, 0, role="bell")
-    stage.place(k, "bell-button", 0, y, 0, role="bell-button")
+    # Every cook has a place: a bell on its right and room for a plate. The rest stands in between.
+    for i, x in enumerate(stage.layout["PASS_XS"]):
+        stage.place(k, "bell-dome", x - BELL_ASIDE, y, BELL_Z, station=i, role="bell")
+        stage.place(k, "bell-button", x - BELL_ASIDE, y, BELL_Z, station=i, role="bell-button")
     # The spike with the tickets already served.
-    with k.at(0.42, y, 0.08), k.fine():
+    with k.at(0.17, y, 0.14), k.fine():
         k.cylinder("blue", 0.1, 0.024, n=26, bevel=0.008)
         k.lathe("steel", [(0.006, 0.02), (0.0045, 0.2), (0.0005, 0.23)], n=8, crease=60)
         for i in range(4):
             stage.place(k, "spike-ticket", 0, 0.034 + i * 0.013, 0, ry=(i * 53) % 90 - 40, role="spike-ticket")
-    printer(k, -0.62, 0.06, y)
+    printer(k, -0.12, 0.14, y)
     # Clean plates, and dishes waiting for a guest.
-    for x in (-1.4, 1.4):
-        stage.place(k, "plate", x, y, -0.02, role="plate")
-    cloche(k, 1.95, 0.12, y)
+    stage.place(k, "plate", -1.4, y, 0.12, role="plate")
+    cloche(k, 1.4, 0.12, y)
     burger(k, -2.8, 0.14, y)
     spaghetti(k, 2.8, 0.14, y)
     fried_egg(k, -4.2, 0.14, y)
     pancakes(k, 4.2, 0.14, y)
     food.plates(k, 5.6, 0.1, y, count=9, r=0.17, rim="blue")
-    food.plates(k, 5.97, 0.12, y, count=6, r=0.17, rim="blue")
     cutlery(k, -5.6, 0.12, y)
-    food.herb(k, -6.35, 0.08, y, "bushy", s=1.2)
-    food.herb(k, 6.5, 0.08, y, "broad", s=1.15)
+    food.herb(k, -6.8, 0.2, y, "bushy", s=1.2)
+    food.herb(k, 6.8, 0.2, y, "broad", s=1.15)
 
 
 def printer(k, x, z, y):

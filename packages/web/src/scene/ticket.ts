@@ -101,6 +101,33 @@ export class Ticket {
     this.object.rotation.x = Math.sin(t * 1.3 + this.phase) * 0.06;
   }
 
+  /** On the rail at `x`. `size` under 1: it is being hung up again. */
+  hang(x: number, size: number): void {
+    this.object.position.set(x, 0, 0);
+    this.object.rotation.set(this.object.rotation.x, 0, 0);
+    this.object.scale.setScalar(Math.max(size, 1e-3));
+    this.object.visible = size > 0;
+  }
+
+  /**
+   * On its way from the rail to a hand: `k` from 0 to 1, `end` where it is caught, in the axes of the
+   * rail. It flutters down and arrives in the size that a cook holds.
+   */
+  fall(k: number, x: number, end: THREE.Vector3): void {
+    const { position, scale, rotation } = this.object;
+    const down = k * k * (3 - 2 * k);
+    const flutter = Math.sin(k * Math.PI);
+    position.set(x, 0, 0).lerp(end, down);
+    position.x += Math.sin(k * 9) * 0.07 * flutter;
+    position.z += 0.12 * flutter;
+    rotation.set(
+      -0.5 * flutter,
+      Math.sin(k * 7) * 0.5 * flutter,
+      Math.sin(k * 11) * 0.35 * flutter,
+    );
+    scale.setScalar(1 - 0.45 * down);
+  }
+
   dispose(): void {
     this.object.removeFromParent();
     this.texture.dispose();

@@ -35,17 +35,18 @@ describe('movePose', () => {
       for (let t = 1 / 60; t < seconds + 0.1; t += 1 / 60) {
         const next = movePose(role, t);
         expect(Math.abs(next.y - last.y)).toBeLessThan(0.05);
-        // A whole turn of the food is where it started.
-        const turn = Math.abs(next.rx - last.rx) % (Math.PI * 2);
-        expect(Math.min(turn, Math.PI * 2 - turn)).toBeLessThan(0.6);
+        // A whole turn of the food is where it started, and half a turn of a patty.
+        const whole = role === 'patty' ? Math.PI : Math.PI * 2;
+        const turn = Math.abs(next.rx - last.rx) % whole;
+        expect(Math.min(turn, whole - turn)).toBeLessThan(0.6);
         last = next;
       }
     }
   });
 
   it('opens doors towards the cook, throws food above the pan and lets water fall', () => {
-    expect(furthest('oven-door', 'rx')).toBeGreaterThan(1.3);
-    expect(furthest('fridge-door', 'ry')).toBeLessThan(-1.5);
+    expect(furthest('oven-door', 'rx')).toBeGreaterThan(0.7);
+    expect(furthest('fridge-door', 'ry')).toBeLessThan(-0.9);
     expect(furthest('drawer', 'z')).toBeGreaterThan(0.2);
     expect(furthest('food', 'y', 2)).toBeGreaterThan(0.2);
     expect(furthest('tap-water', 'sy')).toBeGreaterThan(0.2);

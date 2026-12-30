@@ -1,6 +1,5 @@
-/** The white enamel tray with its blue rim, and the few chips that show it has been used. */
+/** The white enamel tray with its blue rim. */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CLOTH_Y, TRAY, TRAY_CENTER, TRAY_LIP, TRAY_RADIUS, TRAY_Y } from '../logic/table';
 import { palette } from '../palette';
 
@@ -28,23 +27,9 @@ const PROFILE: readonly (readonly [inset: number, y: number, color: number])[] =
 ];
 const CORNER_STEPS = 14;
 
-/** Where the enamel has gone, by angle around the tray, with a size. */
-const CHIPS = [
-  { x: 6.4, z: TRAY.maxZ - 0.14, size: 0.13 },
-  { x: 6.62, z: TRAY.maxZ - 0.1, size: 0.07 },
-  { x: TRAY.minX + 0.12, z: 2.9, size: 0.1 },
-  { x: TRAY.maxX - 0.14, z: 4.3, size: 0.12 },
-] as const;
-
 export function buildTray(): THREE.Mesh {
-  const chips = CHIPS.map(({ x, z, size }) => {
-    const chip = new THREE.IcosahedronGeometry(size, 1).scale(1.7, 0.2, 0.8);
-    chip.rotateY(x * 3 + z).translate(x, TRAY_LIP - size * 0.08, z);
-    chip.deleteAttribute('uv');
-    return paint(chip, palette.darkSteel);
-  });
   const tray = new THREE.Mesh(
-    mergeGeometries([sweep().toNonIndexed(), ...chips]),
+    sweep(),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22 }),
   );
   tray.name = 'tray';
@@ -120,12 +105,4 @@ function profileNormal(row: number): [number, number] {
   const [din, dy] = [at(after)[0] - at(before)[0], at(after)[1] - at(before)[1]];
   const n = Math.hypot(din, dy) || 1;
   return [dy / n, din / n];
-}
-
-function paint(geometry: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
-  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
-  const c = new THREE.Color(hex);
-  const count = flat.attributes.position!.count;
-  const colors = Array.from({ length: count }, () => [c.r, c.g, c.b]).flat();
-  return flat.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
 }

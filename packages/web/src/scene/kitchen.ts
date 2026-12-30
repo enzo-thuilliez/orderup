@@ -15,13 +15,12 @@ import {
   ROOM,
   type Rect,
 } from '../logic/layout';
-import { ACTION_OF, type KitchenAction } from '../logic/moves';
+import type { KitchenAction } from '../logic/moves';
 import { palette } from '../palette';
 import { mergePieces, type Piece } from './bake';
 import { Bubbles } from './bubbles';
-import { KitchenParts, PLACES } from './kitchenParts';
+import { KitchenParts } from './kitchenParts';
 import { KitchenMaterial } from './kitchenMaterial';
-import data from './kitchenParts.json';
 import type { PropName, Props } from './props';
 
 export const COUNTER_HEIGHT = 0.95;
@@ -29,32 +28,29 @@ export const COUNTER_HEIGHT = 0.95;
 export const RAIL_Y = 2.45;
 export const RAIL_Z = PASS.z + 0.1;
 
-export type StationKind = 'grill' | 'prep' | 'pastry' | 'salad' | 'dishes';
-type Hand = Readonly<Record<string, readonly [number, number, number]>>;
-
-/** What a cook finds at a station. Same order as STATIONS in logic/layout.ts. */
-export interface KitchenStation {
-  kind: StationKind;
-  /** Points for the left hand in metres, by name. `rest` is always there. */
-  left: Hand;
-  right: Hand;
-  /** What `play` can do here. */
-  actions: readonly KitchenAction[];
-  /** Start an action at kitchen time `at`, the time given to `update`. */
-  play(action: KitchenAction, at: number): void;
+/**
+ * What the hands of the cooks do to the kitchen, by station (an index in STATIONS; for the bell, a
+ * place at the pass). Both are said again on every frame, before `update`: what is not said any more
+ * goes back to its rest. Where the hands go comes from `logic/bench.ts`.
+ */
+export interface Handling {
+  /** A door, a pan...: `since` seconds into its action. */
+  drive(action: KitchenAction, since: number, station: number): void;
+  /** A tool in a hand, at `matrix`. `weight` under 1 is on the way from where it rests. */
+  hold(role: string, station: number, matrix: THREE.Matrix4, weight: number): void;
 }
 
 export interface Kitchen {
   group: THREE.Group;
   /** Parent for the tickets, positioned at the rail. */
   rail: THREE.Group;
-  stations: readonly KitchenStation[];
+  hands: Handling;
   /** Fade the walls between the camera and the room (orbit view). */
   fadeWalls(camera: THREE.Vector3, enabled: boolean): void;
   /** Put the models in place, once they are loaded. */
   addProps(props: Props): void;
-  /** Animate the bell, the flames, and what `play` started. */
-  update(t: number, ringing: boolean): void;
+  /** Animate the flames, the lamps, and what the cooks do. */
+  update(t: number): void;
 }
 
 /** True when the camera is behind the wall. */
@@ -79,21 +75,15 @@ export function buildKitchen(): Kitchen {
   let walls: { material: KitchenMaterial; behind(p: THREE.Vector3): boolean; faded: boolean }[] =
     [];
 
-  const stations = data.stations.map(({ kind, left, right }, i): KitchenStation => {
-    const roles = PLACES.filter((p) => p.station === i).map((p) => ACTION_OF[p.role ?? '']);
-    return {
-      kind: kind as StationKind,
-      left: left as unknown as Hand,
-      right: right as unknown as Hand,
-      actions: [...new Set(roles.filter((a) => a !== undefined))],
-      play: (action, at) => parts?.play(action, at, i),
-    };
-  });
+  const hands: Handling = {
+    drive: (...args) => parts?.drive(...args),
+    hold: (...args) => parts?.hold(...args),
+  };
 
   return {
     group,
     rail,
-    stations,
+    hands,
     fadeWalls(camera, enabled) {
       for (const wall of walls) {
         const fade = enabled && wall.behind(camera);
@@ -125,8 +115,8 @@ export function buildKitchen(): Kitchen {
       plain.removeFromParent();
       plain.geometry.dispose();
     },
-    update(t, ringing) {
-      parts?.update(t, ringing);
+    update(t) {
+      parts?.update(t);
       bubbles.update(t);
       if (surface) surface.fire.value = 1 + 0.1 * Math.sin(t * 7) + 0.06 * Math.sin(t * 17 + 1);
     },

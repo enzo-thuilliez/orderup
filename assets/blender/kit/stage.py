@@ -29,7 +29,7 @@ class Stage:
         self.layout = app_values(
             "logic/layout.ts",
             "ROOM", "WALL_HEIGHT", "DOOR", "PATIO", "COFFEE_TABLE", "COFFEE_TABLE_RADIUS", "ISLAND_XS",
-            "ISLAND", "BACK_COUNTER", "PASS", "BELL", "STATIONS", "TABLES", "STOOL_XS", "STOOL_Z",
+            "ISLAND", "BACK_COUNTER", "PASS", "PASS_XS", "STATIONS", "TABLES", "STOOL_XS", "STOOL_Z",
         )  # fmt: skip
         # Everything that never moves, by file.
         self.still = {}
@@ -56,6 +56,9 @@ class Stage:
             "at": [round(float(v), 4) for v in f[:3, 3]],
             "turn": round(math.atan2(f[0, 2], f[0, 0]), 4),
         }
+        if abs(f[1, 1] - 1) > 1e-6:
+            # Lying or leaning: a turn around y is not enough.
+            place["quat"] = [round(v, 4) for v in quaternion(f[:3, :3])]
         if kit.name:
             place["group"] = kit.name
         if station is not None:
@@ -64,13 +67,21 @@ class Stage:
             place["role"] = role
         self.places.append(place)
 
-    def station(self, index, kind, kit, left, right):
-        """`left` and `right`: named points for the cook's hands, in the current frame of `kit`."""
+    def station(self, index, kind, kit, points):
+        """`points`: what the cook works on that doesn't move, by name, in the frame of `kit`."""
+        world = {
+            name: [round(float(v), 4) for v in (kit.frame @ np.array([*p, 1.0]))[:3]]
+            for name, p in points.items()
+        }
+        self.stations[index] = {"kind": kind, "points": world}
 
-        def world(points):
-            return {
-                name: [round(float(v), 3) for v in (kit.frame @ np.array([*p, 1.0]))[:3]]
-                for name, p in points.items()
-            }
 
-        self.stations[index] = {"kind": kind, "left": world(left), "right": world(right)}
+def quaternion(m):
+    """x, y, z, w of a rotation matrix."""
+    w = math.sqrt(max(0.0, 1 + m[0, 0] + m[1, 1] + m[2, 2])) / 2
+    if w > 1e-3:
+        return [float(v) / (4 * w) for v in (m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1])] + [float(w)]
+    # Half a turn: the axis is the longest column of m + 1.
+    axes = m + np.eye(3)
+    axis = axes[:, int(np.argmax(np.linalg.norm(axes, axis=0)))]
+    return [float(v) for v in axis / np.linalg.norm(axis)] + [0.0]

@@ -57,14 +57,9 @@ for mouth in ("smile", "frown", "grin", "oh", "wobble"):
 BONES["tongue"] = ((0.03, 1.25, 0.31), "head")
 
 # Tools in the right hand, then in the left one.
-for tool in ("knife", "ladle", "spoon", "mug", "pan", "sponge", "ticket"):
+for tool in ("knife", "ladle", "spoon", "mug", "ticket"):
     BONES[tool] = ((-PALM_X, _sy, _sz), "handR")
-for tool in ("tray", "dish"):
-    BONES[tool] = ((PALM_X, _sy, _sz), "handL")
-#: The middle of the frying pan. What cooks in it can leave it.
-PAN_REACH = 0.285
-BONES["toss"] = ((-PALM_X - PAN_REACH, _sy - 0.02, _sz), "pan")
+BONES["tray"] = ((PALM_X, _sy, _sz), "handL")
 # These stand somewhere or are held by both hands: the scene places them.
-for thing in ("veg", "pot", "bowl", "dough", "pin", "plate", "card", "tomato", "bell"):
+for thing in ("pot", "plate", "card", "tomato"):
     BONES[thing] = ((0, 0, 0), "root")
-BONES["bellTop"] = ((0, 0.105, 0), "bell")

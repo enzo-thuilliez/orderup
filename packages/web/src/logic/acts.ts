@@ -6,45 +6,39 @@
 import type { CookState } from 'orderup-shared';
 import type { Motion } from './anim';
 import { hashString } from './cook';
+import type { StationKind } from './bench';
 import type { Act } from './motions';
 
-export type StationKind = 'prep' | 'salad' | 'grill' | 'pastry' | 'dishes' | 'cold';
-
-/** In the order of `STATIONS`: the five islands, then the back counter from left to right. */
-const KINDS: readonly StationKind[] = [
-  'prep',
-  'salad',
-  'grill',
-  'pastry',
-  'dishes',
-  'pastry',
-  'grill',
-  'grill',
-  'grill',
-  'cold',
-];
-
-export function stationKind(slot: number): StationKind {
-  return KINDS[slot % KINDS.length]!;
-}
+export type { StationKind } from './bench';
 
 type Loops = Partial<Record<Motion, readonly Act[]>>;
 
-/** Reading is the same everywhere: the recipe card, and a taste now and then. */
+/** With nothing but what it holds: helpers, and the second cook of a shared station. */
 const ANYWHERE: Loops = {
-  chop: ['chop', 'chop', 'scrape'],
-  stir: ['stir'],
   taste: ['read', 'read', 'taste'],
   read: ['taste', 'read'],
 };
 
+/**
+ * What the hands do at each station (`benchActs.ts`): something with a knife or the like for edits
+ * (`chop`), something with fire, water or a machine for commands (`stir`), and a look at a recipe,
+ * or at what is in the oven or the fridge, for reads.
+ */
 const LOOPS: Record<StationKind, Loops> = {
-  prep: {},
-  salad: { chop: ['chop', 'mix'], stir: ['mix', 'stir'] },
-  grill: { stir: ['toss', 'stir', 'toss'] },
-  pastry: { chop: ['knead', 'roll'], stir: ['mix', 'stir'] },
-  dishes: { chop: ['chop', 'stack'], stir: ['scrub', 'scrub', 'stack'] },
-  cold: { chop: ['chop', 'mix'], stir: ['mix', 'stir'], read: ['fridge', 'fridge', 'taste'] },
+  prep: { taste: ['read', 'taste', 'drawer'], read: ['taste', 'read', 'drawer'] },
+  soup: ANYWHERE,
+  salad: { chop: ['chop', 'chop', 'mix'], stir: ['mix'], taste: ['read'], read: ['read'] },
+  grill: { chop: ['flip'], stir: ['flip'], taste: ['read'], read: ['read'] },
+  pastry: { chop: ['roll'], stir: ['mixer'], taste: ['read'], read: ['read'] },
+  dishes: { chop: ['scrub'], stir: ['rinse', 'scrub'], taste: ['read'], read: ['read'] },
+  bakery: { chop: ['peel'], stir: ['peel'], taste: ['fridge', 'read'], read: ['fridge', 'read'] },
+  range: {
+    chop: ['simmer'],
+    stir: ['toss', 'toss', 'oven'],
+    taste: ['oven', 'read'],
+    read: ['oven', 'read'],
+  },
+  griddle: { chop: ['turn'], stir: ['basket'], taste: ['oven', 'read'], read: ['oven', 'read'] },
 };
 
 /** Seconds on one loop before the next: long enough to be seen, never in step with a neighbour. */
@@ -52,8 +46,14 @@ export function loopBeat(seed: number): number {
   return 7 + (seed % 37) / 10;
 }
 
-export function workLoop(motion: Motion, station: StationKind, seed: number, t: number): Act {
-  const loops = LOOPS[station][motion] ?? ANYWHERE[motion];
+/** `station` is null for a cook without one. */
+export function workLoop(
+  motion: Motion,
+  station: StationKind | null,
+  seed: number,
+  t: number,
+): Act {
+  const loops = (station ? LOOPS[station] : ANYWHERE)[motion];
   if (!loops) return motion;
   const n = Math.floor(t / loopBeat(seed) + (seed % 89) / 89);
   return loops[hashString(`${seed}:${motion}:${n}`) % loops.length]!;
@@ -76,6 +76,8 @@ export function greeting(count: number, age: number): Playing {
 /** Seconds spent at the rail to take an order, and to read it at the station. */
 export const TICKET_SECONDS = 1.25;
 export const TICKET_READ = 1.4;
+/** Seconds into taking an order when the paper is in the hand (`ticket` in motions.ts). */
+export const TICKET_CAUGHT = 0.68;
 export const HAND_OVER_SECONDS = 1.8;
 const HAND_OVER_EVERY = 13;
 
@@ -96,7 +98,7 @@ export interface ActInput {
   failed: boolean;
   walking: boolean;
   arrivedFor: number | null;
-  station: StationKind;
+  station: StationKind | null;
   seed: number;
   t: number;
   reduced: boolean;

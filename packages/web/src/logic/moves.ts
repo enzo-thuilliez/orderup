@@ -5,7 +5,19 @@
 
 /** What a cook can do to the kitchen. */
 export type KitchenAction =
-  'oven' | 'fridge' | 'drawer' | 'pan-toss' | 'lid' | 'mixer' | 'tap' | 'bell';
+  | 'oven'
+  | 'fridge'
+  | 'drawer'
+  | 'pan-toss'
+  | 'lid'
+  | 'mixer'
+  | 'tap'
+  | 'bell'
+  | 'bowl'
+  | 'roll'
+  | 'peel'
+  | 'basket'
+  | 'flip';
 
 /** How long each one takes, from rest to rest (s). */
 export const ACTION_SECONDS: Record<KitchenAction, number> = {
@@ -17,7 +29,25 @@ export const ACTION_SECONDS: Record<KitchenAction, number> = {
   mixer: 4,
   tap: 3,
   bell: 0.7,
+  bowl: 1.9,
+  roll: 1.3,
+  peel: 3.4,
+  basket: 1.8,
+  flip: 2.8,
 };
+
+/** These finish by themselves when the cook leaves: a door falls shut, a mixer runs down. */
+export const FINISHES_ALONE: ReadonlySet<KitchenAction> = new Set<KitchenAction>([
+  'oven',
+  'fridge',
+  'drawer',
+  'mixer',
+  'tap',
+  'bell',
+]);
+
+/** Seconds into a `flip` when the first patty leaves the grill, how long it flies, and the next. */
+export const FLIP = { at: 0.55, air: 0.46, every: 1.4 };
 
 /** Parts of kitchenParts.json that move, by the action that moves them. */
 export const ACTION_OF: Readonly<Record<string, KitchenAction>> = {
@@ -32,6 +62,12 @@ export const ACTION_OF: Readonly<Record<string, KitchenAction>> = {
   'tap-water': 'tap',
   bell: 'bell',
   'bell-button': 'bell',
+  'salad-bowl': 'bowl',
+  leaf: 'bowl',
+  pin: 'roll',
+  peel: 'peel',
+  basket: 'basket',
+  patty: 'flip',
 };
 
 /** Offset from where the part rests, in its own axes: metres and radians. */
@@ -61,13 +97,14 @@ export function movePose(role: string, since: number, i = 0): Pose {
   const t = since / ACTION_SECONDS[action];
   switch (role) {
     case 'oven-door':
-      pose.rx = 1.45 * openShut(t);
+      // Half open: far enough to look in, and it stays off the cook's shins.
+      pose.rx = 0.8 * openShut(t);
       break;
     case 'fridge-door':
-      pose.ry = -1.75 * openShut(t);
+      pose.ry = -0.95 * openShut(t);
       break;
     case 'drawer':
-      pose.z = 0.3 * openShut(t);
+      pose.z = 0.24 * openShut(t);
       break;
     case 'pan':
     case 'food': {
@@ -83,7 +120,7 @@ export function movePose(role: string, since: number, i = 0): Pose {
       break;
     }
     case 'lid':
-      pose.y = 0.16 * openShut(t);
+      pose.y = 0.085 * openShut(t);
       pose.x = -0.05 * openShut(t);
       pose.rz = 0.5 * openShut(t);
       break;
@@ -103,6 +140,46 @@ export function movePose(role: string, since: number, i = 0): Pose {
     case 'bell-button':
       pose.y = -0.012 * bump(t, 0, 0.25);
       break;
+    case 'salad-bowl':
+    case 'leaf': {
+      // Round and round, then up: the leaves jump.
+      const round = smooth(t / 0.12) * smooth((0.6 - t) / 0.12);
+      const jump = bump(t, 0.6, 1);
+      pose.x = 0.018 * Math.sin(t * Math.PI * 4) * round;
+      pose.z = -0.018 * Math.cos(t * Math.PI * 4) * round;
+      pose.y = 0.06 * jump;
+      if (role === 'salad-bowl') {
+        pose.rz = -0.1 * Math.sin(t * Math.PI * 4) * round;
+        pose.rx = -0.16 * jump;
+      } else {
+        const flight = bump(t, 0.66 + 0.008 * i, 1);
+        pose.y += (0.14 + 0.02 * (i % 4)) * flight;
+        pose.rx = flight > 0 ? Math.PI * 2 * smooth((t - 0.66 - 0.008 * i) / 0.34) : 0;
+      }
+      break;
+    }
+    case 'pin':
+      // It rolls on the dough: the turn follows from how far it goes.
+      pose.z = 0.07 * Math.sin(t * Math.PI * 2);
+      pose.rx = pose.z / 0.033;
+      break;
+    case 'peel':
+      pose.z = 0.24 * openShut(t, 0.26);
+      pose.y = 0.012 * openShut(t, 0.12);
+      break;
+    case 'basket': {
+      const up = openShut(t, 0.25);
+      pose.y = 0.09 * up;
+      pose.z = 0.022 * Math.sin(t * Math.PI * 2 * 7) * up ** 3;
+      break;
+    }
+    case 'patty': {
+      const air = bump(since, FLIP.at + FLIP.every * i, FLIP.at + FLIP.every * i + FLIP.air);
+      pose.y = 0.2 * air;
+      // Half a turn: it looks the same on both sides.
+      if (air > 0) pose.rx = Math.PI * smooth((since - FLIP.at - FLIP.every * i) / FLIP.air);
+      break;
+    }
   }
   return pose;
 }

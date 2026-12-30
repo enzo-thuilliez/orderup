@@ -845,7 +845,8 @@ session's usage across its runs.
   apron follow on springs (`logic/spring.ts`).
 - **Looks.** `logic/look.ts` picks hat, hair, skin and neckerchief from the session id, so a cook
   looks the same after a reload. The head chef and the crew wear a tall toque with a star.
-- Cooks notice you: they look at the mouse, greet on a click (or `E`), and look up when you walk by.
+- Cooks notice you: they look at the mouse, greet on a click (or `E`), look up when you walk by, and
+  walk around you (`logic/sidestep.ts`).
 - Commis (subagents) pop in beside their chef, a third smaller, work with their own pose and
   bubble, help or mirror the chef otherwise, and wave before shrinking away.
 - `prefers-reduced-motion`: cooks and commis appear at their spot without walking or popping,
@@ -856,8 +857,16 @@ session's usage across its runs.
   (`scene/cook/`). The furniture is one mesh and three walls that fade when they hide the room.
   Everything that moves by itself (doors, pans, lids, mixer) is one more draw call
   (`scene/kitchenParts.ts`). Steam, bubbles and flames are instanced.
-- **Stations.** `kitchen.stations[i]` follows `STATIONS` of `logic/layout.ts`: its kind, the points
-  where hands go, and `play(action, at)` to open the oven or toss the pan (`logic/moves.ts`).
+- **Stations.** `logic/bench.ts` says where things are at a station, in the axes of its cook: fixed
+  points, and points on parts that move, from the same `kitchenParts.json` and the same curves
+  (`logic/moves.ts`) that draw them. So a hand on the oven door stays on it while it opens.
+  `logic/benchActs.ts` has the acts done there, `logic/work.ts` the order of things: put the tool
+  back, step along the counter (`logic/shuffle.ts`), take the next one, start; a door is shut before
+  another job. The cooks tell the kitchen what their hands do through `kitchen.hands`, on every
+  frame: `drive(action, since, station)` for doors, pans and the bell, `hold(role, station, matrix,
+weight)` for a tool in a hand. What is not said any more goes back to its rest. The second cook
+  of a shared station and the commis work with what they hold. `test/cookHands.test.ts` checks that
+  no hand is more than a centimetre away from what it uses.
 - **Pace.** Full frame rate while something moves: a cook walking, the camera, a change just
   received. Otherwise 30 fps with cooks at work, 10 fps in an empty kitchen, 2 fps with
   `prefers-reduced-motion` (`logic/pace.ts`). Browsers draw nothing in a hidden tab.

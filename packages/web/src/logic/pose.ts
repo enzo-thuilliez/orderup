@@ -31,8 +31,9 @@ export interface FootPose {
 }
 
 export interface Pose {
-  /** The whole cook, feet included, moves closer to what it works on. */
+  /** The whole cook, feet included, moves closer to what it works on, and to its left. */
   step: number;
+  side: number;
   hips: { x: number; y: number; z: number; pitch: number; yaw: number; roll: number };
   spine: { pitch: number; yaw: number; roll: number };
   head: { pitch: number; yaw: number; roll: number };
@@ -64,6 +65,7 @@ export const HANG: HandPose = {
 export function standing(): Pose {
   return {
     step: 0,
+    side: 0,
     hips: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 },
     spine: { pitch: 0, yaw: 0, roll: 0 },
     head: { pitch: 0, yaw: 0, roll: 0 },
@@ -81,7 +83,7 @@ export function blendPose(
   target: Pose,
   alpha: { body: number; head: number; hands: number; feet: number },
 ): void {
-  current.step += (target.step - current.step) * alpha.body;
+  // `step` and `side` are walked, not blended: see `logic/shuffle.ts`.
   blend(current.hips, target.hips, alpha.body);
   blend(current.spine, target.spine, alpha.body);
   current.squash += (target.squash - current.squash) * alpha.hands;
@@ -89,9 +91,12 @@ export function blendPose(
   for (const side of ['right', 'left'] as const) {
     const c = current[side];
     const t = target[side];
-    c.out += (t.out - c.out) * alpha.hands;
+    // A hand that stays put does so whatever the feet still have to walk.
+    const across = (target.side - current.side) * (side === 'right' ? -1 : 1) * t.hold;
+    const ahead = (target.step - current.step) * t.hold;
+    c.out += (t.out + across - c.out) * alpha.hands;
     c.y += (t.y - c.y) * alpha.hands;
-    c.z += (t.z - c.z) * alpha.hands;
+    c.z += (t.z + ahead - c.z) * alpha.hands;
     c.elbow += (t.elbow - c.elbow) * alpha.hands;
     c.hold += (t.hold - c.hold) * alpha.hands;
     // Directions are blended by the rig, as rotations.

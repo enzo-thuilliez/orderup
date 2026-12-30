@@ -24,7 +24,7 @@ import {
   HAND_OVER_SECONDS,
   handOver,
   pairUp,
-  stationKind,
+  TICKET_CAUGHT,
   TICKET_READ,
   TICKET_SECONDS,
   workLoop,
@@ -45,6 +45,7 @@ import {
   COFFEE_TABLE,
   DOOR,
   OFFSTAGE,
+  STATIONS,
   headingTo,
   passSpot,
   potSpot,
@@ -52,17 +53,21 @@ import {
   type Point,
   type Spot,
 } from '../logic/layout';
+import { sidestep } from '../logic/sidestep';
+import { benchOf, stationKind, steamAt } from '../logic/bench';
 import { lightBody } from '../logic/detail';
 import { crewHue, lookFor } from '../logic/look';
 import type { QualityLevel } from '../logic/quality';
-import type { Act } from '../logic/motions';
+import { STILL, type Act } from '../logic/motions';
 import { COOK_SCALE } from '../logic/pose';
+import { handsFree, IDLE_HANDS, isJob, stepWork, stillWork, type Work } from '../logic/work';
 import { palette } from '../palette';
 import { CookLabel, LabelLayout, project, type View } from './cookLabel';
 import { Coasters } from './coasters';
 import { HeldProps } from './cook/heldProps';
 import type { CookModel } from './cook/model';
 import { CookFigure } from './figure';
+import type { Handling } from './kitchen';
 import { SMOKE, Steam } from './steam';
 import { StockPots } from './stockPots';
 import { Ticket } from './ticket';
@@ -86,6 +91,8 @@ const BESIDE = 0.85;
 const EYE_HEIGHT = 1.5;
 const TOAST_HEIGHT = 1.16;
 const TOAST_AHEAD = 0.32;
+/** From the palm to the clip of a ticket it catches: the paper stands above the fingers. */
+const PAPER_OVER_HAND = 0.31;
 
 interface Commis {
   sub: SubagentView;
@@ -114,16 +121,26 @@ interface Cook {
   path: Point[];
   targetKey: string;
   leaving: boolean;
+  /** How far it is off its line, to its left: around the walker. */
+  aside: number;
   greetedAt: number;
   greetFrom: Point | null;
   greetings: number;
-  /** At the rail until then, taking a new order. */
+  /** At the rail until then, taking a new order. 0 when it got its order somewhere else. */
   holdUntil: number;
   /** A new order to read once at the station. */
   order: boolean;
+  /** Of its ticket on the rail: 0 while the cook has it. */
+  ticketSize: number;
   /** Scene time when the walker came near. */
   nearSince: number | null;
   act: Act | null;
+  /** What its hands are at, and the last job they did: tools go back before it leaves. */
+  work: Work;
+  job: Act | null;
+  /** How much steam rises from what it cooks, 0 to 1. */
+  steam: number;
+  steamFrom: (Point & { y: number }) | null;
   actSince: number;
   /** Scene time of its last failed tool call. */
   stumbledAt: number;
@@ -173,6 +190,7 @@ export class Cooks {
   constructor(
     private readonly parent: THREE.Object3D,
     private readonly rail: THREE.Object3D,
+    private readonly hands: Handling,
   ) {
     parent.add(this.steam.mesh, this.smoke.mesh, this.pots.object);
     this.coasters = new Coasters(parent);
@@ -248,7 +266,6 @@ export class Cooks {
       cook.session = session;
       cook.slot = this.slots.get(id)!;
       cook.ticket?.draw(session);
-      cook.ticket?.object.position.setX(passSpot(cook.slot).x);
       this.syncCommis(cook);
       this.retarget(cook);
     }
@@ -281,12 +298,15 @@ export class Cooks {
     this.coasters.begin(this.cooks.size);
     for (const cook of [...this.cooks.values()]) {
       const atRail = t < cook.holdUntil && !reduced;
-      const moving = atRail || this.move(cook, dt);
-      if (!moving && cook.leaving) {
+      // Whoever leaves puts the knife down first.
+      const busy = !reduced && !handsFree(cook.work);
+      const moving = atRail || (!busy && this.move(cook, dt));
+      if (!moving && !busy && cook.leaving) {
         this.remove(cook);
         continue;
       }
       const s = cook.session;
+      if (busy && t - cook.greetedAt < GREET_SECONDS) cook.greetedAt += dt;
       const greeted = t - cook.greetedAt;
       const greet = greeted < GREET_SECONDS && !cook.leaving;
       const mate = reduced || greet ? undefined : pairs.get(cook.id);
@@ -297,12 +317,12 @@ export class Cooks {
         face += angleTo(face, headingTo(cook.pos, mate.other)) * 0.5;
       }
       let turning = false;
-      if (!moving) {
+      if (!moving && !busy) {
         turning = !reduced && Math.abs(angleTo(cook.heading, face)) > PIVOT_FROM;
         cook.heading = reduced ? face : turnToward(cook.heading, face, PIVOT_SPEED * dt);
       }
       // It has arrived once it faces its work. A turn for a hello doesn't make it arrive again.
-      const walking = moving || (turning && cook.track?.arrivedAt == null);
+      const walking = moving || cook.path.length > 0 || (turning && cook.track?.arrivedAt == null);
 
       const { track, cues } = stepTrack(cook.track, s.state, walking, t);
       cook.track = track;
@@ -329,7 +349,7 @@ export class Cooks {
               failed,
               walking,
               arrivedFor,
-              station: stationKind(cook.slot),
+              station: benchOf(cook.slot) ? stationKind(cook.slot) : null,
               seed: cook.seed,
               t: t + cook.phase,
               reduced,
@@ -338,36 +358,47 @@ export class Cooks {
               taking: this.handing(cook, t),
               pair: mate?.playing ?? null,
             });
-      if (playing.act !== cook.act) {
-        cook.act = playing.act;
+      const { bench, act } = this.toWork(cook, playing.act, walking || greet, dt);
+      const since = act === playing.act ? playing.since : undefined;
+      const atWork = bench && isJob(act) ? cook.work : null;
+      if (act !== cook.act) {
+        cook.act = act;
         cook.actSince = t;
       }
       const { figure } = cook;
       this.pickBody(figure, cook.pos, false);
       const stumble = reduced ? 0 : stumbleTilt(t - cook.stumbledAt);
-      // The big hop of "Order up!" is part of the cheer.
-      const hop = s.state === 'waiting' && playing.act === 'bell' ? plan.hop : 0;
-      figure.root.position.set(cook.pos.x, hop, cook.pos.z);
+      // The hops of a call and of "Order up!" are part of their acts (`plan.hop` is for others).
+      const around = moving && !reduced ? sidestep(cook.pos, cook.heading, this.walker) : 0;
+      cook.aside += (around - cook.aside) * (1 - Math.exp(-8 * dt));
+      figure.root.position.set(
+        cook.pos.x + Math.cos(cook.heading) * cook.aside,
+        0,
+        cook.pos.z - Math.sin(cook.heading) * cook.aside,
+      );
       figure.root.rotation.y = cook.heading;
       figure.root.rotation.z = stumble;
       figure.lookAt(this.attention(cook, mate, greet, t));
       figure.reach('right', mate?.toast ?? null);
-      figure.animate(playing.act, {
+      figure.animate(act, {
         t: t + cook.phase,
         dt: reduced ? 0 : dt,
-        ...(playing.since === undefined ? {} : { since: playing.since }),
+        ...(since === undefined ? {} : { since }),
         speed: moving ? WALK_SPEED : PIVOT_SPEED * 0.12,
         carry: cook.leaving ? null : moving && cook.order ? 'ticket' : plan.carry,
         mood: t - cook.stumbledAt < STUMBLE_SECONDS ? 'dizzy' : null,
         duck: underDoor(cook.pos),
+        bench,
+        work: atWork,
         still: reduced,
       });
+      figure.handle(this.hands, cook.slot % STATIONS.length, atWork);
+      cook.label.object.position.x = figure.aside;
       if (this.held) figure.drawProps(this.held);
-      if (plan.steam && !cook.leaving)
-        this.steam.add(cook.pos, cook.heading + BESIDE, t, cook.seed);
+      this.steamFor(cook, act, atWork, t, dt);
       // With reduced motion the smoke stays, still: it is information, not decoration.
       if (plan.smoke && !cook.leaving) {
-        this.smoke.add(cook.pos, cook.heading + BESIDE, reduced ? 0 : t, cook.seed);
+        this.smoke.beside(cook.pos, cook.heading + BESIDE, reduced ? 0 : t, cook.seed);
       }
 
       if (!cook.leaving) {
@@ -383,6 +414,7 @@ export class Cooks {
         for (const cue of cues) cook.label.cue(cue, reduced);
       }
       cook.ticket?.update(t);
+      this.moveTicket(cook, t, dt);
       this.updateCommis(cook, dt, t);
     }
     this.steam.end();
@@ -524,13 +556,19 @@ export class Cooks {
       path: [],
       targetKey: '',
       leaving: false,
+      aside: 0,
       greetedAt: -Infinity,
       greetFrom: null,
       greetings: -1,
       holdUntil: 0,
       order: false,
+      ticketSize: 1,
       nearSince: null,
       act: null,
+      work: IDLE_HANDS,
+      job: null,
+      steam: 0,
+      steamFrom: null,
       actSince: -Infinity,
       stumbledAt: -Infinity,
       commis: new Map(),
@@ -547,7 +585,60 @@ export class Cooks {
     const { state } = cook.session;
     if (next !== 'working' || (state !== 'done' && state !== 'idle')) return;
     cook.order = true;
-    if (state === 'done' && !cook.path.length) cook.holdUntil = this.time + TICKET_SECONDS;
+    cook.holdUntil = state === 'done' && !cook.path.length ? this.time + TICKET_SECONDS : 0;
+  }
+
+  /** The ticket comes down into the hand of its cook, and is back on the rail once it is read. */
+  private moveTicket(cook: Cook, t: number, dt: number): void {
+    const { ticket } = cook;
+    if (!ticket) return;
+    const { x } = passSpot(cook.slot);
+    const taken = cook.order && cook.holdUntil > 0 && !this.reduced;
+    const since = t - (cook.holdUntil - TICKET_SECONDS);
+    if (taken && since < TICKET_CAUGHT) {
+      const end = cook.figure.handAt('right');
+      end.y += PAPER_OVER_HAND;
+      ticket.fall(Math.max(0, since / TICKET_CAUGHT), x, this.rail.worldToLocal(end));
+      return;
+    }
+    cook.ticketSize = taken ? 0 : this.reduced ? 1 : Math.min(1, cook.ticketSize + dt / 0.3);
+    ticket.hang(x, cook.ticketSize);
+  }
+
+  /** One frame of its hands. Until they are free, it goes on with the job at hand. */
+  private toWork(cook: Cook, act: Act, away: boolean, dt: number) {
+    const bench = benchOf(cook.slot);
+    const wanted = bench && !away && isJob(act) ? act : null;
+    if (this.reduced) {
+      cook.work = stillWork(wanted, STILL[act] ?? 0);
+      return { bench, act };
+    }
+    cook.work = stepWork(cook.work, wanted, dt, cook.figure.inPlace, away);
+    if (cook.work.act) cook.job = cook.work.act;
+    return { bench, act: cook.job && !handsFree(cook.work) ? cook.job : act };
+  }
+
+  /** Over what is hot where it works, never over a salad. */
+  private steamFor(cook: Cook, act: Act, work: Work | null, t: number, dt: number): void {
+    if (this.reduced) return;
+    let from = work && work.clock > 0 ? steamAt(cook.slot, act, work.clock) : null;
+    if (!benchOf(cook.slot) && (act === 'stir' || act === 'taste')) {
+      const { x, z } = cook.pos;
+      const ahead = 0.42;
+      from = {
+        x: x + Math.sin(cook.heading) * ahead,
+        y: 0.9,
+        z: z + Math.cos(cook.heading) * ahead,
+      };
+    }
+    if (from) cook.steamFrom = from;
+    cook.steam += Math.max(-dt, Math.min(dt, (from ? 1 : 0) - cook.steam));
+    if (cook.steam <= 0 || !cook.steamFrom) return;
+    // Off to the side of the pot: neither the cook nor who looks at it wants steam on that face.
+    const { x, z } = cook.steamFrom;
+    const off = angleTo(cook.heading, headingTo(cook.figure.standsAt, { x, z }));
+    const drift = cook.heading + (off < 0 ? -1.4 : 1.4);
+    this.steam.add(cook.steamFrom, drift, t, cook.seed, cook.steam);
   }
 
   /** Seconds into taking something from its first commis, or null. */
@@ -763,7 +854,7 @@ export class Cooks {
       else if (walking) playing = { act: 'walk' };
       else if (giving !== null) playing = { act: 'give', since: giving };
       else if (greeted < GREET_SECONDS && !reduced) playing = greeting(0, greeted);
-      else if (motion === 'taste') playing = { act: workLoop(motion, 'prep', cook.seed, 0) };
+      else if (motion === 'taste') playing = { act: workLoop(motion, null, cook.seed, 0) };
       // It looks up at its chef when it helps.
       const up = playing.act === 'help' || playing.act === 'give' || c.leftFor !== null;
       c.figure.lookAt(up ? eyes.set(cook.pos.x, EYE_HEIGHT, cook.pos.z) : null);

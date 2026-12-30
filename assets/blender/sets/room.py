@@ -120,7 +120,9 @@ def back_wall(k, room, high):
 def clock(k, x, y):
     with k.at(x, y, 0.0, rx=90):
         k.lathe("blue", [(0.24, 0), (0.24, 0.04), (0.225, 0.052), (0.205, 0.05), (0.2, 0.03)], n=40, crease=50)
-        k.cylinder("cream", 0.203, 0.032, n=40, bevel=0.001)
+        with k.light(0.15):  # still white in the shade of its rim
+            # Flat to its edge, with rings inside: light must not run across the dial.
+            k.lathe("cream", [(0.203, 0), *((r, 0.032) for r in (0.203, 0.15, 0.08, 0))], n=40)
         for i in range(12):
             with k.at(ry=30 * i):
                 k.box("ticketInk", 0.01 if i % 3 else 0.016, 0.003, 0.03 if i % 3 else 0.045, 0, 0.031, -0.165, bevel=0)

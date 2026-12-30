@@ -60,6 +60,9 @@ export class Rig {
   private readonly hipsTurn = new THREE.Quaternion();
   /** Extra lean towards something out of reach, eased by the caller's blending. */
   private lean = 0;
+  /** The squash of the root bone, undone for the hands that hold something. */
+  private wide = 1;
+  private high = 1;
 
   constructor(bones: readonly BoneRest[]) {
     this.bones = bones.map(({ name, parent, at }) => {
@@ -106,9 +109,10 @@ export class Rig {
   /** `turn` (0 to 1) is how far the hands go towards their new direction. */
   apply(pose: Pose, turn: number): void {
     const root = this.root;
-    root.position.z = pose.step;
-    const wide = 1 + pose.squash * 0.55;
-    root.scale.set(wide, 1 - pose.squash, wide);
+    root.position.set(pose.side, 0, pose.step);
+    this.wide = 1 + pose.squash * 0.55;
+    this.high = 1 - pose.squash;
+    root.scale.set(this.wide, this.high, this.wide);
     root.updateMatrix();
 
     this.body(pose);
@@ -124,6 +128,16 @@ export class Rig {
     this.reach(pose.left, this.left, turn);
     this.stand(pose.rightFoot, this.rightLeg);
     this.stand(pose.leftFoot, this.leftLeg);
+  }
+
+  /** Where a tool of the kitchen is in a hand: tools are drawn in the axes of a hand at rest. */
+  toolAt(side: 'right' | 'left', world: THREE.Matrix4, out: THREE.Matrix4): THREE.Matrix4 {
+    out.makeTranslation(this[side].palm);
+    for (let o: THREE.Object3D | null = this[side].end; o && o !== this.root.parent; o = o.parent) {
+      out.premultiply(o.matrix);
+    }
+    out.premultiply(world).decompose(v1, q1, v2);
+    return out.compose(v1, q1, v2.set(1, 1, 1));
   }
 
   /** Middle of a palm, in the axes of the cook. */
@@ -172,6 +186,10 @@ export class Rig {
   /** Palm target in the axes of the root bone. */
   private aim(hand: HandPose, limb: Hand, out: THREE.Vector3): THREE.Vector3 {
     out.set(limb.side * hand.out, hand.y, hand.z);
+    if (hand.hold > 0) {
+      v2.set(out.x / this.wide, out.y / this.high, out.z / this.wide);
+      out.lerp(v2, hand.hold);
+    }
     if (hand.hold < 1) {
       // As if the hand hung from the chest: undo the chest at rest, apply the chest now.
       v2.copy(out).sub(CHEST_REST).applyMatrix4(this.chest);

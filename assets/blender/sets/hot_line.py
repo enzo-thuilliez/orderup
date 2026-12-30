@@ -25,10 +25,49 @@ from kit.furniture import (
 )
 from kit.shapes import SOFT, ellipse, rounded_rect
 
-from .moving import FRIDGE_DOOR, OVEN_DOOR
+from .moving import FRIDGE_DOOR, OVEN_DOOR, rest
 
 RANGE_WIDTH = 1.28
 
+
+def cutting(stage, k, station, what, w=0.62):
+    """A board as its cook sees it: +x on its left, +z ahead. Returns where the knife comes down."""
+    top = 0.035
+    k.box("cream", w, top, 0.4, 0, 0, 0, bevel=0.009, r=0.04, under=0.004)
+    k.box("blue", w - 0.12, 0.0012, 0.012, 0, top, 0.155, bevel=0)
+    x, z = -0.03, -0.035
+    if what == "carrot":
+        # Its thick end is cut first; the rest is under the left hand.
+        k.pipe("carrot", [(x + 0.012, top + 0.031, z), (x + 0.1, top + 0.03, z), (x + 0.2, top + 0.024, z), (x + 0.25, top + 0.017, z)], [0.032, 0.031, 0.022, 0.006], n=12)
+    else:
+        k.pipe("leaf", [(x + 0.012, top + 0.031, z), (x + 0.2, top + 0.031, z), (x + 0.23, top + 0.03, z), (x + 0.245, top + 0.03, z)], [0.032, 0.031, 0.024, 0.008], n=12)
+    for n, (dx, dz, lean) in enumerate(((-0.022, 0.0, 74), (-0.05, 0.004, 62), (-0.095, -0.004, 0), (-0.13, 0.03, 0), (-0.15, -0.03, 0), (-0.19, 0.012, 0))):
+        if x + dx < -w / 2 + 0.05:
+            continue
+        with k.at(x + dx, top + 0.03 * math.sin(math.radians(lean)) + 0.0005, z + dz, rz=lean):
+            if what == "carrot":
+                food.carrot_slice(k, r=0.031)
+            else:
+                k.cylinder("leaf", 0.031, 0.01, n=14, bevel=0.002)
+                k.cylinder("cucumber", 0.026, 0.0015, 0, 0.0095, 0, n=14, bevel=0.0004)
+    rest(stage, k, "knife", station, -w / 2 + 0.12, top + 0.016, -0.12, ry=82, rz=90)
+    return x, top, z
+
+
+def hob(stage, k, station, color, fill):
+    """A pot on a small stove, the ladle in it. Returns the height of the bottom of the pot."""
+    k.box("enamel", 0.27, 0.032, 0.27, bevel=0.009, r=0.035)
+    k.box("blue", 0.274, 0.008, 0.274, 0, 0.004, 0, bevel=0.002, r=0.037)
+    k.cylinder("darkSteel", 0.062, 0.008, 0, 0.031, 0, n=18, bevel=0.003)
+    stage.place(k, "flame", 0, 0.036, 0, role="flame")
+    for turn in (45, 135):
+        with k.at(0, 0.03, 0, ry=turn):
+            k.box("darkSteel", 0.2, 0.026, 0.011, bevel=0.003)
+    bottom = 0.057
+    food.pot(k, color, 0, 0, bottom, r=0.115, h=0.13, ry=0, fill=fill)
+    # Leaning on the rim, on the cook's right.
+    rest(stage, k, "ladle", station, -0.045, bottom + 0.322, -0.045, ry=35, rx=-80)
+    return bottom
 
 def build(stage):
     k = stage.kit("kitchen")
@@ -174,33 +213,28 @@ def stove(stage, k, depth, i):
         towel(k, 0.36 if i == 0 else -0.36, 0.905, front + 0.05, long=0.34)
 
     top = HEIGHT + GRATE
-    a, b, c = 0.32, -0.26, 0.17
+    a, b, c = 0.32, -0.25, 0.26
     if i < 2:
         for x in (-a, a):
             for z in (b, c):
                 burner(k, x, z)
                 stage.place(k, "flame", x, HEIGHT + 0.02, z, role="flame")
-        px = a if i == 0 else -a
+        px = a
         stage.place(k, "pan", px, top, c, station=6 + i, role="pan")
         bites(stage, k, px, top, c, 6 + i)
+    if i < 2:
+        # In front what the cook uses, on its left and on its right; behind, what simmers alone.
+        food.pot(k, ("copper", "enamel")[i], -a, c, top, r=0.15, h=0.13, ry=20, grip=("brass", "blue")[i])
+        stage.place(k, "pot-lid", -a, top + 0.13, c, station=6 + i, role="lid")
     if i == 0:
-        food.pot(k, "copper", -a, b, top, r=0.15, h=0.2, ry=20)
-        stage.place(k, "pot-lid", -a, top + 0.2, b, station=6, role="lid")
         food.bowl(k, "enamel", a, b, top, r=0.12, h=0.13, fill="tomato")
+        food.pot(k, "copper", -a, b, top, r=0.14, h=0.22, ry=-20, fill="broth")
     elif i == 1:
         food.pot(k, "enamel", a, b, top, r=0.16, h=0.27, ry=-15, grip="blue", fill="carrot")
-        food.pot(k, "copper", -a, b, top, r=0.15, h=0.23, ry=10)
-        stage.place(k, "pot-lid", -a, top + 0.23, b, station=7, role="lid")
-        food.pot(k, "copper", a, c, top, r=0.12, h=0.13, ry=60, fill="tomato")
+        food.pot(k, "copper", -a, b, top, r=0.13, h=0.18, ry=60, fill="tomato")
     else:
         griddle(stage, k)
-    left = {"rest": (-0.3, HEIGHT + 0.02, 0.42), "oven": (-0.12, 0.575, front + 0.03), "lid": (-a, top + 0.32, b)}
-    pan_x = {0: a, 1: -a, 2: 0.38}[i]
-    right = {"rest": (0.3, HEIGHT + 0.02, 0.42), "oven": (0.12, 0.575, front + 0.03), "pan": (pan_x, top + 0.075, c + 0.34)}
-    if i == 2:
-        del left["lid"]
-        right["pan"] = (0.38, HEIGHT + 0.2, 0.42)
-    stage.station(6 + i, "grill", k, left, right)
+    stage.station(6 + i, "griddle" if i == 2 else "range", k, {})
 
 
 def bites(stage, k, x, y, z, station):
@@ -226,18 +260,18 @@ def griddle(stage, k):
         k.ball("mustard", 0.027, x + 0.008, top + 0.012, z, n=14, m=6, sy=0.62)
     for j, (x, z) in enumerate(((-0.04, -0.24), (-0.05, -0.05), (-0.24, 0.0))):
         steak(k, x, z, top, ry=25 * j)
+    for j in range(2):
+        stage.place(k, "patty", -0.12 + j * 0.17, top, 0.2, ry=30 * j, station=8, role="patty")
     for j in range(3):
         k.ball("tomato", 0.03, -0.4 + j * 0.075, top + 0.016, 0.24, n=12, m=6, sy=0.6)
-    with k.at(-0.1, top, 0.24, ry=15):
-        k.box("steel", 0.11, 0.004, 0.12, 0, 0.002, 0, bevel=0.001, r=0.01)
-        k.pipe("steel", [(0, 0.004, 0.055), (0, 0.03, 0.12), (0, 0.045, 0.16)], 0.007, n=8)
-        k.pipe("blue", [(0, 0.045, 0.155), (0, 0.075, 0.28)], [0.012, 0.014], n=10)
+    # On the steel edge between the plate and the fryer, its handle towards the cook.
+    rest(stage, k, "turner", 8, 0.17, top + 0.016, 0.38, ry=-14 + 180)
     # Fryer: a tank of oil and its two baskets.
     with k.at(0.4, y, 0.0):
         k.box("steel", 0.4, 0.035, 0.7, 0, -0.004, 0, bevel=0.008, r=0.02)
         k.box("broth", 0.33, 0.004, 0.6, 0, 0.0305, 0.0, bevel=0, r=0.02, tone=0.85)
-        for s in (-1, 1):
-            basket(k, 0, s * 0.155, 0.035)
+        basket(k, 0, -0.17, 0.035)
+        stage.place(k, "chip-basket", 0, 0.047, 0.12, station=8, role="basket")
 
 
 def steak(k, x, z, y, ry=0.0):
@@ -352,11 +386,11 @@ def bread(stage, k, depth):
         front = rz + 0.16
         arch(k, "blue", 0.25, 0.2, 0.075, dome_top - 0.002, front - 0.3, 0.3)
         hearth(k, 0.25, 0.2, 0, dome_top, front - 0.012, 0.105)
-        for x, tilt in ((-0.1, 12), (0.09, -10)):
-            with k.at(x, dome_top + 0.032, front - 0.05, ry=tilt):
-                log(k, 0.028, 0.1)
-        with k.at(0.0, dome_top + 0.075, front - 0.055, ry=-4):
-            log(k, 0.026, 0.1)
+        # The fire is on both sides: the bread comes out in the middle.
+        for x, tilt in ((-0.185, 12), (0.18, -10)):
+            for h, turn in ((0.032, 0), (0.08, 14)):
+                with k.at(x, dome_top + h, front - 0.05, ry=tilt + turn):
+                    log(k, 0.026, 0.1)
         k.box("steel", 0.68, 0.022, 0.2, 0, dome_top - 0.014, front - 0.08, bevel=0.006, r=0.03)
         # The flue.
         k.lathe("copper", [(0.12, 0.64), (0.105, 0.675), (0.085, 0.7), (0.085, 1.05)], n=20, crease=50, caps=(False, False))
@@ -374,25 +408,25 @@ def bread(stage, k, depth):
         food.loaf(k, 0.05, 0.05, 0.025, ry=-12)
         food.croissant(k, -0.12, 0.19, 0.025, ry=20, s=0.9)
         food.croissant(k, 0.1, 0.2, 0.025, ry=-30, s=0.9)
-    stage.station(5, "pastry", k,
-        {"rest": (-0.3, HEIGHT + 0.03, 0.47), "fridge": (-0.75, 0.83, 0.62)},
-        {"rest": (0.3, HEIGHT + 0.03, 0.47), "peel": (0.12, HEIGHT + 0.15, 0.55)},
-    )  # fmt: skip
+    # In the oven with a loaf on it: the cook pulls it out to have a look.
+    stage.place(k, "peel", 0, y0 + 0.122, 0.36, station=5, role="peel")
+    stage.station(5, "bakery", k, {})
 
 
 def cold(stage, k, depth, wall):
     """The last bay: sauces and herbs under two shelves of jars."""
     y = HEIGHT
-    with k.at(0, y, 0.12):
-        k.box("cream", 0.62, 0.03, 0.4, 0, 0, 0.06, bevel=0.008, r=0.03)
-        k.box("blue", 0.62, 0.008, 0.02, 0, 0.0245, 0.225, bevel=0.002)
-        food.knife(k, 0.12, 0.1, 0.03, ry=8)
-        for i in range(6):
-            with k.at(-0.2 + i * 0.045, 0.03, 0.02 + 0.004 * (i % 2), rx=70):
-                k.cylinder("tomato", 0.045, 0.01, n=16, bevel=0.003)
-        food.tomato(k, 0.2, -0.03, 0.03)
+    # As the cook sees it, who faces the wall.
+    with k.at(-0.06, y, 0.29, ry=180):
+        cut = cutting(stage, k, 9, "carrot")
+    with k.at(0.56, y, 0.29, ry=180):
+        pot = hob(stage, k, 9, "enamel", "tomato")
+    with k.at(-0.5, y, 0.3):
+        food.tomato(k, 0.0, 0.0, 0)
+        food.tomato(k, -0.12, 0.04, 0, r=0.055, seed=2)
+        food.tomato(k, -0.05, -0.1, 0, r=0.05, seed=4)
     # Mortar and pestle.
-    with k.at(0.6, y, -0.2):
+    with k.at(0.5, y, -0.12):
         k.lathe("enamel", [(0.075, 0), (0.08, 0.01), (0.05, 0.035), (0.09, 0.07), (0.11, 0.13), (0.112, 0.14), (0.098, 0.14), (0.07, 0.08), (0.001, 0.06)], n=22, crease=50)
         k.lathe("basil", [(0.085, 0.105), (0.04, 0.115), (0.001, 0.117)], n=14, crease=80)
         with k.at(0.02, 0.09, 0, rz=-32):
@@ -415,10 +449,7 @@ def cold(stage, k, depth, wall):
                 food.jar(k, fill[i % 7], x, wall + 0.14, sy + 0.045, r=0.06, h=tall, cap="wood" if i % 2 else "blue")
                 x += 0.16
             i += 1
-    stage.station(9, "prep", k,
-        {"rest": (-0.24, y + 0.06, 0.3), "board": (-0.12, y + 0.08, 0.16)},
-        {"rest": (0.24, y + 0.06, 0.3), "knife": (0.04, y + 0.07, 0.2)},
-    )  # fmt: skip
+    stage.station(9, "soup", k, {"cut": (-0.06 - cut[0], y + cut[1], 0.29 - cut[2]), "pot": (0.56, y + pot, 0.29)})
 
 
 def rack(k, depth):
@@ -494,12 +525,12 @@ def hood(k, wall, cx, w):
         k.box("darkSteel", 0.2, 0.012, deep - 0.3, cx + (i - 11.5) * 0.32, low + 0.002, back + deep / 2 - 0.05, bevel=0)
     for x in (-3, 0, 3):
         k.box("lampLight", 0.9, 0.02, 0.05, cx + x, low - 0.004, back + deep - 0.1, bevel=0.005, under=0.004)
-    # The rail in front, on short arms.
-    y, z = low - 0.05, back + deep + 0.075
+    # The rail hangs under the hood: in front of it, pans would touch the hats of the cooks.
+    y, z = low - 0.05, back + deep - 0.26
     k.pipe("brass", [(cx - w / 2 + 0.06, y, z), (cx + w / 2 - 0.06, y, z)], 0.014, n=12)
     for i in range(6):
         x = cx + (i - 2.5) * (w - 0.3) / 5
-        k.pipe("brass", [(x, low + 0.05, z - 0.075), (x, low + 0.05, z - 0.02), (x, y, z)], 0.009, n=8)
+        k.pipe("brass", [(x, low + 0.01, z), (x, y, z)], 0.009, n=8)
     for s in (-1, 1):
         k.ball("brass", 0.024, cx + s * (w / 2 - 0.05), y, z, n=12, m=8)
     things = {
