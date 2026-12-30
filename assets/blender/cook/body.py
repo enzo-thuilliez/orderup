@@ -68,7 +68,7 @@ def button(angle, y):
     out = out / np.linalg.norm(out)
     side = np.cross((0, 1, 0), out)
     side = side / np.linalg.norm(side)
-    shape = lathe([(-0.006, 0.021), (0.005, 0.022), (0.011, 0.017)], "blue", 8)
+    shape = lathe([(-0.006, 0.021), (0.005, 0.022), (0.011, 0.017)], "blue", 7)
     return shape.frame(p, side, out, np.cross(side, out)).skin(torso_skin)
 
 
@@ -84,7 +84,7 @@ def jacket():
     edges = []
     for k in (-1, 1):
         line = [on_torso(k * wide(y), y, 0.010) for y in heights]
-        edges.append(tube(line, 0.0065, "blue", 5).skin(torso_skin))
+        edges.append(tube(line, 0.0065, "blue", 4).skin(torso_skin))
     buttons = [
         button(k * a, y) for y, a in ((0.905, 0.40), (0.82, 0.34), (0.735, 0.29)) for k in (-1, 1)
     ]
@@ -194,9 +194,9 @@ def apron():
 
     # The bow at the back.
     back = np.array(on_torso(pi, WAIST, 0.028))
-    bow = [ball(0.024, 0.022, 0.018, "apron", 8, 6).move(*back)]
+    bow = [ball(0.024, 0.022, 0.018, "apron", 7, 5).move(*back)]
     for k in (-1, 1):
-        loop = ball(0.052, 0.030, 0.014, "apron", 10, 6).move(k * 0.060, 0, 0)
+        loop = ball(0.052, 0.030, 0.014, "apron", 8, 5).move(k * 0.060, 0, 0)
         bow.append(loop.turn("z", k * 0.28).move(*back))
         line = [(k * 0.010, -0.01, 0), (k * 0.030, -0.07, -0.010), (k * 0.045, -0.145, -0.006)]
         path = [back + np.array(p) for p in line]

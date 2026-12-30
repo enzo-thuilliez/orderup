@@ -79,12 +79,19 @@ const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 120);
 const kitchen = buildKitchen();
 scene.add(kitchen.group);
 // Loaded on the side: the kitchen already runs without its models, and keeps running if they fail.
-void import('./scene/props')
-  .then(({ fetchAsset, loadProps }) => loadProps(fetchAsset))
-  .then((props) => kitchen.addProps(props))
-  .catch((err: unknown) => console.warn('The kitchen could not load its models.', err))
-  .finally(() => document.getElementById('loading')?.remove());
 const cooks = new Cooks(scene, kitchen.rail);
+void Promise.all([import('./scene/props'), import('./scene/cook/load')])
+  .then(([{ fetchAsset, loadProps }, { loadCookModel }]) =>
+    Promise.all([
+      loadCookModel(fetchAsset).then((model) => cooks.addModel(model)),
+      loadProps(fetchAsset).then((props) => kitchen.addProps(props)),
+    ]),
+  )
+  .catch((err: unknown) => console.warn('The kitchen could not load its models.', err))
+  .finally(() => {
+    wake();
+    document.getElementById('loading')?.remove();
+  });
 const boards: Record<BoardName, WallBoard> = {
   issues: new WallBoard(-0.8),
   pulls: new WallBoard(0.84),
@@ -522,7 +529,7 @@ window.addEventListener('keydown', (e) => {
   if (rig.mode !== 'walk') return;
   if (e.code === 'KeyE' && !e.repeat) {
     const id = focusedCook();
-    if (id) cooks.wave(id, rig.feet);
+    if (id) cooks.greet(id, rig.feet);
     return;
   }
   if (e.code === 'KeyF' && !e.repeat) {
@@ -545,6 +552,24 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => rig.keyUp(e.code));
 window.addEventListener('blur', () => rig.releaseKeys());
 
+function rayAt(e: PointerEvent): THREE.Raycaster {
+  const rect = renderer.domElement.getBoundingClientRect();
+  const ray = new THREE.Raycaster();
+  const x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  ray.setFromCamera(new THREE.Vector2(x, 1 - ((e.clientY - rect.top) / rect.height) * 2), camera);
+  return ray;
+}
+
+// A cook looks up at the mouse when it is over it.
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (rig.mode !== 'orbit' || e.pointerType === 'touch' || e.buttons) return;
+  const ray = rayAt(e);
+  const id = cooks.pick(ray);
+  cooks.hover(id, ray.ray.at(3, new THREE.Vector3()));
+  renderer.domElement.style.cursor = id ? 'pointer' : '';
+});
+renderer.domElement.addEventListener('pointerleave', () => cooks.hover(null));
+
 // Click a cook in the overview to open its panel (a drag is an orbit, not a click).
 const down = new THREE.Vector2();
 renderer.domElement.addEventListener('pointerdown', (e) => down.set(e.clientX, e.clientY));
@@ -556,17 +581,14 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     return;
   }
   const rect = renderer.domElement.getBoundingClientRect();
-  const ndc = new THREE.Vector2(
-    ((e.clientX - rect.left) / rect.width) * 2 - 1,
-    -((e.clientY - rect.top) / rect.height) * 2 + 1,
-  );
-  const ray = new THREE.Raycaster();
-  ray.setFromCamera(ndc, camera);
+  const ray = rayAt(e);
   const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
   const id = cooks.pick(ray) ?? (touch ? cooks.pickNear(at, view(), 28) : null);
   const board = boardNames.find((name) => boards[name].isHit(ray));
-  if (id) openPanel(id);
-  else if (board) toggleBoard(board);
+  if (id) {
+    cooks.greet(id, camera.position);
+    openPanel(id);
+  } else if (board) toggleBoard(board);
   else {
     closePanel();
     overlay.boardOpen.value = null;
@@ -633,6 +655,7 @@ renderer.setAnimationLoop((now) => {
   fog.near = Math.max(28, rig.distance + 10);
   fog.far = fog.near + 32;
   const animStart = performance.now();
+  cooks.setWalker(rig.mode === 'walk' ? rig.feet : null);
   cooks.update(dt);
   perfAnim += performance.now() - animStart;
   let ringing = false;

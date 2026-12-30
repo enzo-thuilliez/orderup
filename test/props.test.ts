@@ -24,7 +24,8 @@ describe('atlas', () => {
 describe('loadProps', () => {
   it('knows every model of the folder', async () => {
     const models = (await readdir(assets)).filter((f) => f.endsWith('.glb'));
-    expect(models.sort()).toEqual(PROP_NAMES.map((n) => `${n}.glb`).sort());
+    // The cooks have their own loader (cookModel.test.ts).
+    expect(models.sort()).toEqual([...PROP_NAMES, 'cook'].map((n) => `${n}.glb`).sort());
   });
 
   it('decodes them in metres, standing on the ground, with atlas coordinates', async () => {

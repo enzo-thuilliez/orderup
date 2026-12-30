@@ -4,14 +4,11 @@
  * vertices: one draw call, and one material for everybody.
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { lookKey, type Look } from '../../logic/look';
 import { palette } from '../../palette';
-import { ATLAS_SIZE } from '../atlas';
 import slots from '../atlas.json';
 
-interface Part {
+export interface Part {
   count: number;
   position: Float32Array;
   normal: Float32Array;
@@ -86,6 +83,14 @@ export class CookModel {
     }
     entry.users++;
     return entry.geometry;
+  }
+
+  /** Height of a look, hat included. */
+  top({ hat }: Look): number {
+    const { position } = this.part(`hat-${hat}`);
+    let top = 0;
+    for (let i = 1; i < position.length; i += 3) top = Math.max(top, position[i]!);
+    return top;
   }
 
   release(look: Look): void {
@@ -172,51 +177,4 @@ function merge(parts: readonly Part[], colors: Look['colors']): THREE.BufferGeom
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
   geometry.setIndex(new THREE.BufferAttribute(index, 1));
   return geometry;
-}
-
-/** `read` returns the bytes of a file in `assets/`. */
-export async function loadCookModel(
-  read: (file: string) => Promise<ArrayBuffer>,
-): Promise<CookModel> {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const { scene } = await loader.parseAsync(await read('cook.glb'), '');
-  scene.updateMatrixWorld(true);
-  const parts = new Map<string, Part>();
-  let bones: BoneRest[] = [];
-  scene.traverse((o) => {
-    if (!(o instanceof THREE.SkinnedMesh)) return;
-    if (!bones.length) {
-      const joints = o.skeleton.bones;
-      bones = joints.map((b) => ({
-        name: b.name,
-        parent: joints.indexOf(b.parent as THREE.Bone),
-        at: new THREE.Vector3().setFromMatrixPosition(b.matrixWorld),
-      }));
-    }
-    parts.set(o.name, readPart(o.geometry as THREE.BufferGeometry));
-  });
-  return new CookModel(bones, parts);
-}
-
-function readPart(geometry: THREE.BufferGeometry): Part {
-  const read = (name: string, size: number): Float32Array => {
-    const a = geometry.getAttribute(name);
-    const out = new Float32Array(a.count * size);
-    for (let i = 0; i < a.count; i++) {
-      for (let c = 0; c < size; c++) out[i * size + c] = a.getComponent(i, c);
-    }
-    return out;
-  };
-  const uv = read('uv', 2);
-  const { count } = geometry.getAttribute('position');
-  return {
-    count,
-    position: read('position', 3),
-    normal: read('normal', 3),
-    shade: read('color', 3),
-    slot: Uint8Array.from({ length: count }, (_, i) => Math.floor(uv[i * 2]! * ATLAS_SIZE)),
-    bone: Uint8Array.from(read('skinIndex', 4)),
-    weight: read('skinWeight', 4),
-    index: Uint32Array.from(geometry.index!.array),
-  };
 }

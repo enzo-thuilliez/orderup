@@ -1,6 +1,5 @@
 import { PROTOCOL_VERSION, type SessionView } from 'orderup-shared';
 import { describe, expect, it } from 'vitest';
-import { limbsFor } from '../src/scene/figure';
 import { hudText } from '../src/ui/hud';
 import { duration, panelModel } from '../src/ui/panel';
 
@@ -81,21 +80,5 @@ describe('hudText', () => {
   });
   it('labels the demo', () => {
     expect(hudText('demo', 4).status).toMatch(/Demo/);
-  });
-});
-
-describe('limbsFor', () => {
-  it('swings legs only while walking', () => {
-    expect(limbsFor('walk', 0.2, false).legSwing).not.toBe(0);
-    expect(limbsFor('chop', 0.2, false).legSwing).toBe(0);
-  });
-  it('lifts the arms forward to work and to carry a plate', () => {
-    expect(limbsFor('chop', 0, false).rightX).toBeLessThan(-1);
-    expect(limbsFor('plate', 0, false).leftX).toBeLessThan(-1.3);
-  });
-  it('raises the arm high to wave, whatever the pose', () => {
-    for (const pose of ['sip', 'stir', 'bell'] as const) {
-      expect(limbsFor(pose, 1, true).rightZ).toBeLessThan(-2);
-    }
   });
 });

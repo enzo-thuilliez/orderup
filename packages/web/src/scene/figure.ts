@@ -7,7 +7,15 @@ import * as THREE from 'three';
 import { popScale, smoothing } from '../logic/anim';
 import { blink, FACES, glance, type Face, type Mood } from '../logic/face';
 import type { Look } from '../logic/look';
-import { play, STILL, type Act, type HeldProp, type Placed, type Played } from '../logic/motions';
+import {
+  play,
+  STILL,
+  type Act,
+  type Carry,
+  type HeldProp,
+  type Placed,
+  type Played,
+} from '../logic/motions';
 import { blendPose, standing, type Pose } from '../logic/pose';
 import { stepSpring, type Spring } from '../logic/spring';
 import { bonesOf, type HeldProps } from './cook/heldProps';
@@ -26,19 +34,20 @@ const FACE_RATE = 20;
 const PROP_IN = 0.24;
 const PROP_OUT = 0.1;
 
-/** Total height with a toque, and without: labels go above. */
-export const COOK_HEIGHT = 2.12;
-
 export interface Frame {
   /** Seconds, on this cook's own clock. */
   t: number;
   /** Seconds since the last frame. 0 snaps to the pose. */
   dt: number;
-  /** Seconds since the act started, for the ones that play once. */
+  /** Seconds into the act, when it has to start at a given moment. */
   since?: number;
   /** Ground speed in metres per second. */
   speed?: number;
-  carry?: 'plate' | 'mug' | null;
+  carry?: Carry;
+  /** Overrides the face of the act. */
+  mood?: Mood | null;
+  /** 0 to 1: how much it bends to keep its hat under a door. */
+  duck?: number;
   /** Hold one good pose (prefers-reduced-motion). */
   still?: boolean;
 }
@@ -87,10 +96,12 @@ export class CookFigure {
     left: { at: new THREE.Vector3(), on: false, weight: 0 },
   };
   private readonly gaze = { x: 0, y: 0 };
-  private readonly look2 = { at: new THREE.Vector3(), on: false, weight: 0, yaw: 0, pitch: 0 };
+  private readonly looking = { at: new THREE.Vector3(), on: false, weight: 0, yaw: 0, pitch: 0 };
   private readonly trail = { hat: trail(), cloth: trail() };
   private hop: Spring = { x: 0, v: 0 };
   private stillKey = '';
+  private duck = 0;
+  private walked = 0;
 
   constructor(
     readonly look: Look,
@@ -115,6 +126,11 @@ export class CookFigure {
     this.stillKey = '';
   }
 
+  /** Top of the hat, from the feet, before `root.scale`. Labels go above. */
+  get top(): number {
+    return this.model?.top(this.look) ?? 2;
+  }
+
   /** Move a hand to a point of the world, over what the act does with it. `null` lets it go. */
   reach(side: 'right' | 'left', point: THREE.Vector3 | null): void {
     const r = this.reaching[side];
@@ -122,10 +138,18 @@ export class CookFigure {
     if (point) r.at.copy(point);
   }
 
+  /** Where a palm is in the world. */
+  handAt(side: 'right' | 'left'): THREE.Vector3 {
+    const at = new THREE.Vector3();
+    if (!this.rig) return at;
+    this.root.updateWorldMatrix(true, false);
+    return this.rig.palmAt(side, at).applyMatrix4(this.root.matrixWorld);
+  }
+
   /** Turn the head and the eyes to a point of the world. `null` goes back to the work. */
   lookAt(point: THREE.Vector3 | null): void {
-    this.look2.on = point !== null;
-    if (point) this.look2.at.copy(point);
+    this.looking.on = point !== null;
+    if (point) this.looking.at.copy(point);
   }
 
   /** A little bounce, for a click. */
@@ -143,18 +167,26 @@ export class CookFigure {
     if (!rig) return;
     if (still) {
       const key = `${act}:${frame.carry}:${this.reaching.right.on}:${this.reaching.left.on}`;
-      if (key === this.stillKey && !this.look2.on && !this.reaching.right.on) return;
+      if (key === this.stillKey && !this.looking.on && !this.reaching.right.on) return;
       this.stillKey = key;
     } else this.stillKey = '';
 
-    const since = frame.since ?? this.actAge;
+    const speed = Math.max(0.3, (frame.speed ?? 2.3) / (this.root.scale.x || 1));
+    // Counted in metres, so that a change of speed doesn't make the feet jump.
+    this.walked += speed * dt;
+    const t = act === 'walk' ? this.walked / speed : frame.t;
     const played = play(act, {
-      t: still ? (STILL[act] ?? 0) : ONCE.has(act) ? since : frame.t,
+      t: still ? (STILL[act] ?? 0) : (frame.since ?? (ONCE.has(act) ? this.actAge : t)),
       commis: this.commis,
-      speed: (frame.speed ?? 2.3) / (this.root.scale.x || 1),
+      speed,
       carry: frame.carry ?? null,
     });
     this.played = played;
+    if (frame.mood) played.mood = frame.mood;
+    this.duck = still ? 0 : (frame.duck ?? 0);
+    played.pose.spine.pitch += this.duck * 0.3;
+    played.pose.head.pitch += this.duck * 0.32;
+    played.pose.hips.y -= this.duck * 0.05;
 
     // Into a new act at an easy pace, then on the beat.
     const k = dt > 0 ? Math.min(1, this.actAge / BLEND) : 1;
@@ -214,11 +246,13 @@ export class CookFigure {
       const p = tmp.copy(r.at).applyMatrix4(inverse.copy(this.root.matrixWorld).invert());
       const h = pose[side];
       const w = r.weight;
+      const holding = h.hold > 0.5 || this.gripping(side);
       h.out += ((side === 'right' ? -p.x : p.x) - h.out) * w;
       h.y += (p.y - h.y) * w;
       h.z += (p.z - pose.step - h.z) * w;
       h.hold += (1 - h.hold) * w;
-      if (w > 0.4) {
+      // A hand that holds something keeps it upright.
+      if (w > 0.4 && !holding) {
         const flat = Math.hypot(p.x, p.z) || 1;
         const out = (side === 'right' ? -p.x : p.x) / flat;
         h.fingers = [out * 0.6, (p.y - 0.95) * 0.8, p.z / flat];
@@ -228,8 +262,12 @@ export class CookFigure {
     }
   }
 
+  private gripping(side: 'right' | 'left'): boolean {
+    return side === 'right' && this.played?.props.mug !== undefined;
+  }
+
   private lookWorld(dt: number): void {
-    const l = this.look2;
+    const l = this.looking;
     l.weight += ((l.on ? 1 : 0) - l.weight) * (dt > 0 ? smoothing(6, dt) : 1);
     if (l.weight < 0.01) {
       l.yaw = l.pitch = 0;
@@ -258,7 +296,7 @@ export class CookFigure {
     const a = dt > 0 ? smoothing(FACE_RATE, dt) : 1;
     const f = this.face;
     for (const key of Object.keys(want) as (keyof Face)[]) f[key] += (want[key] - f[key]) * a;
-    const l = this.look2;
+    const l = this.looking;
 
     const head = rig.bone('head');
     if (l.weight >= 0.01) {
@@ -318,7 +356,7 @@ export class CookFigure {
     hat.applyQuaternion(quaternion.setFromRotationMatrix(head.matrixWorld).invert());
     const puff = rig.bone('puff');
     puff.quaternion.setFromEuler(euler.set(clamp(hat.z * 1.9, 0.42), 0, clamp(-hat.x * 1.9, 0.42)));
-    const tall = 1 + clamp(hat.y * 1.6, 0.2);
+    const tall = 1 + clamp(hat.y * 1.6, 0.2) - this.duck * 0.3;
     puff.scale.set(1 / Math.sqrt(tall), tall, 1 / Math.sqrt(tall));
     puff.updateMatrix();
 

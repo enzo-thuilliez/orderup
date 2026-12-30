@@ -6,7 +6,7 @@
  * Every loop is built the same way: anticipate, act, settle. Body parts don't move together: the
  * hips lead, the chest and the head follow, the hands come last.
  */
-import type { Motion } from './anim';
+import type { Carry as AnimCarry, Motion } from './anim';
 import { BELL_PERIOD } from './anim';
 import type { Mood } from './face';
 import { COOK_SCALE, standing, type HandPose, type Pose, type Vec } from './pose';
@@ -29,7 +29,9 @@ export type Act =
   | 'take' // chef: takes it, with a nod
   | 'chat' // on a break, with someone
   | 'clink'
+  | 'proud' // the plate is on the pass
   | 'dizzy' // the turn failed
+  | 'sorry' // it still has
   | 'wave'
   | 'bow'
   | 'thumbs';
@@ -53,6 +55,9 @@ export type HeldProp =
   | 'card'
   | 'tomato'
   | 'bell';
+
+/** What a cook brings along when it walks. */
+export type Carry = AnimCarry | 'ticket';
 
 /** Something that is not fixed to a hand. Missing numbers are 0, and 1 for the sizes. */
 export interface Placed {
@@ -156,7 +161,7 @@ export interface Stage {
   /** Metres per second over the size of the cook: how fast the ground goes by. */
   speed?: number;
   /** Carries the finished plate, or its mug. */
-  carry?: 'plate' | 'mug' | null;
+  carry?: Carry;
 }
 
 export function play(act: Act, stage: Stage): Played {
@@ -219,6 +224,16 @@ const ACTS: Record<Act, Player> = {
       out.mood = 'happy';
     }
     if (carry === 'mug') holdMug(out, 0);
+    if (carry === 'ticket') {
+      hand(pose, 'right', {
+        out: 0.2,
+        y: 0.9,
+        z: 0.33,
+        fingers: [-0.3, 1, 0.45],
+        palm: [-0.35, 0, -0.8],
+      });
+      out.props = { ticket: {} };
+    }
   },
 
   chop(out, t, { commis }) {
@@ -765,6 +780,7 @@ const ACTS: Record<Act, Player> = {
 
   cheer(out, t) {
     const { pose } = out;
+    out.props = { plate: { y: TOP, z: 0.54 } };
     // Down, up in the air, land, and two pumps of the fist.
     const crouch = keys(t, [
       [0, 0],
@@ -799,6 +815,63 @@ const ACTS: Record<Act, Player> = {
       elbow: 0.6 + arms * 0.4,
     });
     out.mood = 'happy';
+  },
+
+  proud(out, t) {
+    const { pose } = out;
+    // Hands on the hips; now and then an open hand shows the plate.
+    const c = t % 6.5;
+    const show = keys(c, [
+      [2.6, 0],
+      [3.1, 1],
+      [4.6, 1],
+      [5.2, 0],
+    ]);
+    alive(pose, t, 1.2);
+    pose.spine.pitch -= 0.06 - show * 0.1;
+    pose.spine.yaw = -show * 0.12;
+    pose.head.pitch = -0.04 + show * 0.12;
+    pose.head.roll = wave(t, 3.4) * 0.07;
+    both(pose, {
+      out: 0.33,
+      y: 0.73,
+      z: 0.13,
+      fingers: [-0.75, 0.05, 0.4],
+      palm: [-0.5, 0, -0.9],
+      elbow: 1,
+    });
+    hand(pose, 'right', {
+      out: 0.33 - show * 0.05,
+      y: 0.73 + show * 0.34,
+      z: 0.13 + show * 0.24,
+      fingers: [-0.75 + show * 0.65, 0.05, 0.4 + show * 0.6],
+      palm: [-0.5 + show * 0.3, show, -0.9 + show * 0.9],
+      elbow: 1 - show * 0.5,
+    });
+    out.props = { plate: { y: TOP, z: 0.54 } };
+    out.mood = 'happy';
+  },
+
+  sorry(out, t) {
+    const { pose } = out;
+    // Shoulders down, a hand behind the head: it needs you.
+    const rub = Math.sin(t * 5) * pulse(t, 3.6, 0.6);
+    alive(pose, t, 0.7);
+    pose.hips.y -= 0.015;
+    pose.spine.pitch = 0.09;
+    pose.spine.roll += 0.05;
+    pose.head.pitch = 0.05 + wave(t, 4.2) * 0.04;
+    pose.head.yaw = wave(t, 5.4) * 0.22;
+    pose.head.roll = 0.11;
+    hand(pose, 'right', {
+      out: 0.4,
+      y: 1.24 + rub * 0.015,
+      z: -0.02,
+      fingers: [-0.5, 0.8, -0.35],
+      palm: [-0.9, -0.3, 0],
+      elbow: 1,
+    });
+    out.mood = 'upset';
   },
 
   sip(out, t) {

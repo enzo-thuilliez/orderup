@@ -51,12 +51,15 @@ def round_head(angle, y, off=0.0):
 
 
 def skull():
-    n, rings = 30, 15
+    n, rings = 28, 15
     rows = []
     for i in range(1, rings):
         y = CENTRE_Y - HALF * cos(pi * i / rings)
         rows.append([round_head(2 * pi * j / n, y) for j in range(n)])
-    head = grid(rows, "skin", True, (0, CENTRE_Y - HALF, 0), (0, CENTRE_Y + HALF, 0)).outward()
+        # Every hat covers the rest.
+        if y > HAT_Y + 0.02:
+            break
+    head = grid(rows, "skin", True, (0, CENTRE_Y - HALF, 0)).outward((0, CENTRE_Y, 0))
     # Soft blush, whatever the skin.
     for i, (x, y, z) in enumerate(head.verts):
         d = ((abs(x) - 0.215) / 0.085) ** 2 + ((y - 1.285) / 0.062) ** 2
@@ -147,7 +150,7 @@ def face():
     # Laid at its own height: the chin goes back, a turned smile would sink into it.
     frown = [(0.050 * cos(a), 0.030 * sin(a) - 0.020) for a in np.linspace(0.22, pi - 0.22, 9)]
     parts.append(stroke(frown, 0.0100, "mouth", MOUTH, "frown"))
-    wobble = [(x, 0.011 * sin(x * 95 + 0.4)) for x in np.linspace(-0.062, 0.062, 13)]
+    wobble = [(x, 0.011 * sin(x * 95 + 0.4)) for x in np.linspace(-0.062, 0.062, 11)]
     parts.append(stroke(wobble, 0.0095, "mouth", MOUTH, "wobble"))
 
     # A wide open smile: teeth above, tongue below.
@@ -175,7 +178,7 @@ HAT_Y = 1.545
 def shell(hairline, thick, slot="hair", n=48, top=HAT_Y + 0.035):
     """A coat of hair from the hat down to `hairline(angle)`, rolled under at its edge."""
     rows = []
-    for t, k in ((0, 0.75), (0.35, 0.95), (0.70, 1.0), (0.90, 0.88), (1.0, 0.45), (0.97, -0.12)):
+    for t, k in ((0, 0.25), (0.35, 0.85), (0.70, 1.0), (0.90, 0.88), (1.0, 0.45), (0.97, -0.12)):
         row = []
         for i in range(n):
             a = 2 * pi * i / n
@@ -256,14 +259,14 @@ def hairstyles():
 
     styles["tail"] = join(neat, tail.skin(swing), tie(1.425, -0.355))
 
-    curls = [shell(lambda a: HAT_Y - 0.03 - 0.10 * smooth(0.8, 1.1, abs(a)), lambda a: 0.02)]
+    curls = [shell(lambda a: HAT_Y - 0.03 - 0.10 * smooth(0.8, 1.1, abs(a)) - 0.16 * smooth(1.75, 2.3, abs(a)), lambda a: 0.02)]
     for a, y, r in (
         (0.98, 1.50, 0.066), (1.20, 1.40, 0.078), (1.62, 1.46, 0.088), (1.75, 1.33, 0.082),
         (2.25, 1.42, 0.092), (2.35, 1.28, 0.080), (2.85, 1.38, 0.092), (2.95, 1.25, 0.078),
         (0.62, 1.545, 0.048), (0.22, 1.552, 0.046),
     ):
         for k in (-1, 1):
-            curls.append(ball(r, r * 0.92, r, "hair", 8, 6).move(*around(k * a, y, 0.004)))
+            curls.append(ball(r, r * 0.92, r, "hair", 8, 5).move(*around(k * a, y, 0.004)))
     styles["curls"] = join(*curls).bone("head")
     return styles
 
@@ -283,8 +286,8 @@ def moustache():
 def beard():
     """From one sideburn to the other: down the cheeks and all around the chin."""
     n = 32
-    upper = curve([(0, 1.212), (0.30, 1.222), (0.62, 1.288), (0.92, 1.375), (1.20, 1.455)])
-    lower = curve([(0, 1.090), (0.80, 1.092), (1.10, 1.120), (1.40, 1.240)])
+    upper = curve([(0, 1.212), (0.30, 1.222), (0.62, 1.288), (0.92, 1.375), (1.20, 1.450), (1.36, 1.470)])
+    lower = curve([(0, 1.090), (0.80, 1.092), (1.02, 1.130), (1.20, 1.235), (1.36, 1.420)])
     rows = []
     for t, k in ((0, -0.10), (0.05, 0.60), (0.22, 1.0), (0.50, 1.12), (0.78, 1.05), (0.95, 0.75),
                  (1.0, 0.1)):
