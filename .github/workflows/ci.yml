@@ -56,10 +56,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # GitHub is often short of Apple silicon machines (macos-latest) and cancels a job that
-        # waits 15 minutes for one, so only one of the two macOS tests asks for them.
+        # macOS on Apple silicon has its own job, at the end of this file.
         include:
-          - { os: macos-latest, node: '24' }
           - { os: macos-26-intel, node: '22.13.0' }
           - { os: windows-latest, node: '24' }
           - { os: windows-latest, node: '22.13.0' }
@@ -112,3 +110,20 @@ jobs:
           for result in $RESULTS; do
             [ "$result" = success ] || exit 1
           done
+
+  # Not needed by ci-pass: GitHub is often short of Apple silicon machines, and cancels a job that
+  # waits 15 minutes for one. Check its result before a release (docs/releasing.md).
+  smoke-apple-silicon:
+    name: smoke (macos-latest, node 24)
+    needs: ci
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: orderup-cli-tarball
+          path: pack
+      - run: node scripts/smoke-pack.mjs pack/orderup-cli-*.tgz
