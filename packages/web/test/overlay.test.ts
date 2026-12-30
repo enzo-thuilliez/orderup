@@ -44,6 +44,8 @@ const setup = (over: Partial<OverlayOptions> = {}) =>
     onPick,
     onPickKitchen,
     onLeaveKitchen,
+    onBoard: () => {},
+    onWalk: () => {},
     alerts: {
       onTest: () => {},
       requestPermission: () => Promise.resolve('denied'),
@@ -356,7 +358,7 @@ describe('cook panel', () => {
     await drawn();
     expect(find('.terminal').textContent).toContain('Tasty');
 
-    const select = find<HTMLSelectElement>('.panel-tabs select');
+    const select = find<HTMLSelectElement>('.panel-commis select');
     select.value = 'c1';
     select.dispatchEvent(new Event('change', { bubbles: true }));
     await effects();
@@ -448,7 +450,7 @@ describe('needs you', () => {
     const cook = { id: 's1', name: 'app', since: 0, problem: 'Rate limit reached' };
     overlay.update(new Map([['s1', session()]]), [cook], 65_000);
     await drawn();
-    expect(find('.needs-you').textContent).toBe('Needs you (1)appRate limit reached1m 05s');
+    expect(find('.needs-you').textContent).toBe('Needs you 1Napp1m 05sRate limit reached');
     find<HTMLButtonElement>('.needs-you button').click();
     expect(onPick).toHaveBeenCalledWith('s1');
   });

@@ -3,52 +3,59 @@
 .changes {
   flex: 1;
   min-height: 0;
-  padding: 10px 14px;
+  margin: 12px 20px 14px;
   overflow: auto;
   overflow-wrap: anywhere;
 }
 .terminal,
 .changes .diff {
-  font:
-    12px/1.5 ui-monospace,
-    Menlo,
-    Consolas,
-    monospace;
+  font: 500 12.5px/1.6 var(--font-print);
+  font-stretch: 75%;
 }
+/* The one dark thing on the page: a real terminal. */
 .terminal {
+  padding: 14px 16px;
+  border-radius: 6px;
+  color: var(--paper);
   background: var(--ink);
-  color: var(--ticket);
 }
 .terminal:focus-visible,
 .changes:focus-visible {
-  outline: 2px solid var(--brass);
-  outline-offset: -2px;
+  outline-offset: 0;
 }
 .terminal p {
-  margin: 0 0 10px;
+  margin: 0 0 12px;
+  font: 400 14px/1.5 var(--font-body);
   white-space: pre-wrap;
 }
-.terminal-note {
-  opacity: 0.75;
-  font-style: italic;
+.terminal .terminal-note {
+  color: color-mix(in srgb, var(--paper) 78%, var(--ink));
 }
 .entry-prompt {
-  padding-left: 8px;
-  border-left: 3px solid var(--brass);
+  padding-left: 10px;
+  border-left: 3px solid var(--tape);
+}
+.entry-tool > .icon {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 4px;
+  color: var(--tape);
+  vertical-align: -2px;
 }
 .entry-name {
-  color: var(--brass);
-  font-weight: 700;
+  color: var(--tape);
+  font-weight: 800;
 }
 .entry-result {
-  margin: 0 0 10px;
-  padding-left: 14px;
-  opacity: 0.8;
+  margin: 0 0 12px;
+  padding-left: 22px;
+  color: color-mix(in srgb, var(--paper) 78%, var(--ink));
 }
 .entry-error {
-  padding-left: 11px;
-  border-left: 3px solid var(--tomato);
-  opacity: 1;
+  padding-left: 19px;
+  border-left: 3px solid var(--paper);
+  color: var(--paper);
 }
 .entry-result summary {
   cursor: pointer;
@@ -63,36 +70,30 @@
 }
 .diff span {
   display: block;
-  padding: 0 4px;
+  padding: 0 6px;
 }
 .diff-in {
-  background: rgb(124 163 74 / 0.3);
+  background: color-mix(in srgb, var(--blue-light) 34%, transparent);
 }
 .diff-out {
-  background: rgb(217 83 58 / 0.28);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, currentcolor 55%, transparent);
 }
 .diff-file {
-  font-weight: 700;
+  font-weight: 800;
 }
 .diff-place {
-  opacity: 0.7;
+  opacity: 0.75;
 }
 .changes-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
-}
-.changes-head button {
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
+  font-weight: 600;
 }
 .changes ul {
-  margin: 8px 0;
+  margin: 10px 0;
   padding: 0;
   list-style: none;
 }
@@ -100,7 +101,12 @@
   display: flex;
   justify-content: space-between;
   gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  font: 500 13px/1.4 var(--font-print);
+  font-stretch: 75%;
 }
 .changes li small {
   flex: none;
+  font-size: 12px;
 }

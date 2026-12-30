@@ -2,6 +2,7 @@
 import type { CookChangesError, CookLogEntry } from 'orderup-shared';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { CookDesk, CookRef } from '../net/cookDesk';
+import { Icon, toolIcon } from './icons';
 import './cookLog.css';
 
 export function Terminal({ desk, cook }: { desk: CookDesk; cook: CookRef }) {
@@ -49,7 +50,8 @@ function Entry({ entry }: { entry: CookLogEntry }) {
       );
     case 'tool':
       return (
-        <div>
+        <div class="entry-tool">
+          <Icon name={toolIcon(entry.tool)} />
           <span class="entry-name">{entry.tool}</span> {entry.target}
           {entry.diff && <Diff text={entry.diff} />}
         </div>
@@ -113,7 +115,8 @@ export function Changes({ desk, cook }: { desk: CookDesk; cook: CookRef }) {
     <div class="changes" tabIndex={0} role="region" aria-label="Changes">
       <div class="changes-head">
         <span role="status">{summary(reply)}</span>
-        <button type="button" disabled={!reply} onClick={ask}>
+        <button type="button" class="btn" disabled={!reply} onClick={ask}>
+          <Icon name="refresh" />
           Refresh
         </button>
       </div>

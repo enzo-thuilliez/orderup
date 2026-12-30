@@ -28,6 +28,12 @@
 
   --shadow-paper: drop-shadow(0 1px 0 rgb(14 28 87 / 0.18))
     drop-shadow(0 6px 10px rgb(14 28 87 / 0.28));
+  /* The steel rail across the top. */
+  --rail: calc(52px + env(safe-area-inset-top, 0px));
+  /* A line you can still see on paper. */
+  --line: color-mix(in srgb, var(--ink) 22%, var(--paper));
+  /* Paper under the pointer. */
+  --paper-hover: color-mix(in srgb, var(--tape) 24%, var(--paper));
 
   /* Paper lands fast and settles. */
   --fast: 120ms;
@@ -73,7 +79,7 @@
   margin-bottom: 0.55em;
 }
 
-/* Paper torn off a roll. --tear is the size of the teeth. */
+/* Paper torn off a roll, for a picture of paper: the teeth cut whatever is inside. */
 .paper {
   --tear: 6px;
   color: var(--ink);
@@ -85,6 +91,56 @@
 }
 .paper-shadow {
   filter: var(--shadow-paper);
+}
+/*
+ * The same paper for anything with content. The paper and its shadow are drawn behind the content, so the teeth cut
+ * neither the text nor a focus ring, and moving it moves no filter. --tear: size of the teeth.
+ */
+.slip {
+  --tear: 6px;
+  --slip: var(--paper);
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  color: var(--ink);
+}
+.slip::before,
+.slip::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+.slip::before {
+  inset: 0 0 calc(var(--tear) * -1);
+  background: var(--slip);
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tear) + 0.5px) no-repeat,
+    conic-gradient(from 135deg at 50% 0, #0000 0 0, #000 0 90deg, #0000 0) 0 100% /
+      calc(var(--tear) * 2) var(--tear) repeat-x;
+}
+.slip::after {
+  inset: 8px 5px 2px;
+  z-index: -2;
+  box-shadow:
+    0 2px 5px rgb(14 28 87 / 0.35),
+    0 12px 26px rgb(14 28 87 / 0.38);
+}
+/* Hangs from the rail: comes out from behind it, swings, settles. */
+.slip-hang {
+  transform-origin: 50% 0;
+  animation: hang var(--slow) var(--ease-out) backwards;
+}
+@keyframes hang {
+  from {
+    transform: translateY(-105%);
+  }
+  60% {
+    transform: rotate(0.7deg);
+  }
+  82% {
+    transform: rotate(-0.35deg);
+  }
 }
 .perforation {
   height: 0;
@@ -139,10 +195,147 @@
   rotate: -3deg;
 }
 
+/* A state as a round token: its colour and its picture. */
+.token {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--state, var(--tape));
+}
+.token .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.icon {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Buttons: blue does the thing, the outlined one is the other choice, plain ones are tools. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 6px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--paper);
+  font: 600 14px/1.2 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform var(--fast) var(--ease-out);
+}
+.btn:hover {
+  background: var(--paper-hover);
+}
+.btn:active {
+  transform: scale(0.97);
+}
+.btn-primary {
+  border-color: var(--blue);
+  color: var(--paper);
+  background: var(--blue);
+}
+.btn-primary:hover {
+  border-color: var(--blue-deep);
+  background: var(--blue-deep);
+}
+.btn:disabled {
+  border-color: var(--line);
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--ink) 8%, var(--paper));
+  cursor: default;
+}
+.btn-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.btn-icon:hover {
+  background: color-mix(in srgb, var(--tape) 40%, transparent);
+}
+
+/* One cap of a keyboard. */
+.cap {
+  display: inline-block;
+  min-width: 20px;
+  box-sizing: border-box;
+  padding: 3px 5px;
+  border: 1px solid var(--ink-soft);
+  border-bottom-width: 2.5px;
+  border-radius: 5px;
+  color: var(--ink);
+  background: var(--enamel);
+  font: 700 11px/1.1 var(--font-print);
+  font-stretch: 80%;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Behind a dialog. Flat: a blur over the kitchen would cost a pass on every frame. */
+.scrim {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  background: rgb(14 28 87 / 0.5);
+  pointer-events: auto;
+  animation: fade var(--normal) var(--ease-out) backwards;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 :focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--paper);
+}
+
+@media (pointer: coarse) {
+  .btn {
+    min-height: 44px;
+  }
+  .btn-icon {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

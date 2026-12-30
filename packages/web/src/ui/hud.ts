@@ -1,4 +1,4 @@
-/** Heads-up text: connection status, empty kitchen and controls. Pure. */
+/** Heads-up text: connection status, empty kitchen and the first-visit hint. Pure. */
 import { PROTOCOL_VERSION } from 'orderup-shared';
 import type { CameraMode } from '../controls/cameraRig';
 import type { ConnectionStatus } from '../net/store';
@@ -42,14 +42,27 @@ export function hudText(
   }
 }
 
-/** `touch`: no keyboard to walk with, so its keys aren't worth the room. */
-export function helpText(mode: CameraMode, locked: boolean, touch = false): string {
+/** One cap and what it does; no cap for what has none. */
+export interface HintPart {
+  cap?: string;
+  text: string;
+}
+
+/** Just enough to start: `?` has the rest. `touch`: no keyboard, so no caps. */
+export function hintParts(mode: CameraMode, locked: boolean, touch = false): HintPart[] {
   if (mode === 'orbit') {
     return touch
-      ? 'Drag to turn · pinch to zoom · tap a cook for details'
-      : 'Drag to orbit · scroll to zoom · click a cook for details · N next waiting · L list · Tab to walk';
+      ? [{ text: 'Drag to turn' }, { text: 'pinch to zoom' }, { text: 'tap a cook' }]
+      : [
+          { text: 'Drag to turn, click a cook' },
+          { cap: 'N', text: 'who needs you' },
+          { cap: '?', text: 'every shortcut' },
+        ];
   }
-  return locked
-    ? 'WASD walk · Shift run · mouse look · E wave · F cook panel · Tab overview'
-    : 'Click to look around · WASD / arrows walk · E wave · F cook panel · Tab overview';
+  return [
+    locked ? { cap: 'WASD', text: 'walk' } : { text: 'Click to look around' },
+    { cap: 'E', text: 'wave' },
+    { cap: 'F', text: 'open' },
+    { cap: 'Tab', text: 'overview' },
+  ];
 }

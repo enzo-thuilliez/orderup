@@ -1,212 +1,324 @@
-/* Cook panel */
+/* The order ticket of one cook */
 .panel {
   position: absolute;
   z-index: 2;
-  top: 14px;
-  right: 14px;
-  bottom: 60px;
-  width: min(360px, calc(100vw - 28px));
+  top: calc(var(--rail) - 6px);
+  right: 16px;
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
-  background: var(--ticket);
-  color: var(--ink);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
+  width: min(392px, calc(100vw - 32px));
+  max-height: calc(100% - var(--rail) - 16px);
   pointer-events: auto;
-  overflow: hidden;
 }
 .panel[data-wide] {
-  width: min(560px, calc(100vw - 28px));
+  width: min(620px, calc(100vw - 32px));
+  height: calc(100% - var(--rail) - 16px);
+}
+.panel:focus {
+  outline: none;
+  box-shadow: none;
+}
+/* `display` would win over the hidden attribute. */
+.panel[hidden],
+.panel [hidden] {
+  display: none;
 }
 .panel-head {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 14px;
-  background: var(--copper);
-  color: var(--ticket);
+  gap: 10px;
+  flex: none;
+  padding: 24px 10px 12px 20px;
 }
-.panel[data-state='waiting'] .panel-head {
-  background: var(--tomato);
+.panel-head > div {
+  flex: 1;
+  min-width: 0;
 }
 .panel-title {
-  margin: 0;
-  font-size: 18px;
+  margin: 0 0 0 -4px;
+  box-sizing: border-box;
+  font-size: 23px;
 }
 .panel-sub {
-  font-size: 12px;
-  opacity: 0.9;
+  margin-top: 8px;
+  color: var(--ink-soft);
+  font: 500 12px/1.4 var(--font-print);
+  font-stretch: 75%;
+}
+.panel-head .stamp {
+  flex: none;
+  margin-top: 5px;
+  font-size: 13px;
+  animation: stamp-on 260ms var(--ease-out) backwards;
+}
+@keyframes stamp-on {
+  from {
+    opacity: 0;
+    transform: scale(1.7) rotate(6deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.94);
+  }
 }
 .panel-close {
+  margin: -4px 0 0;
+}
+
+/* Tabs, with a bar that slides under the open one */
+.panel-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  flex: none;
+  margin: 0 20px;
+  border-bottom: 2px dashed var(--line);
+}
+.panel-tabs button {
+  height: 38px;
+  padding: 0;
   border: 0;
+  color: var(--ink-soft);
   background: none;
-  color: inherit;
-  font-size: 22px;
-  line-height: 1;
+  font: 600 14px/1 var(--font-body);
   cursor: pointer;
 }
-.panel-body {
-  flex: 1;
-  overflow: auto;
-  padding: 6px 14px 12px;
+.panel-tabs button:hover,
+.panel-tabs button[aria-pressed='true'] {
+  color: var(--ink);
 }
-.panel-section h3 {
-  margin: 12px 0 4px;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  opacity: 0.6;
+.panel-tabs i {
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: calc(100% / 3);
+  height: 4px;
+  background: var(--blue);
+  transition: transform var(--normal) var(--ease-out);
 }
-.state {
-  font-weight: 700;
-}
-.state-waiting {
-  color: var(--tomato);
-}
-.activity,
-.commis-row {
+.panel-commis {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding: 10px 20px 0;
+  font-size: 13px;
 }
-.activity .target {
-  word-break: break-all;
+.panel-commis select {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--paper);
+  font: 500 14px/1 var(--font-body);
 }
-.tool {
-  padding: 0 6px;
-  border-radius: 5px;
-  background: var(--ink);
-  color: var(--ticket);
-  font-size: 12px;
-  font-weight: 600;
+
+.panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 14px 20px 10px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
-.muted {
-  opacity: 0.65;
+.panel-body .state {
+  margin: 0;
+  font: 700 17px/1.3 var(--font-body);
 }
-.small {
-  font-size: 12px;
-  margin-top: 12px;
+.activity {
+  display: grid;
+  grid-template-columns: 18px auto 1fr;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--enamel);
 }
-.context-text {
+.activity b,
+.item b {
+  font: 700 13px/1.3 var(--font-print);
+  font-stretch: 75%;
+}
+.activity-time {
+  justify-self: end;
+  color: var(--ink-soft);
+  font: 500 12px/1 var(--font-print);
+  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
 }
-.context-bar {
-  height: 8px;
-  margin: 5px 0;
-  border-radius: 4px;
-  background: rgb(59 42 31 / 0.15);
+.panel code {
+  font: 500 12.5px/1.45 var(--font-print);
+  font-stretch: 75%;
+  overflow-wrap: anywhere;
+}
+.activity code {
+  grid-column: 1 / -1;
+}
+
+.panel-section {
+  margin-top: 16px;
+}
+.panel-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 7px;
+  font: 700 12px/1.2 var(--font-print);
+  font-stretch: 75%;
+}
+.panel-section h3::after {
+  content: '';
+  flex: 1;
+  border-top: 2px dashed var(--line);
+}
+/* `3x Edit  src/a.ts`, as the items of an order */
+.item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+  font: 500 13px/1.4 var(--font-print);
+  font-stretch: 75%;
+}
+.item .icon {
+  align-self: center;
+  width: 15px;
+  height: 15px;
+}
+.item > span:last-child {
+  flex: 1;
   overflow: hidden;
-}
-.context-bar div {
-  height: 100%;
-  background: var(--brass);
-}
-.context-bar.nearly-full div {
-  background: var(--tomato);
-}
-.tokens {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px 12px;
-  margin: 0;
-}
-.tokens dd {
-  margin: 0;
+  color: var(--ink-soft);
   text-align: right;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.panel:focus {
-  outline: none;
+.item-count {
+  min-width: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
+.context-text {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font: 500 13px/1.3 var(--font-print);
+  font-stretch: 75%;
+}
+.context .small {
+  margin-top: 5px;
+}
+
+/* The bill */
+.tokens {
+  margin: 0;
+  font: 500 13px/1.6 var(--font-print);
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+}
+.total {
+  display: flex;
+  justify-content: space-between;
+  margin: 10px 0 4px;
+  padding-top: 13px;
+  border-top: 2px solid var(--ink);
+  font: 800 22px/1 var(--font-print);
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+}
+.total > * {
+  font-weight: 800;
+  transform: scaleY(1.45);
+}
+.total b {
+  text-transform: none;
+}
+.panel .small {
+  margin: 14px 0 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.panel .small + .small {
+  margin-top: 4px;
+}
+
 .panel-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 10px 14px 12px;
-  border-top: 1px dashed var(--ink);
+  flex: none;
+  gap: 8px;
+  padding: 12px 20px 14px;
+  border-top: 2px dashed var(--line);
 }
+/* The last one is the one you came for. */
 .panel-actions button {
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--copper);
-  color: var(--ticket);
-  font: inherit;
-  font-weight: 600;
+  flex: 1 1 auto;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 6px 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--paper);
+  font: 600 14px/1.2 var(--font-body);
   cursor: pointer;
+  transition: transform var(--fast) var(--ease-out);
+}
+.panel-actions button:hover {
+  background: var(--paper-hover);
+}
+.panel-actions button:active {
+  transform: scale(0.98);
+}
+.panel-actions button:nth-of-type(2) {
+  flex-grow: 2;
+  border-color: var(--blue);
+  color: var(--paper);
+  background: var(--blue);
+}
+.panel-actions button:nth-of-type(2):hover {
+  background: var(--blue-deep);
 }
 .panel-actions p {
   flex-basis: 100%;
-  margin: 2px 0 0;
-  font-size: 12px;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
 }
-@media (max-width: 760px) and (orientation: portrait) {
-  /* The panel is a sheet: the cook stays in view above it. */
-  .panel,
-  .panel[data-wide] {
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    width: auto;
-    max-height: 55vh;
-    border-radius: 14px 14px 0 0;
-  }
-}
-/* `display` would win over the hidden attribute. */
-.panel [hidden] {
-  display: none;
-}
-.panel-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 8px 14px;
-}
-.panel-tabs button,
-.panel-tabs select {
-  padding: 4px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.panel-tabs select {
-  max-width: 160px;
-  margin-left: auto;
-  border: 1px solid var(--steel);
-}
-.panel-tabs button[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--ticket);
-  font-weight: 600;
-}
-.chef-card {
-  bottom: auto;
-}
+
+/* An order for the head chef, or a word on their report */
 .talk {
   display: grid;
-  gap: 6px;
-  padding: 10px 14px 12px;
-  border-top: 1px dashed var(--ink);
+  flex: none;
+  gap: 10px;
+  padding: 14px 20px 16px;
+  border-top: 2px dashed var(--line);
 }
 .talk textarea {
   min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--steel);
-  border-radius: 8px;
-  background: transparent;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
   color: inherit;
-  font: inherit;
+  background: var(--enamel);
+  /* Under 16px a phone zooms into the box. */
+  font: 400 16px/1.4 var(--font-body);
   resize: vertical;
+}
+.talk textarea::placeholder {
+  color: var(--ink-soft);
 }
 .talk p {
   margin: 0;
-  color: var(--tomato);
+  padding-left: 10px;
+  border-left: 4px solid var(--ink);
   font-weight: 600;
 }
 .talk-actions {
@@ -214,30 +326,46 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12px;
+  color: var(--ink-soft);
+  font-size: 13px;
 }
-.talk button {
-  padding: 6px 14px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--copper);
-  color: var(--ticket);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
+
+@media (max-width: 760px) {
+  /* A sheet: the cook stays in view above it. */
+  .panel,
+  .panel[data-wide] {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    height: auto;
+    max-height: 56dvh;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation-name: sheet-up;
+  }
+  .panel[data-wide] {
+    height: 72dvh;
+    max-height: 72dvh;
+  }
+  .panel.slip::before {
+    inset: calc(var(--tear) * -1) 0 0;
+    transform: scaleY(-1);
+  }
+  .panel-head {
+    position: relative;
+    padding-block: 20px 8px;
+    touch-action: none;
+  }
+  .panel-tabs button {
+    height: 44px;
+  }
+  .panel-actions button {
+    min-height: 44px;
+  }
 }
-.talk button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.panel-head :focus-visible {
-  outline: 2px solid var(--cream);
-  outline-offset: -2px;
-}
-.panel-tabs :focus-visible,
-.talk :focus-visible,
-.panel-actions :focus-visible {
-  outline: 2px solid var(--copper);
-  outline-offset: 2px;
+@keyframes sheet-up {
+  from {
+    transform: translateY(105%);
+  }
 }

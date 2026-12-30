@@ -32,7 +32,9 @@ describe('panelModel', () => {
     expect(m.title).toBe('orderup');
     expect(m.subtitle).toBe('Observed · orderup');
     expect(m.activity).toEqual({ tool: 'Edit', target: 'packages/web/src/main.ts', for: '1m 05s' });
-    expect(m.tokens[0]).toEqual({ label: 'Total', value: '42k' });
+    expect(m.tokens[0]).toEqual({ label: 'Input', value: '1.2k' });
+    expect(m.total).toBe(42_000);
+    expect(m.stamp).toBe('Cooking');
     expect(m.commis).toEqual([
       { name: 'Explore', doing: 'Grep · SessionView' },
       { name: 'commis', doing: 'done' },

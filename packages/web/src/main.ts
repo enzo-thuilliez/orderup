@@ -1,4 +1,5 @@
 import type { RecapResponse, ReportCard, RepoSummary, SessionView } from 'orderup-shared';
+import { effect } from '@preact/signals';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Chimes } from './audio/chimes';
@@ -29,6 +30,7 @@ import {
 import { ROOM } from './logic/layout';
 import { needsYou, nextWaiting, trackWaiting } from './logic/needsYou';
 import { frameDue, frameInterval } from './logic/pace';
+import { freeRoom } from './logic/room';
 import { loadSettings, saveSettings } from './logic/settings';
 import { Connection, readCommandToken, socketUrl } from './net/connection';
 import { CookDesk, isTalkingChef } from './net/cookDesk';
@@ -47,10 +49,12 @@ import { Table } from './scene/table';
 import { WallBoard } from './scene/wallBoard';
 import { applyTheme } from './theme';
 import './theme.css';
-import { helpText, hudText } from './ui/hud';
+import { hintParts, hudText } from './ui/hud';
 import { cardNotification, notificationText, Notifier } from './ui/notifier';
 import { Overlay } from './ui/overlay';
 
+/** How close (px) to a cook the mouse has to be. */
+const HOVER_PIXELS = 26;
 /** How close (m) a cook must be to the spot in front of the walker to be waved at or opened. */
 const REACH = 2.4;
 
@@ -148,6 +152,11 @@ const overlay = new Overlay(overlayRoot, {
   onPick: (id) => visit(id),
   onPickKitchen: (id) => openKitchen(id),
   onLeaveKitchen: () => openKitchen(undefined),
+  onBoard: (name) => toggleBoard(name),
+  onWalk: () => {
+    closePanel();
+    rig.toggle();
+  },
   alerts: {
     onTest: () => chimes.play('bell', overlay.settings.value.volume),
     requestPermission: () => notifier.request(),
@@ -329,6 +338,7 @@ function refresh(): void {
           name: kitchenName(kitchenId),
           elsewhere: waitingCount(all) - waitingCount(shown.values()),
         };
+  overlay.link.value = state.status;
   overlay.hud.value = hudText(state.status, picking ? all.length : shown.size, {
     serverProtocol: state.serverProtocol,
     picking,
@@ -449,7 +459,7 @@ overlayRoot.addEventListener('click', (e) => {
 const touchQuery = window.matchMedia('(hover: none) and (pointer: coarse)');
 const updateHelp = () => {
   overlay.mode.value = rig.mode;
-  overlay.help.value = helpText(rig.mode, rig.locked, touchQuery.matches);
+  overlay.hint.value = hintParts(rig.mode, rig.locked, touchQuery.matches);
 };
 rig.onChange(updateHelp);
 touchQuery.addEventListener('change', updateHelp);
@@ -458,11 +468,19 @@ updateHelp();
 window.addEventListener('keydown', (e) => {
   // The arrival screen is a plain list of buttons: leave the keyboard to the browser.
   if (overlay.picker.value !== undefined) return;
-  const typing = e.target instanceof HTMLElement && e.target.matches('input, textarea, select');
-  if (e.code === 'Escape' && overlay.alertsOpen.value) {
-    overlay.alertsOpen.value = false;
+  if (e.code === 'KeyK' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+    e.preventDefault();
+    rig.releaseKeys();
+    rig.unlock();
+    overlay.helpOpen.value = false;
+    overlay.commandsOpen.value = !overlay.commandsOpen.value;
     return;
   }
+  if (overlay.busy) {
+    if (e.code === 'Escape') overlay.dismiss();
+    return;
+  }
+  const typing = e.target instanceof HTMLElement && e.target.matches('input, textarea, select');
   // Tab moves through the overlay once the keyboard is in it.
   if (e.code === 'Tab' && (overlay.alertsOpen.value || inOverlay())) return;
   if (e.code === 'Tab') {
@@ -474,12 +492,7 @@ window.addEventListener('keydown', (e) => {
   if (typing && e.code !== 'Escape') return;
   if (e.code === 'Escape') {
     (document.activeElement as HTMLElement | null)?.blur();
-    if (overlay.reportOpen.value) overlay.reportOpen.value = false;
-    else if (overlay.boardOpen.value === 'reports' && overlay.cardOpen.value) {
-      overlay.cardOpen.value = null;
-    } else if (overlay.boardOpen.value) overlay.boardOpen.value = null;
-    else if (overlay.chefOpen.value) overlay.chefOpen.value = false;
-    else closePanel();
+    overlay.dismiss();
     return;
   }
   if (e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -569,7 +582,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const ray = new THREE.Raycaster();
   ray.setFromCamera(ndc, camera);
   const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-  const id = cooks.pick(ray) ?? (touch ? cooks.pickNear(at, view(), 28) : null);
+  const id =
+    cooks.pick(ray) ?? cooks.labelAt(at) ?? (touch ? cooks.pickNear(at, view(), 28) : null);
   const board = boardNames.find((name) => boards[name].isHit(ray));
   if (id) openPanel(id);
   else if (board) toggleBoard(board);
@@ -579,11 +593,30 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   }
 });
 
+// The cook under the mouse, or under their label, says all they have to say.
+let mouse: { x: number; y: number } | null = null;
+renderer.domElement.addEventListener('pointermove', (e) => {
+  mouse = e.pointerType === 'mouse' && !e.buttons ? { x: e.offsetX, y: e.offsetY } : null;
+  wake();
+});
+renderer.domElement.addEventListener('pointerleave', () => (mouse = null));
+
+function hover(): void {
+  const id =
+    mouse && rig.mode === 'orbit'
+      ? (cooks.pickNear(mouse, view(), HOVER_PIXELS) ?? cooks.labelAt(mouse))
+      : null;
+  if (cooks.setHover(id)) renderer.domElement.style.cursor = id ? 'pointer' : '';
+}
+
 // --- Loop --------------------------------------------------------------------------------------
 
 function view() {
   return { camera, width: container.clientWidth, height: container.clientHeight };
 }
+
+/** Pixels at the edges of the window that the page covers: labels keep out of them. */
+let covered = { top: 0, right: 0, bottom: 0 };
 
 function resize(): void {
   const { clientWidth: w, clientHeight: h } = container;
@@ -591,11 +624,23 @@ function resize(): void {
   labels.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  rig.frame();
+  makeRoom(false);
   wake();
 }
 window.addEventListener('resize', resize);
 resize();
+
+effect(() => makeRoom(!reducedMotion));
+
+/** Frames the tray in what the list or the panel leaves of the window. */
+function makeRoom(glide: boolean): void {
+  const panel = overlay.openId.value !== null || overlay.chefOpen.value;
+  const open = { list: overlay.listOpen.value, panel };
+  const { clientWidth: width, clientHeight: height } = container;
+  const room = freeRoom(width, height, open);
+  covered = { top: room.top * height, right: room.right * width, bottom: 0 };
+  rig.keepFree(room, glide);
+}
 
 const timer = new THREE.Timer();
 // Skips the time spent in a background tab instead of fast-forwarding through it.
@@ -658,12 +703,13 @@ renderer.setAnimationLoop((now) => {
     const s = focus ? shown.get(focus) : undefined;
     walkerSees = s ? `E wave at ${displayName(s)} · F open panel` : null;
   }
+  hover();
   const reading = walkerSees || overlay.boardOpen.value ? null : readingBoard();
   overlay.prompt.value = reading ? `F read the ${BOARD_NAMES[reading]}` : walkerSees;
 
   stage.render(dt, pace);
   labels.render(scene, camera);
-  cooks.keepLabelsInside(view());
+  cooks.arrangeLabels(view(), covered);
 
   if (perf) {
     perfFrames++;

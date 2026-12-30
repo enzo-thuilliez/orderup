@@ -26,6 +26,9 @@ const ORBIT_FOV = 30;
 const WALK_FOV = 55;
 /** The opening move: from higher and a little to the side, down to the overview. */
 const INTRO_SECONDS = 1.8;
+/** Making room for a list or a panel. */
+const GLIDE_SECONDS = 0.5;
+const EDGES = ['top', 'right', 'bottom', 'left'] as const;
 const INTRO_TURN = 0.38;
 const INTRO_RISE = 0.26;
 const INTRO_ZOOM = 1.22;
@@ -115,11 +118,22 @@ export class CameraRig {
     this.orbit.update();
   }
 
-  /** Leave room for what the page shows on its edges, as shares of the window. */
-  keepFree(insets: Insets | undefined): void {
+  /**
+   * Leave room for what the page shows on its edges, as shares of the window. `glide` moves there
+   * instead of jumping, once the overview has been drawn.
+   */
+  keepFree(insets: Insets | undefined, glide = false): void {
+    const before = this.insets;
+    const same = before && insets && EDGES.every((edge) => before[edge] === insets[edge]);
     this.insets = insets;
+    const from = { position: this.camera.position.clone(), target: this.orbit.target.clone() };
     this.frame();
     this.moved();
+    if (!glide || same || !before || this.flight || !this.untouched || this.mode === 'walk') return;
+    const to = { position: this.camera.position.clone(), target: this.orbit.target.clone() };
+    this.flight = { from, to, t: 0, seconds: GLIDE_SECONDS };
+    this.camera.position.copy(from.position);
+    this.orbit.target.copy(from.target);
   }
 
   /** Settle into the overview, as a dish set down on the table. Any input cuts it short. */
