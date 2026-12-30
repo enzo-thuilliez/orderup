@@ -33,6 +33,7 @@ const ordered = vi.fn((_: CrewCommandDraft) => true);
 let desk: CookDesk;
 const onPick = vi.fn();
 const onPickKitchen = vi.fn();
+const onRetry = vi.fn();
 const onLeaveKitchen = vi.fn();
 const setup = (over: Partial<OverlayOptions> = {}) =>
   new Overlay(root, {
@@ -40,6 +41,7 @@ const setup = (over: Partial<OverlayOptions> = {}) =>
     hosted: false,
     loadRecap: () => Promise.resolve(demoRecap()),
     desk,
+    screens: { onRetry, onDismiss: () => {}, onReveal: () => {} },
     onChef: () => {},
     onPick,
     onPickKitchen,
@@ -107,6 +109,61 @@ describe('kitchens', () => {
     expect(find('.kitchen-button').textContent).toContain('2 waiting elsewhere');
     find('.kitchen-button').click();
     expect(onLeaveKitchen).toHaveBeenCalled();
+  });
+});
+
+describe('screens', () => {
+  const retry = (at: number | null) => ({ at, wait: 8_000, tries: 4 });
+
+  it('says the kitchen is closed, what to do, and when it tries again', async () => {
+    const overlay = setup();
+    overlay.screen.value = { name: 'closed', retry: retry(Date.now() + 7_500) };
+    await drawn();
+    const screen = find('.screen-full');
+    expect(screen.textContent).toContain('npx orderup-cli');
+    expect(find('.dial text').textContent).toBe('8');
+    expect(screen.textContent).toContain('4 tries so far');
+    expect(find('.screen a').getAttribute('href')).toBe('?demo');
+    // The keyboard is on the page, so Tab goes to its buttons.
+    expect(document.activeElement).toBe(screen);
+    // Said once: the countdown is not in the live region.
+    expect(find('[role=alert]').textContent).toContain('The kitchen is closed');
+    expect(find('[role=alert]').textContent).not.toMatch(/tries|8/);
+    find('.retry button').click();
+    expect(onRetry).toHaveBeenCalledOnce();
+
+    overlay.screen.value = { name: 'closed', retry: retry(null) };
+    await drawn();
+    expect(find('.retry button').textContent).toBe('Knocking…');
+    expect(find('.screen-full')).toBe(screen);
+
+    overlay.screen.value = null;
+    await drawn();
+    expect(find('.sign-board').dataset.open).toBe('true');
+    expect(document.activeElement).toBe(document.body);
+    expect(find('[role=alert]')).toBeNull();
+  });
+
+  it('keeps the kitchen on screen when the connection drops', async () => {
+    const overlay = setup();
+    show(overlay, session());
+    overlay.screen.value = { name: 'lost', asOf: '12:04', retry: retry(Date.now() + 1_000) };
+    await drawn();
+    expect(find('.screen-full')).toBeNull();
+    expect(find('.screen-dim')).not.toBeNull();
+    expect(find('.screen-banner').textContent).toContain('as it was at 12:04');
+    expect(find('.cook-list').textContent).toContain('app');
+  });
+
+  it('tells how a first cook gets here', async () => {
+    const overlay = setup();
+    overlay.screen.value = { name: 'empty', kitchen: 'pantry', hooksHeard: null };
+    await drawn();
+    const steps = [...root.querySelectorAll('.screen-steps li')];
+    expect(steps).toHaveLength(3);
+    expect(steps[0]!.textContent).toContain('pantry');
+    expect(find('[role=alert]')).toBeNull();
+    expect(find('.sr-only[role=status]').textContent).toContain('needs is a cook');
   });
 });
 

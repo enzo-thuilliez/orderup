@@ -17,17 +17,30 @@ export interface SocketLike {
   readonly readyState: number;
 }
 
+/** What the page says while the server is out of reach. */
+export interface Retry {
+  /** Epoch ms of the next try. Null while one is on its way. */
+  at: number | null;
+  /** From the last failure to `at`, in ms. */
+  wait: number;
+  /** Failed tries since the server was last there. */
+  tries: number;
+}
+
 export interface ConnectionOptions {
   url: string;
   onMessage(msg: KitchenMessage): void;
   /** An answer to this page alone: a cook's log or changes, or the chef's reply. */
   onDesk?(msg: DeskMessage): void;
   onStatus(status: ConnectionStatus): void;
+  /** On every try and every wait between two of them; null once connected. */
+  onRetry?(retry: Retry | null): void;
   /** Crew command token from the page (`readCommandToken`), `null` without `--crew`. */
   commandToken?: string | null;
   createSocket?: (url: string) => SocketLike;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
+  now?: () => number;
 }
 
 const OPEN = 1;
@@ -56,16 +69,20 @@ export function readCommandToken(doc: Pick<Document, 'querySelector'>): string |
 export class Connection {
   private socket: SocketLike | null = null;
   private attempt = 0;
+  private tries = 0;
+  private wait = 0;
   private timer: unknown = null;
   private stopped = false;
   private readonly createSocket: (url: string) => SocketLike;
   private readonly setTimer: (fn: () => void, ms: number) => unknown;
   private readonly clearTimer: (handle: unknown) => void;
+  private readonly now: () => number;
 
   constructor(private readonly opts: ConnectionOptions) {
     this.createSocket = opts.createSocket ?? ((url) => new WebSocket(url) as unknown as SocketLike);
     this.setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
     this.clearTimer = opts.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+    this.now = opts.now ?? (() => Date.now());
   }
 
   start(): void {
@@ -81,6 +98,13 @@ export class Connection {
     const s = this.socket;
     this.socket = null;
     s?.close();
+  }
+
+  /** Don't wait for the timer. Does nothing while a try is on its way, or once connected. */
+  retryNow(): void {
+    if (this.timer === null || this.stopped) return;
+    this.clearTimer(this.timer);
+    this.connect();
   }
 
   send(msg: ClientMessage): boolean {
@@ -108,16 +132,23 @@ export class Connection {
   private connect(): void {
     this.timer = null;
     this.opts.onStatus('connecting');
+    // The very first try is no retry.
+    if (this.attempt) this.opts.onRetry?.({ at: null, wait: this.wait, tries: this.tries });
     let socket: SocketLike;
     try {
       socket = this.createSocket(this.opts.url);
     } catch {
+      this.tries++;
       this.scheduleReconnect();
       return;
     }
     this.socket = socket;
+    let opened = false;
     socket.onopen = () => {
+      opened = true;
       this.attempt = 0;
+      this.tries = 0;
+      this.opts.onRetry?.(null);
       this.opts.onStatus('open');
     };
     socket.onmessage = (ev) => {
@@ -133,6 +164,7 @@ export class Connection {
       if (this.socket !== socket) return;
       this.socket = null;
       if (this.stopped) return;
+      if (!opened) this.tries++;
       this.opts.onStatus('closed');
       this.scheduleReconnect();
     };
@@ -141,6 +173,8 @@ export class Connection {
   private scheduleReconnect(): void {
     if (this.stopped || this.timer !== null) return;
     const delay = reconnectDelay(this.attempt++);
+    this.wait = delay;
     this.timer = this.setTimer(() => this.connect(), delay);
+    this.opts.onRetry?.({ at: this.now() + delay, wait: delay, tries: this.tries });
   }
 }
