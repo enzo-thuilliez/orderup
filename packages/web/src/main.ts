@@ -645,7 +645,7 @@ effect(() => makeRoom(!reducedMotion));
 /** Frames the tray in what the list or the panel leaves of the window. */
 function makeRoom(glide: boolean): void {
   const panel = overlay.openId.value !== null || overlay.chefOpen.value;
-  const open = { list: overlay.listOpen.value, panel };
+  const open = { list: overlay.listOpen.value, panel, asking: overlay.waiting.value.length };
   const { clientWidth: width, clientHeight: height } = container;
   const room = freeRoom(width, height, open);
   covered = { top: room.top * height, right: room.right * width, bottom: 0 };

@@ -218,7 +218,10 @@ export class CameraRig {
     this.setMode('orbit');
     this.untouched = false;
     const target = new THREE.Vector3(p.x, VISIT_HEIGHT, p.z);
-    const position = new THREE.Vector3(p.x, 0, p.z).add(VISIT_CAMERA);
+    const position = new THREE.Vector3(p.x, 0, p.z).addScaledVector(
+      VISIT_CAMERA,
+      this.camera.aspect < 0.7 ? 1.3 : 1,
+    );
     if (this.insets) {
       const { top, right, bottom, left } = this.insets;
       const back = position.clone().sub(target);
