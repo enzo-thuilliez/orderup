@@ -1,0 +1,112 @@
+/* Ctrl+K */
+.command-scrim {
+  z-index: 20;
+  animation-duration: 80ms;
+}
+.commands {
+  position: absolute;
+  z-index: 21;
+  inset: min(18vh, 150px) 0 auto;
+  display: flex;
+  flex-direction: column;
+  width: min(580px, calc(100vw - 32px));
+  max-height: min(480px, 70dvh);
+  margin: 0 auto;
+  pointer-events: auto;
+  /* Quick: it is under the fingers. */
+  animation: set-down 140ms var(--ease-out) backwards;
+}
+.commands-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding: 0 18px;
+  border-bottom: 2px dashed var(--line);
+}
+.commands-box input {
+  flex: 1;
+  min-width: 0;
+  height: 60px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  color: var(--ink);
+  background: none;
+  font: 500 18px/1 var(--font-body);
+}
+.commands-box input::placeholder {
+  color: var(--ink-soft);
+}
+.commands ul {
+  min-height: 0;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  list-style: none;
+}
+.commands li[role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.commands li > :not(.commands-detail) {
+  flex: none;
+}
+.commands li[aria-selected='true'] {
+  color: var(--paper);
+  background: var(--blue);
+}
+.commands-group {
+  padding: 12px 12px 5px;
+  color: var(--ink-soft);
+  font: 700 12px/1.2 var(--font-print);
+  font-stretch: 75%;
+}
+.commands-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+}
+.commands-name {
+  font: 400 17px/1.2 var(--font-marker);
+}
+.commands-detail {
+  flex: 1;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 13px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[aria-selected='true'] .commands-detail {
+  color: inherit;
+}
+.commands p {
+  margin: 0;
+  padding: 10px 20px 22px;
+}
+@media (max-width: 760px) {
+  .commands {
+    inset: 10px 0 auto;
+    width: calc(100vw - 16px);
+    /* The keyboard takes the other half. */
+    max-height: 60dvh;
+  }
+  .commands .cap {
+    display: none;
+  }
+  .commands li[role='option'] {
+    min-height: 46px;
+  }
+}

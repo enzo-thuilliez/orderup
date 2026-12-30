@@ -1,14 +1,21 @@
 /**
- * The cook panel (F in walk mode, or click a cook in the overview): what it does now, its terminal
- * and its changes. The head chef's also takes orders; every other cook is read-only (ADR-017).
+ * The cook panel (F in walk mode, or click a cook in the overview): the order ticket of that cook,
+ * hanging from the rail. What it does now, its terminal and its changes. The head chef's also takes
+ * orders; every other cook is read-only (ADR-017).
  */
 import type { SessionView } from 'orderup-shared';
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { formatTokens } from '../logic/cook';
+import type { Order } from '../logic/orders';
 import { resumeCommand } from '../logic/resume';
+import { PHONE_WIDTH } from '../logic/room';
 import { isTalkingChef, type CookDesk } from '../net/cookDesk';
+import { CloseButton } from './closeButton';
 import { Changes, Terminal } from './cookLog';
 import { CopyButton } from './copyButton';
+import { Icon, toolIcon } from './icons';
+import { sendOff, useCount, useSheet } from './motion';
 import { panelModel, type PanelModel } from './panel';
 import { TalkForm } from './talkForm';
 import './panel.css';
@@ -16,16 +23,23 @@ import './panel.css';
 const TABS = ['Now', 'Terminal', 'Changes'] as const;
 type Tab = (typeof TABS)[number];
 
-export function CookPanel(props: {
-  /** Null when closed. */
-  session: SessionView | null;
+interface PanelProps {
   now: number;
   desk: CookDesk;
-  /** Changes when the panel should take the focus, so Tab reaches its buttons. */
-  focusRequest: number;
+  /** What it made since the page opened. */
+  order: Order | undefined;
   onClose: () => void;
-}) {
-  const { session, now, desk, focusRequest, onClose } = props;
+}
+
+export function CookPanel(
+  props: PanelProps & {
+    /** Null when closed. */
+    session: SessionView | null;
+    /** Changes when the panel should take the focus, so Tab reaches its buttons. */
+    focusRequest: number;
+  },
+) {
+  const { session, focusRequest, ...rest } = props;
   const root = useRef<HTMLElement>(null);
   // Kept from one cook to the next.
   const [tab, setTab] = useState<Tab>('Now');
@@ -34,51 +48,58 @@ export function CookPanel(props: {
   }, [focusRequest]);
   return (
     <aside
-      class="panel"
+      class="panel slip slip-hang"
       ref={root}
       tabIndex={-1}
       aria-label="Cook"
       hidden={!session}
-      data-state={session?.state}
+      data-state={session?.failure ? 'waiting' : session?.state}
       data-wide={tab !== 'Now' || undefined}
     >
       {session && (
-        <Content key={session.sessionId} {...{ session, now, desk, tab, setTab, onClose }} />
+        <Content key={session.sessionId} {...rest} {...{ session, tab, setTab, panel: root }} />
       )}
     </aside>
   );
 }
 
-function Content(props: {
-  session: SessionView;
-  now: number;
-  desk: CookDesk;
-  tab: Tab;
-  setTab: (tab: Tab) => void;
-  onClose: () => void;
-}) {
-  const { session, now, desk, tab, setTab, onClose } = props;
+function Content(
+  props: PanelProps & {
+    session: SessionView;
+    panel: RefObject<HTMLElement | null>;
+    tab: Tab;
+    setTab: (tab: Tab) => void;
+  },
+) {
+  const { session, now, desk, order, tab, setTab, panel, onClose } = props;
   const [commis, setCommis] = useState<string | null>(null);
+  const head = useRef<HTMLElement>(null);
+  useSheet(panel, head, (down) => down && onClose());
+  // Torn off, once the cook's own data is out of it.
+  useLayoutEffect(
+    () => () => {
+      const el = panel.current;
+      if (el?.hidden) sendOff(el, sheetExit());
+    },
+    [],
+  );
   // A commis can leave while you read it.
   const subagentId = session.subagents.some((s) => s.subagentId === commis) ? commis : null;
   const cook = { sessionId: session.sessionId, subagentId };
   const m = panelModel(session, now);
   return (
     <>
-      <header class="panel-head">
+      <header class="panel-head" ref={head}>
         <div>
-          <h2 class="panel-title">{m.title}</h2>
-          <div class="panel-sub">{m.subtitle}</div>
+          <h2 class="panel-title tape">{m.title}</h2>
+          <div class="panel-sub">
+            {m.subtitle} · up {m.uptime}
+          </div>
         </div>
-        <button
-          type="button"
-          class="panel-close"
-          title="Close (F or Esc)"
-          aria-label="Close"
-          onClick={onClose}
-        >
-          ×
-        </button>
+        <span class="stamp" key={m.stamp}>
+          {m.stamp}
+        </span>
+        <CloseButton keys="F or Esc" onClose={onClose} />
       </header>
       <div class="panel-tabs" role="group" aria-label="Show">
         {TABS.map((name) => (
@@ -86,7 +107,11 @@ function Content(props: {
             {name}
           </button>
         ))}
-        {tab !== 'Now' && session.subagents.length > 0 && (
+        <i aria-hidden="true" style={{ transform: `translateX(${TABS.indexOf(tab) * 100}%)` }} />
+      </div>
+      {tab !== 'Now' && session.subagents.length > 0 && (
+        <label class="panel-commis">
+          Look at
           <select
             aria-label="Cook"
             value={subagentId ?? ''}
@@ -99,50 +124,65 @@ function Content(props: {
               </option>
             ))}
           </select>
-        )}
-      </div>
+        </label>
+      )}
       {tab === 'Terminal' && <Terminal desk={desk} cook={cook} />}
       {tab === 'Changes' && <Changes desk={desk} cook={cook} />}
       <div class="panel-body" hidden={tab !== 'Now'}>
-        <Section title="Now">
-          {/* The one line worth reading out when it changes. */}
-          <div class={`state state-${m.state}`} role="status">
-            {m.stateText}
-          </div>
-        </Section>
+        {/* The one line worth reading out when it changes. */}
+        <p class="state" role="status">
+          {m.stateText}
+        </p>
         {m.activity && (
-          <Section title="Activity">
-            <div class="activity">
-              <span class="tool">{m.activity.tool}</span>
-              {m.activity.target && <code class="target">{m.activity.target}</code>}
-              <span class="muted">for {m.activity.for}</span>
-            </div>
-          </Section>
+          <div class="activity">
+            <Icon name={toolIcon(session.activity!.tool)} />
+            <b>{m.activity.tool}</b>
+            <span class="activity-time">{m.activity.for}</span>
+            {m.activity.target && <code>{m.activity.target}</code>}
+          </div>
         )}
         {m.commis.length > 0 && (
-          <Section title={`Commis (${m.commis.length})`}>
+          <Section title={`Commis · ${m.commis.length}`}>
             {m.commis.map((c, i) => (
-              <div class="commis-row" key={i}>
-                <span class="tool">{c.name}</span>
-                <span class="muted">{c.doing}</span>
+              <div class="item" key={i}>
+                <Icon name="hat" />
+                <b>{c.name}</b>
+                <span>{c.doing}</span>
+              </div>
+            ))}
+          </Section>
+        )}
+        {order && order.lines.length > 0 && (
+          <Section title="Made since you came in">
+            {order.lines.map((line) => (
+              <div class="item" key={line.tool}>
+                <span class="item-count">{line.count}x</span>
+                <b>{line.tool}</b>
+                <span>{line.target}</span>
               </div>
             ))}
           </Section>
         )}
         {m.context && <Context context={m.context} />}
-        <Section title="Ticket">
+        <Section title="Tokens">
           <dl class="tokens">
-            {m.tokens.map((t) => [<dt key={t.label}>{t.label}</dt>, <dd>{t.value}</dd>])}
+            {m.tokens.map((t) => (
+              <div key={t.label}>
+                <dt>{t.label}</dt>
+                <dd>{t.value}</dd>
+              </div>
+            ))}
           </dl>
         </Section>
-        <div class="muted small">
-          <code>{m.cwd}</code> · up {m.uptime}
+        <div class="small">
+          <code>{m.cwd}</code>
         </div>
         {m.kind === 'observed' && (
-          <p class="muted small">Observed cook: read-only, OrderUp spends no tokens here.</p>
+          <p class="small">You only watch this cook: OrderUp spends no tokens here.</p>
         )}
       </div>
       <div class="panel-actions" hidden={tab !== 'Now'}>
+        <Total tokens={m.total} />
         {/* Keyed by session: "Copied" must not stay when the panel moves to another cook. */}
         <CopyButton key={`cwd ${session.sessionId}`} label="Copy directory" text={() => m.cwd} />
         {/* The crew's sessions belong to the server (ADR-015): nobody else may resume them. */}
@@ -153,7 +193,7 @@ function Content(props: {
               label="Copy resume command"
               text={() => resumeCommand(session.cwd, session.sessionId)}
             />
-            <p class="muted">Resume is for a session whose terminal is closed.</p>
+            <p>Resume is for a session whose terminal is closed.</p>
           </>
         )}
       </div>
@@ -162,6 +202,11 @@ function Content(props: {
       )}
     </>
   );
+}
+
+/** Up behind the rail, or down as a sheet. */
+function sheetExit(): Keyframe {
+  return { transform: window.innerWidth > PHONE_WIDTH ? 'translateY(-105%)' : 'translateY(105%)' };
 }
 
 function Section(props: { title: string; children: ComponentChildren }) {
@@ -173,16 +218,32 @@ function Section(props: { title: string; children: ComponentChildren }) {
   );
 }
 
+function Total({ tokens }: { tokens: number }) {
+  const figure = useRef<HTMLElement>(null);
+  useCount(figure, tokens, formatTokens);
+  return (
+    <div class="total">
+      <span>Total tokens</span>
+      <b ref={figure}>{formatTokens(tokens)}</b>
+    </div>
+  );
+}
+
 function Context({ context }: { context: NonNullable<PanelModel['context']> }) {
   return (
     <Section title="Context">
-      <div class="context-text">{context.text}</div>
-      {context.share !== null && (
-        <div class={`context-bar${context.nearlyFull ? ' nearly-full' : ''}`}>
-          <div style={{ width: `${context.share * 100}%` }} />
+      <div class="context" data-high={context.nearlyFull || undefined}>
+        <div class="context-text">
+          {context.text}
+          {context.nearlyFull && <b>Nearly full</b>}
         </div>
-      )}
-      {context.model && <div class="muted small">{context.model}</div>}
+        {context.share !== null && (
+          <div class="gauge" aria-hidden="true">
+            <i style={{ transform: `scaleX(${context.share})` }} />
+          </div>
+        )}
+        {context.model && <div class="small">{context.model}</div>}
+      </div>
     </Section>
   );
 }

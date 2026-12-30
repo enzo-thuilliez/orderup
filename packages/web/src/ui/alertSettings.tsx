@@ -1,7 +1,9 @@
-/** The bell button (top left, or `M`) and its settings: sound, volume, notifications. */
+/** The house rules (the bell on the rail, or `M`): sound, volume, notifications, graphics. */
 import type { Signal } from '@preact/signals';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { getQuality, onQuality, setQuality, type QualitySetting } from '../logic/quality';
 import type { AlertSettings } from '../logic/settings';
+import { Icon } from './icons';
 import type { NotifyPermission } from './notifier';
 import './alertSettings.css';
 
@@ -30,11 +32,17 @@ export function AlertSettingsPanel(props: {
   const first = useRef<HTMLInputElement>(null);
 
   const isOpen = open.value;
-  // Focus moves into the box when it opens, and back to the kitchen when it closes.
+  // Focus moves into the box when it opens, and back where it was when it closes.
   useLayoutEffect(() => {
-    const focused = document.activeElement;
-    if (isOpen) first.current?.focus();
-    else if (focused instanceof HTMLElement && root.current?.contains(focused)) focused.blur();
+    if (!isOpen) return;
+    const before = document.activeElement;
+    first.current?.focus();
+    return () => {
+      const focused = document.activeElement;
+      if (!(focused instanceof HTMLElement) || !root.current?.contains(focused)) return;
+      focused.blur();
+      if (before instanceof HTMLElement) before.focus();
+    };
   }, [isOpen]);
 
   const change = (patch: Partial<AlertSettings>) => {
@@ -52,20 +60,19 @@ export function AlertSettingsPanel(props: {
   const hint = permissionHint(notifications, permission);
   return (
     <div class="alerts" ref={root}>
-      <button
-        type="button"
-        class="alerts-button"
-        title="Sound and notifications (M)"
-        aria-label="Sound and notifications"
-        aria-controls="alerts-box"
-        aria-expanded={isOpen}
-        onClick={() => (open.value = !isOpen)}
+      <div
+        class="alerts-box slip slip-hang"
+        id="alerts-box"
+        role="group"
+        aria-label="Settings"
+        hidden={!isOpen}
       >
-        {sound && volume > 0 ? '🔔' : '🔕'}
-      </button>
-      <div class="alerts-box" id="alerts-box" hidden={!isOpen}>
+        <h2>House rules</h2>
         <label>
-          Sound
+          <span>
+            Sound
+            <small>A bell when a cook needs you</small>
+          </span>
           <input
             ref={first}
             type="checkbox"
@@ -73,23 +80,29 @@ export function AlertSettingsPanel(props: {
             onChange={(e) => change({ sound: e.currentTarget.checked })}
           />
         </label>
+        <div class="alerts-volume">
+          <label>
+            Volume
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="5"
+              value={Math.round(volume * 100)}
+              disabled={!sound}
+              onInput={(e) => change({ volume: Number(e.currentTarget.value) / 100 })}
+            />
+          </label>
+          <button type="button" class="btn" onClick={hooks.onTest}>
+            <Icon name="bell" />
+            Ring it
+          </button>
+        </div>
         <label>
-          Volume
-          <input
-            type="range"
-            min="0"
-            max="100"
-            step="5"
-            value={Math.round(volume * 100)}
-            disabled={!sound}
-            onInput={(e) => change({ volume: Number(e.currentTarget.value) / 100 })}
-          />
-        </label>
-        <button type="button" class="alerts-test" onClick={hooks.onTest}>
-          Ring it
-        </button>
-        <label>
-          Notifications
+          <span>
+            Notifications
+            <small>When this page is behind another window</small>
+          </span>
           <input
             type="checkbox"
             checked={notifications && permission !== 'denied'}
@@ -98,7 +111,39 @@ export function AlertSettingsPanel(props: {
           />
         </label>
         {hint && <p class="alerts-hint">{hint}</p>}
+        <Graphics />
       </div>
     </div>
+  );
+}
+
+const QUALITY: readonly { value: QualitySetting; name: string }[] = [
+  { value: 'auto', name: 'Auto' },
+  { value: 'high', name: 'High' },
+  { value: 'medium', name: 'Medium' },
+  { value: 'low', name: 'Low' },
+];
+
+function Graphics() {
+  const [quality, show] = useState(getQuality);
+  useEffect(() => onQuality(show), []);
+  return (
+    <fieldset class="graphics">
+      <legend>Graphics quality</legend>
+      <div>
+        {QUALITY.map(({ value, name }) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name="graphics"
+              checked={quality === value}
+              onChange={() => setQuality(value)}
+            />
+            <span>{name}</span>
+          </label>
+        ))}
+      </div>
+      <small>Auto follows how fast this computer draws.</small>
+    </fieldset>
   );
 }

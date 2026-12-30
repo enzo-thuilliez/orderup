@@ -10,15 +10,25 @@ const STATE_TEXT: Record<SessionView['state'], string> = {
   idle: 'On a coffee break',
 };
 
+const STAMPS: Record<SessionView['state'], string> = {
+  working: 'Cooking',
+  waiting: 'Needs you',
+  done: 'Order up!',
+  idle: 'On a break',
+};
+
 export interface PanelModel {
   title: string;
   subtitle: string;
   kind: SessionView['kind'];
   state: SessionView['state'];
   stateText: string;
+  /** The state in two words, for the stamp. */
+  stamp: string;
   activity: { tool: string; target: string | null; for: string } | null;
   context: (ContextGauge & { model: string | null }) | null;
   tokens: { label: string; value: string }[];
+  total: number;
   commis: { name: string; doing: string }[];
   cwd: string;
   uptime: string;
@@ -34,6 +44,7 @@ export function panelModel(s: SessionView, now: number): PanelModel {
     kind: s.kind,
     state: s.state,
     stateText: s.failure ? `${failureText(s.failure)}: the turn stopped` : STATE_TEXT[s.state],
+    stamp: s.failure ? 'Stopped' : STAMPS[s.state],
     activity: s.activity
       ? {
           tool: s.activity.failed ? `${s.activity.tool} failed` : s.activity.tool,
@@ -43,12 +54,12 @@ export function panelModel(s: SessionView, now: number): PanelModel {
       : null,
     context: gauge && { ...gauge, model: s.context?.model ?? null },
     tokens: [
-      { label: 'Total', value: formatTokens(totalTokens(s.tokens)) },
       { label: 'Input', value: formatTokens(s.tokens.input) },
       { label: 'Output', value: formatTokens(s.tokens.output) },
       { label: 'Cache read', value: formatTokens(s.tokens.cacheRead) },
       { label: 'Cache write', value: formatTokens(s.tokens.cacheWrite) },
     ],
+    total: totalTokens(s.tokens),
     commis: s.subagents.map((sub) => ({
       name: sub.type ?? 'commis',
       doing: sub.activity

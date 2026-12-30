@@ -6,8 +6,10 @@ const COMMAND = 'npx orderup-cli';
 
 export function HostedCard() {
   return (
-    <div class="hosted">
-      <span>This is a demo. Watch your own Claude Code sessions:</span>
+    <div class="hosted slip">
+      <span>
+        <b>This is a demo.</b> Watch your own Claude Code sessions:
+      </span>
       <CopyButton label={COMMAND} text={() => COMMAND} title="Copy the command" what={COMMAND} />
     </div>
   );

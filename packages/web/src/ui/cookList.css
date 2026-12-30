@@ -1,53 +1,78 @@
-/* Cooks, spend and plan limits, on the right */
-.cook-list {
+/* The right-hand column: who needs you, then everyone else */
+.column {
   position: absolute;
-  top: 14px;
-  right: 14px;
-  width: 250px;
-  max-height: calc(100% - 76px);
+  z-index: 1;
+  top: calc(var(--rail) - 6px);
+  right: 16px;
+  bottom: 22px;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
+  align-items: stretch;
+  gap: 16px;
+  width: 300px;
   pointer-events: none;
 }
-.cook-list > * {
-  background: color-mix(in srgb, var(--night) 78%, transparent);
+/* The panel takes that side: the ones who wait move over. */
+.column[data-covered] {
+  right: auto;
+  left: 16px;
+  width: 260px;
+}
+
+/* The guest check */
+.cook-list {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 48px;
   pointer-events: auto;
-}
-.cook-list button {
-  border: 0;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.cook-list button:focus-visible {
-  outline: 2px solid var(--cream);
-  outline-offset: -2px;
 }
 .cook-list-toggle {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: none;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: 10px;
+  height: 52px;
+  padding: 8px 12px 0 16px;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: 800 16px/1 var(--font-print);
+  font-stretch: 75%;
+  cursor: pointer;
+}
+.cook-list-title {
+  text-transform: uppercase;
+}
+.cook-list-title,
+.cook-list-count {
+  transform: scaleY(1.35);
+}
+.cook-list-toggle .icon {
+  margin-left: auto;
+  transform: rotate(-90deg);
+  transition: transform var(--normal) var(--ease-out);
+}
+.cook-list-toggle[aria-expanded='true'] .icon {
+  transform: none;
 }
 .cook-list-body {
-  width: 100%;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
-  box-sizing: border-box;
-  padding: 6px;
-  border-radius: 12px;
-  overflow: auto;
-  font-size: 13px;
+  padding: 0 6px 6px;
+}
+.cook-list[data-folded] {
+  align-self: flex-end;
+  width: 150px;
 }
 /* Still there for screen readers and the keyboard. */
 .cook-list[data-covered]:not(:focus-within),
 .cook-list-body[data-folded]:not(:focus-within) {
+  position: absolute;
   width: 1px;
   height: 1px;
+  min-height: 0;
   padding: 0;
   overflow: hidden;
   clip-path: inset(50%);
@@ -57,104 +82,274 @@
   z-index: 3;
 }
 .cook-list ul {
-  display: grid;
-  gap: 2px;
+  min-height: 0;
   margin: 0;
   padding: 0;
+  overflow: hidden auto;
+  border-top: 2px dashed var(--line);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
   list-style: none;
 }
-.cook-list li {
-  min-width: 0;
+.cook-list-empty {
+  margin: 0;
+  padding: 10px;
+  color: var(--ink-soft);
 }
 .cook-list li button {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 8px;
+  grid-template: auto auto / 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 10px;
   width: 100%;
-  padding: 5px 8px;
-  border-left: 3px solid transparent;
+  padding: 9px 10px 8px;
+  border: 0;
   border-radius: 6px;
+  color: inherit;
   background: none;
+  font: 400 13px/1.3 var(--font-body);
   text-align: left;
+  cursor: pointer;
+}
+.cook-list li + li {
+  border-top: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
 }
 .cook-list li button:hover {
-  background: rgb(255 255 255 / 0.08);
+  background: var(--paper-hover);
 }
-.cook-list li button[data-state='working'] {
-  border-left-color: var(--leaf);
-}
-.cook-list li button[data-state='waiting'] {
-  border-left-color: var(--tomato);
-}
-.cook-list li button[data-state='done'] {
-  border-left-color: var(--brass);
+.cook-list li button .token {
+  grid-row: 1 / 3;
 }
 .cook-list-name {
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  font: 400 16px/1.15 var(--font-marker);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.cook-list-name,
+.cook-list-name .icon {
+  width: 13px;
+  height: 13px;
+  color: var(--blue);
+  fill: currentcolor;
+}
+.cook-list-tokens,
+.cook-list-time {
+  justify-self: end;
+  font: 600 12px/1 var(--font-print);
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+}
+.cook-list-time {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
 .cook-list-line {
+  min-width: 0;
+  color: var(--ink-soft);
+}
+.cook-list-line > [aria-hidden] {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.cook-list-line [aria-hidden] > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cook-list-tokens {
+.cook-list-line [data-tool] > span {
+  font: 500 12px/1.3 var(--font-print);
+  font-stretch: 75%;
+}
+.cook-list-line .icon {
+  width: 14px;
+  height: 14px;
+}
+/* A full house: one line each. */
+.cook-list [data-dense] li button {
+  grid-template: auto / 20px minmax(52px, auto) minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 5px 10px;
+}
+.cook-list [data-dense] .token {
+  grid-row: auto;
+  width: 20px;
+  height: 20px;
+}
+.cook-list [data-dense] .token .icon {
+  width: 12px;
+  height: 12px;
+}
+.cook-list [data-dense] .cook-list-name {
+  max-width: 104px;
+  font-size: 14px;
+}
+.cook-list [data-dense] .cook-list-line {
+  grid-area: 1 / 3;
+}
+.cook-list [data-dense] .cook-list-tokens {
+  grid-area: 1 / 4;
+}
+.cook-list [data-dense] .cook-list-time {
+  display: none;
+}
+
+/* What it costs, printed at the foot */
+.bill {
+  flex: none;
+  margin: 0 10px;
+  padding: 10px 0 8px;
+  border-top: 2px dashed var(--line);
+  font: 500 12px/1.4 var(--font-print);
+  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
 }
-.cook-list-line {
-  grid-column: 1 / -1;
-  font-size: 12px;
-  opacity: 0.85;
-}
-.cook-list dl,
-.limits {
-  margin: 6px 8px 2px;
-  padding-top: 6px;
-  border-top: 1px dashed rgb(255 255 255 / 0.35);
-}
-.cook-list dl {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  font-variant-numeric: tabular-nums;
-}
-.cook-list dd {
+.bill dl {
   margin: 0;
-  text-align: right;
+}
+.bill dl > div,
+.tokens > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+/* The dots between a name and its price. */
+.bill dl > div::before,
+.tokens > div::before {
+  content: '';
+  order: 1;
+  flex: 1;
+  border-bottom: 2px dotted var(--line);
+}
+.bill dd,
+.tokens dd {
+  order: 2;
+  margin: 0;
+  font-weight: 700;
 }
 .limits h2 {
-  margin: 0 0 4px;
-  font-size: 13px;
+  margin: 0 0 6px;
+  font: inherit;
+  font-weight: 800;
+  text-transform: uppercase;
 }
-.limits > div {
+.bill dl + .limits {
+  margin-top: 10px;
+}
+.limit {
   display: grid;
   grid-template-columns: 1fr auto;
-  margin-bottom: 6px;
+  gap: 4px;
 }
-.limits > div > div,
-.limits small {
+.limit + .limit {
+  margin-top: 8px;
+}
+.limit > :first-child {
+  grid-area: 1 / 1;
+}
+.limit > :nth-child(2) {
+  grid-area: 1 / 2;
+  min-width: 34px;
+  text-align: right;
+  font-weight: 800;
+}
+.limit .gauge {
   grid-column: 1 / -1;
 }
-.limits small {
-  opacity: 0.85;
+.limit small {
+  grid-area: 1 / 1;
+  justify-self: end;
+  color: var(--ink-soft);
+  font-size: 12px;
 }
-.limit-bar {
-  height: 6px;
-  margin: 2px 0;
-  border-radius: 3px;
-  background: rgb(255 255 255 / 0.2);
+/* A gauge is blue: a food colour would be a cook. Nearly full, it turns to stripes of ink. */
+.gauge {
+  height: 8px;
   overflow: hidden;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  background: var(--enamel);
 }
-.limit-bar div {
+.gauge i {
+  display: block;
   height: 100%;
-  background: var(--brass);
+  background: var(--blue);
+  transform-origin: 0 0;
+  transition: transform var(--slow) var(--ease-out);
 }
-.limits [data-high] .limit-bar div {
-  background: var(--tomato);
+[data-high] .gauge i {
+  background: repeating-linear-gradient(115deg, var(--ink) 0 5px, var(--blue-light) 5px 9px);
 }
-@media (max-width: 900px) {
-  /* Below the name of the kitchen, or the card of the public demo. */
-  .cook-list {
-    top: 58px;
-    max-height: calc(100% - 170px);
+
+@media (max-width: 760px) {
+  /* Sheets at the bottom: the kitchen stays in view above them. */
+  .column {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    justify-content: space-between;
+    width: auto;
+  }
+  .column[data-covered] {
+    right: 0;
+    left: 0;
+    width: auto;
+  }
+  .column .needs-you {
+    flex: none;
+    margin: 0 8px;
+  }
+  .column .cook-list {
+    margin-top: auto;
+    width: auto;
+    max-height: 56dvh;
+    align-self: stretch;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation: none;
+  }
+  /* Torn at the top instead: it comes up from the bottom. */
+  .cook-list.slip::before {
+    inset: calc(var(--tear) * -1) 0 0;
+    transform: scaleY(-1);
+  }
+  .cook-list-toggle {
+    height: 58px;
+    padding-top: 12px;
+    touch-action: none;
+  }
+  .cook-list-toggle::before,
+  .panel-head::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 2px;
+    background: var(--ink-soft);
+  }
+  .cook-list-toggle .icon {
+    transform: rotate(180deg);
+  }
+  .cook-list-body {
+    overflow: auto;
+  }
+  .cook-list ul {
+    flex: none;
+    overflow: visible;
+  }
+  .cook-list li button,
+  .cook-list [data-dense] li button {
+    min-height: 44px;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
   }
 }

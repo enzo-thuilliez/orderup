@@ -1,8 +1,9 @@
-/* Toasts: small tickets out of the printer, bottom left; at the top of a phone. */
+/* Toasts: small tickets out of the printer, bottom left; over the list on a phone. */
 .toasts {
   --feed: 100%;
   position: absolute;
-  bottom: 54px;
+  z-index: 3;
+  bottom: 18px;
   left: 14px;
   display: flex;
   flex-direction: column;
@@ -222,39 +223,48 @@
   }
 }
 
-@media (max-width: 760px) {
-  .toasts {
-    --feed: -100%;
-    top: 58px;
-    bottom: auto;
-    left: 14px;
-    flex-direction: column-reverse;
-    width: calc(100vw - 28px);
-  }
-  .toast-list {
-    flex-direction: column-reverse;
-  }
-  /* The kitchen has to show too: the latest two. */
+/* A low window keeps some kitchen: the latest two. */
+@media (max-height: 860px) {
   .toast:not([data-exit]):nth-last-child(n + 3) {
     display: none;
   }
-  .toast {
-    clip-path: inset(-2px -400px -40px -400px);
+}
+@media (max-width: 760px) {
+  .toasts {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 28px);
   }
-  .toast[data-exit] {
-    transform-origin: 100% 0;
+  /* Over the edge of an open sheet, clear of its buttons. */
+  .overlay[data-sheet] ~ .toasts {
+    bottom: calc(56dvh + 4px);
+  }
+  .toast:not([data-exit]):nth-last-child(n + 2) {
+    display: none;
+  }
+  /* The red line under the rail already says it. */
+  .toasts:has(.toast:last-child:is([data-group='needs-you'], [data-group^='failed']))
+    :is(.toast-list, .toast-printer),
+  /* Without its picture there is nothing newer to say than the banner. */
+  .toasts:has(~ .screen-banner) :is(.toast-list, .toast-printer) {
+    display: none;
+  }
+  .toast-list {
+    padding: 0 6px;
+  }
+  .toast-close {
+    width: 44px;
+    height: 44px;
+    margin: -12px -12px -12px auto;
+  }
+  .toast-action {
+    min-height: 44px;
+    padding-inline: 16px;
   }
   .toast-printer {
-    z-index: 1;
-    height: 14px;
-    margin: 0 0 -3px;
-    transform: translateY(-26px);
+    height: 12px;
   }
   .toast-printer span {
     inset: 0;
-    box-shadow:
-      0 5px 10px rgb(14 28 87 / 0.35),
-      inset 0 -7px 0 -4px var(--navy);
   }
   /* No room for it: the tickets still fly to the corner. */
   .toast-printer svg {

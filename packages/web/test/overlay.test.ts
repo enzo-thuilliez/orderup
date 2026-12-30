@@ -49,6 +49,8 @@ const setup = (over: Partial<OverlayOptions> = {}) =>
     onPick,
     onPickKitchen,
     onLeaveKitchen,
+    onBoard: () => {},
+    onWalk: () => {},
     alerts: {
       onTest: () => {},
       requestPermission: () => Promise.resolve('denied'),
@@ -455,7 +457,7 @@ describe('cook panel', () => {
     await drawn();
     expect(find('.terminal').textContent).toContain('Tasty');
 
-    const select = find<HTMLSelectElement>('.panel-tabs select');
+    const select = find<HTMLSelectElement>('.panel-commis select');
     select.value = 'c1';
     select.dispatchEvent(new Event('change', { bubbles: true }));
     await effects();
@@ -547,7 +549,7 @@ describe('needs you', () => {
     const cook = { id: 's1', name: 'app', since: 0, problem: 'Rate limit reached' };
     overlay.update(new Map([['s1', session()]]), [cook], 65_000);
     await drawn();
-    expect(find('.needs-you').textContent).toBe('Needs you (1)appRate limit reached1m 05s');
+    expect(find('.needs-you').textContent).toBe('Needs you 1Napp1m 05sRate limit reached');
     find<HTMLButtonElement>('.needs-you button').click();
     expect(onPick).toHaveBeenCalledWith('s1');
   });
@@ -691,5 +693,105 @@ describe('page', () => {
     setup({ hosted: true });
     await drawn();
     expect(find('.hosted').textContent).toContain('npx orderup-cli');
+  });
+});
+
+describe('command menu', () => {
+  const type = async (text: string) => {
+    const box = find<HTMLInputElement>('.commands input');
+    box.value = text;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await effects();
+  };
+
+  it('goes to a cook by name, and gives the keyboard back', async () => {
+    const overlay = setup();
+    show(overlay, session(), session({ sessionId: 's2', repo: 'sourdough' }));
+    await drawn();
+    const from = find<HTMLButtonElement>('.rail-find');
+    from.focus();
+    from.click();
+    await effects();
+    expect(document.activeElement).toBe(find('.commands input'));
+
+    await type('sour');
+    find('.commands input').dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }),
+    );
+    await effects();
+    expect(onPick).toHaveBeenCalledWith('s2');
+    expect(find('.commands')).toBeNull();
+    expect(document.activeElement).toBe(from);
+  });
+
+  it('opens a board and says when nothing matches', async () => {
+    const onBoard = vi.fn();
+    const overlay = setup({ onBoard });
+    show(overlay, session());
+    overlay.commandsOpen.value = true;
+    await effects();
+    await type('zzzz');
+    expect(find('.commands [role=status]').textContent).toContain('zzzz');
+    await type('pull');
+    find<HTMLElement>('.commands [role=option]').click();
+    expect(onBoard).toHaveBeenCalledWith('pulls');
+  });
+});
+
+describe('rail', () => {
+  it('counts the cooks and goes through those of a state', async () => {
+    const overlay = setup();
+    show(
+      overlay,
+      session(),
+      session({ sessionId: 's2' }),
+      session({ sessionId: 's3', state: 'idle' }),
+    );
+    await drawn();
+    const cooking = [...root.querySelectorAll<HTMLButtonElement>('.counts button')].find((b) =>
+      b.textContent?.includes('cooking'),
+    )!;
+    expect(cooking.textContent).toContain('2');
+    cooking.click();
+    expect(onPick).toHaveBeenLastCalledWith('s1');
+    overlay.openId.value = 's1';
+    cooking.click();
+    expect(onPick).toHaveBeenLastCalledWith('s2');
+  });
+
+  it('closes what is on top first', async () => {
+    const overlay = setup();
+    show(overlay, session());
+    overlay.openId.value = 's1';
+    overlay.alertsOpen.value = true;
+    overlay.helpOpen.value = true;
+    await effects();
+    expect(find('.help').textContent).toContain('Ctrl');
+    overlay.dismiss();
+    expect(overlay.helpOpen.value).toBe(false);
+    expect(overlay.alertsOpen.value).toBe(true);
+    overlay.dismiss();
+    overlay.dismiss();
+    expect(overlay.openId.value).toBeNull();
+    expect(overlay.dismiss()).toBe(false);
+  });
+});
+
+describe('hint', () => {
+  it('goes away for good once something was opened', async () => {
+    localStorage.clear();
+    const overlay = setup();
+    overlay.hint.value = [{ text: 'Click a cook' }];
+    await drawn();
+    expect(find('.hint').textContent).toContain('Click a cook');
+    show(overlay, session());
+    overlay.openId.value = 's1';
+    await drawn();
+    expect(find('.hint')).toBeNull();
+    root.remove();
+    root = document.createElement('div');
+    document.body.append(root);
+    setup();
+    expect(find('.hint')).toBeNull();
   });
 });

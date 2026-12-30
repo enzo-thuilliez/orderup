@@ -5,8 +5,6 @@
  */
 import type { SessionView, SubagentView } from 'orderup-shared';
 import * as THREE from 'three';
-import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import './cookLabel.css';
 import { contextGauge } from '../logic/context';
 import {
   commisMotion,
@@ -16,7 +14,6 @@ import {
   stepTrack,
   STUMBLE_SECONDS,
   stumbleTilt,
-  type Cue,
   type Track,
 } from '../logic/anim';
 import {
@@ -36,17 +33,14 @@ import {
 import {
   assignSlots,
   besideChef,
-  bubbleText,
   commisOffset,
   displayName,
   hashString,
   nearest,
   stepToward,
-  subagentBubble,
   targetSpot,
   turnToward,
 } from '../logic/cook';
-import { keepInside } from '../logic/framing';
 import {
   COFFEE_TABLE,
   DOOR,
@@ -64,6 +58,7 @@ import type { QualityLevel } from '../logic/quality';
 import type { Act } from '../logic/motions';
 import { COOK_SCALE } from '../logic/pose';
 import { palette } from '../palette';
+import { CookLabel, LabelLayout, project, type View } from './cookLabel';
 import { Coasters } from './coasters';
 import { HeldProps } from './cook/heldProps';
 import type { CookModel } from './cook/model';
@@ -92,20 +87,10 @@ const EYE_HEIGHT = 1.5;
 const TOAST_HEIGHT = 1.16;
 const TOAST_AHEAD = 0.32;
 
-interface Label {
-  object: CSS2DObject;
-  alert: HTMLDivElement | null;
-  bubble: HTMLDivElement;
-  tag: HTMLDivElement | null;
-  key: string;
-  /** Size in pixels, measured once per text. */
-  size: { width: number; height: number } | null;
-}
-
 interface Commis {
   sub: SubagentView;
   figure: CookFigure;
-  label: Label;
+  label: CookLabel;
   pos: Point;
   heading: number;
   /** Seconds since it popped in, and since it was told to leave (null while it stays). */
@@ -122,7 +107,7 @@ interface Cook {
   session: SessionView;
   slot: number;
   figure: CookFigure;
-  label: Label;
+  label: CookLabel;
   ticket: Ticket | null;
   pos: Point;
   heading: number;
@@ -181,6 +166,9 @@ export class Cooks {
   private walker: Point | null = null;
   private quality: QualityLevel = 'high';
   private readonly coasters: Coasters;
+  private readonly layout = new LabelLayout();
+  /** The cook the walker faces. */
+  private focus: string | null = null;
 
   constructor(
     private readonly parent: THREE.Object3D,
@@ -188,6 +176,9 @@ export class Cooks {
   ) {
     parent.add(this.steam.mesh, this.smoke.mesh, this.pots.object);
     this.coasters = new Coasters(parent);
+    void document.fonts?.ready.then(() => {
+      for (const { label } of this.labels()) label.forget();
+    });
   }
 
   /** The model arrives after the page: cooks who are already there get dressed now. */
@@ -201,14 +192,18 @@ export class Cooks {
     }
   }
 
-  private dress({ figure, label }: { figure: CookFigure; label: Label }): void {
+  private dress({ figure, label }: { figure: CookFigure; label: CookLabel }): void {
     if (this.model) figure.dress(this.model);
     label.object.position.y = figure.top + 0.12;
   }
 
-  /** The cook under the mouse looks at the point it is at. */
-  hover(id: string | null, at?: THREE.Vector3): void {
+  /** The cook under the mouse looks at it, and says everything. True when it is another one. */
+  hover(id: string | null, at?: THREE.Vector3): boolean {
+    const before = this.hovered?.id ?? null;
     this.hovered = id && at ? { id, at: at.clone() } : null;
+    if (id === before) return false;
+    this.showFocus();
+    return true;
   }
 
   /** Where the walker stands, or null in the overview. */
@@ -377,9 +372,15 @@ export class Cooks {
 
       if (!cook.leaving) {
         this.coasters.add(cook.id, cook.pos, s.state, t, reduced);
-        const text = plan.bubble ? bubbleText(s.state, s.activity, s.failure) : null;
-        updateLabel(cook.label, text, s.state, displayName(s), s.kind, plan.alert);
-        for (const cue of cues) playCue(cook.label, cue, reduced);
+        cook.label.say({
+          state: s.failure ? 'waiting' : s.state,
+          activity: s.activity,
+          failure: s.failure,
+          name: displayName(s),
+          crew: s.kind === 'crew',
+          quiet: !plan.bubble,
+        });
+        for (const cue of cues) cook.label.cue(cue, reduced);
       }
       cook.ticket?.update(t);
       this.updateCommis(cook, dt, t);
@@ -460,19 +461,38 @@ export class Cooks {
     return nearest({ x: at.x, z: at.y }, spots, maxPixels);
   }
 
-  /** Slide the labels of cooks near an edge back into the window. Call after they are drawn. */
-  keepLabelsInside(view: View): void {
-    for (const cook of this.cooks.values()) {
-      if (cook.leaving) continue;
-      slideInside(cook.label, cook.figure.root, view);
-      for (const c of cook.commis.values()) slideInside(c.label, c.figure.root, view);
+  /** Give every label its place, so none covers another. Call after they are drawn. */
+  arrangeLabels(view: View, edges: { top: number; right: number; bottom: number }): void {
+    this.layout.arrange(this.labels(), view, edges);
+  }
+
+  private *labels() {
+    for (const c of this.cooks.values()) {
+      if (c.leaving) continue;
+      yield { id: c.id, label: c.label, figure: c.figure.root };
+      for (const [id, sub] of c.commis) {
+        yield { id: `${c.id} ${id}`, label: sub.label, figure: sub.figure.root };
+      }
     }
   }
 
-  /** Highlight the cook the walker is facing. */
+  /** The cook whose label is at a point of the window. */
+  labelAt(at: { x: number; y: number }): string | null {
+    const id = this.layout.at(at.x, at.y)?.split(' ')[0];
+    return id && this.cooks.has(id) ? id : null;
+  }
+
+  /** Highlight the cook the walker is facing, or the one in the panel. */
   setFocus(id: string | null): void {
+    if (id === this.focus) return;
+    this.focus = id;
+    this.showFocus();
+  }
+
+  private showFocus(): void {
     for (const c of this.cooks.values()) {
-      c.label.object.element.classList.toggle('focus', c.id === id);
+      c.label.focused = c.id === this.focus || c.id === this.hovered?.id;
+      c.label.object.element.classList.toggle('focus', c.label.focused);
     }
   }
 
@@ -486,7 +506,7 @@ export class Cooks {
     const figure = new CookFigure(look, false, hashString(id));
     figure.root.userData.cookId = id;
     figure.root.scale.setScalar(COOK_SCALE);
-    const label = makeLabel(false);
+    const label = new CookLabel(false);
     figure.root.add(label.object);
     this.dress({ figure, label });
     this.parent.add(figure.root);
@@ -612,8 +632,7 @@ export class Cooks {
 
   private remove(cook: Cook): void {
     for (const c of cook.commis.values()) disposeCommis(c);
-    cook.label.object.removeFromParent();
-    cook.label.object.element.remove();
+    cook.label.dispose();
     cook.figure.dispose();
     this.cooks.delete(cook.id);
   }
@@ -671,7 +690,7 @@ export class Cooks {
       const figure = new CookFigure(look, true, hashString(id));
       figure.root.userData.cookId = cook.id;
       figure.root.scale.setScalar(0);
-      const label = makeLabel(true);
+      const label = new CookLabel(true);
       figure.root.add(label.object);
       this.dress({ figure, label });
       this.parent.add(figure.root);
@@ -756,15 +775,20 @@ export class Cooks {
         still: reduced,
       });
       if (this.held) c.figure.drawProps(this.held);
-      const text = c.leftFor !== null ? null : subagentBubble(c.sub);
-      updateLabel(c.label, text, c.sub.state, null, 'observed', false);
+      c.label.say({
+        state: c.sub.state,
+        activity: c.sub.activity,
+        name: null,
+        crew: false,
+        // With twenty chefs their helpers would fill the picture: only next to the one you look at.
+        quiet: c.leftFor !== null || c.sub.state !== 'working' || !cook.label.focused,
+      });
     }
   }
 }
 
 function disposeCommis(c: Commis): void {
-  c.label.object.removeFromParent();
-  c.label.object.element.remove();
+  c.label.dispose();
   c.figure.dispose();
 }
 
@@ -790,99 +814,4 @@ function apronColor(session: SessionView): number {
   }
   const aprons = palette.aprons;
   return aprons[hashString(session.sessionId) % aprons.length]!;
-}
-
-export interface View {
-  camera: THREE.Camera;
-  width: number;
-  height: number;
-}
-
-const projected = new THREE.Vector3();
-
-/** Where a point `height` metres above an object's origin lands in the window. */
-function project(o: THREE.Object3D, height: number, view: View) {
-  const p = projected.set(0, height, 0).applyMatrix4(o.matrixWorld).project(view.camera);
-  return {
-    x: ((p.x + 1) / 2) * view.width,
-    y: ((1 - p.y) / 2) * view.height,
-    visible: Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && p.z < 1,
-  };
-}
-
-function slideInside(label: Label, figure: THREE.Object3D, view: View): void {
-  const el = label.object.element;
-  const at = project(figure, label.object.position.y, view);
-  // A cook outside the view keeps its label outside too.
-  if (!at.visible) {
-    el.style.translate = '';
-    return;
-  }
-  if (!label.size) {
-    const size = { width: el.offsetWidth, height: el.offsetHeight };
-    if (!size.width) return; // Not laid out yet.
-    label.size = size;
-  }
-  const { width, height } = label.size;
-  const dx = keepInside(at.x, width, view.width);
-  const dy = Math.max(0, keepInside(at.y - height / 2, height, view.height));
-  // `translate` adds to the `transform` that CSS2DRenderer sets.
-  el.style.translate = dx || dy ? `${dx}px ${dy}px` : '';
-}
-
-function makeLabel(commis: boolean): Label {
-  const el = document.createElement('div');
-  el.className = commis ? 'cook-label commis' : 'cook-label';
-  let alert: HTMLDivElement | null = null;
-  if (!commis) {
-    alert = document.createElement('div');
-    alert.className = 'alert';
-    alert.textContent = '!';
-    alert.hidden = true;
-    el.append(alert);
-  }
-  const bubble = document.createElement('div');
-  bubble.className = 'bubble';
-  el.append(bubble);
-  let tag: HTMLDivElement | null = null;
-  if (!commis) {
-    tag = document.createElement('div');
-    tag.className = 'tag';
-    el.append(tag);
-  }
-  const object = new CSS2DObject(el);
-  object.center.set(0.5, 1);
-  return { object, alert, bubble, tag, key: '', size: null };
-}
-
-function updateLabel(
-  label: Label,
-  text: string | null,
-  state: string,
-  name: string | null,
-  kind: string,
-  alert: boolean,
-): void {
-  const key = `${text}|${state}|${name}|${kind}|${alert}`;
-  if (label.key === key) return;
-  label.key = key;
-  label.size = null;
-  if (label.alert) label.alert.hidden = !alert;
-  label.bubble.textContent = text ?? '';
-  label.bubble.style.display = text ? '' : 'none';
-  label.object.element.dataset.state = state;
-  if (label.tag && name !== null) {
-    label.tag.textContent = name;
-    label.tag.dataset.kind = kind;
-  }
-}
-
-/** Restart a CSS pop on the bubble ("Order up!") or the "!" (first ring). */
-function playCue(label: Label, cue: Cue, reduced: boolean): void {
-  if (reduced) return;
-  const el = cue === 'orderUp' ? label.bubble : label.alert;
-  if (!el) return;
-  el.classList.remove('pop');
-  void el.offsetWidth; // Reflow so the animation starts over.
-  el.classList.add('pop');
 }
