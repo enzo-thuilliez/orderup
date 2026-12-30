@@ -1,463 +1,464 @@
 /**
- * A procedural low-poly cook: round head, big toque, apron in the cook's colour, stubby arms.
- * `animate` drives the limbs for a pose; the caller decides position and heading.
+ * One cook in the scene. `animate` plays an act (`logic/motions.ts`) and blends into it from
+ * whatever the cook was doing; `reach`, `lookAt` and `squish` add what the kitchen asks for.
+ * The caller decides where the cook stands and what it does.
  */
 import * as THREE from 'three';
-import { BELL_PERIOD, blendInto, smoothing, type Carry, type Motion } from '../logic/anim';
-import { palette } from '../palette';
-import { mergePieces, type Piece } from './bake';
-import { boxGeo, mat, mesh } from './materials';
-import { COUNTER_HEIGHT } from './kitchen';
+import { popScale, smoothing } from '../logic/anim';
+import { blink, FACES, glance, type Face, type Mood } from '../logic/face';
+import type { Look } from '../logic/look';
+import { play, STILL, type Act, type HeldProp, type Placed, type Played } from '../logic/motions';
+import { blendPose, standing, type Pose } from '../logic/pose';
+import { stepSpring, type Spring } from '../logic/spring';
+import { bonesOf, type HeldProps } from './cook/heldProps';
+import type { CookModel } from './cook/model';
+import { Rig } from './cook/rig';
 
-export type { Motion };
+export type { Act };
 
-/** How fast limbs blend into a new pose (1/s): about 0.25 s from one pose to the next. */
-const BLEND_RATE = 12;
+/** How fast each part goes to a new pose (1/s): the body leads, the head and the hands follow. */
+const RATES = { body: 9, head: 7, hands: 12, feet: 18 };
+/** Loops that need crisp hands: the knife has to stop on the board. */
+const CRISP = { body: 14, head: 9, hands: 30, feet: 30 };
+/** Seconds spent blending into a new act before the crisp rates take over. */
+const BLEND = 0.28;
+const FACE_RATE = 20;
+const PROP_IN = 0.24;
+const PROP_OUT = 0.1;
 
-/** Per-limb angles in radians. Arms hang down at 0; negative `x` lifts them forward. */
-export interface Limbs {
-  rightX: number;
-  rightZ: number;
-  leftX: number;
-  leftZ: number;
-  legSwing: number;
-  bob: number;
-  headX: number;
-  headZ: number;
+/** Total height with a toque, and without: labels go above. */
+export const COOK_HEIGHT = 2.12;
+
+export interface Frame {
+  /** Seconds, on this cook's own clock. */
+  t: number;
+  /** Seconds since the last frame. 0 snaps to the pose. */
+  dt: number;
+  /** Seconds since the act started, for the ones that play once. */
+  since?: number;
+  /** Ground speed in metres per second. */
+  speed?: number;
+  carry?: 'plate' | 'mug' | null;
+  /** Hold one good pose (prefers-reduced-motion). */
+  still?: boolean;
 }
 
-const REST: Limbs = {
-  rightX: 0,
-  rightZ: -0.12,
-  leftX: 0,
-  leftZ: 0.12,
-  legSwing: 0,
-  bob: 0,
-  headX: 0,
-  headZ: 0,
-};
+/** Acts that have a beginning and an end. */
+const ONCE: ReadonlySet<Act> = new Set<Act>([
+  'serve',
+  'cheer',
+  'wave',
+  'bow',
+  'thumbs',
+  'give',
+  'take',
+  'ticket',
+]);
 
-/** Limb angles for a motion at time `t` (seconds). Pure, so poses are easy to tweak. */
-export function limbsFor(motion: Motion, t: number, waving: boolean): Limbs {
-  const l: Limbs = { ...REST };
-  switch (motion) {
-    case 'walk': {
-      const s = Math.sin(t * 9);
-      l.legSwing = s * 0.55;
-      l.rightX = s * 0.5;
-      l.leftX = -s * 0.5;
-      l.bob = Math.abs(Math.cos(t * 9)) * 0.05;
-      break;
-    }
-    case 'chop': {
-      l.rightX = -1.25 + Math.max(0, Math.sin(t * 13)) * 0.45;
-      l.leftX = -0.9;
-      l.leftZ = -0.25;
-      l.headX = 0.25;
-      l.bob = Math.max(0, Math.sin(t * 13)) * 0.015;
-      break;
-    }
-    case 'stir': {
-      l.rightX = -1.2 + Math.cos(t * 5) * 0.18;
-      l.rightZ = 0.15 + Math.sin(t * 5) * 0.25;
-      l.leftX = -0.5;
-      l.headX = 0.2;
-      l.headZ = Math.sin(t * 2.5) * 0.08;
-      break;
-    }
-    case 'taste': {
-      // Spoon to the mouth, pause, back to the pot.
-      const c = (t % 2.4) / 2.4;
-      const up = c < 0.5 ? Math.sin(c * 2 * Math.PI) : 0;
-      l.rightX = -1.1 - up * 1.3;
-      l.rightZ = 0.2 * up;
-      l.leftX = -0.35;
-      l.headX = 0.15 - up * 0.3;
-      l.headZ = up * 0.12;
-      break;
-    }
-    case 'read': {
-      l.rightX = -1.3;
-      l.rightZ = 0.25;
-      l.leftX = -1.3;
-      l.leftZ = -0.25;
-      l.headX = 0.35 + Math.sin(t * 1.5) * 0.05;
-      l.headZ = Math.sin(t * 0.8) * 0.1;
-      break;
-    }
-    case 'direct': {
-      l.rightX = -1.55;
-      l.rightZ = -0.3 + Math.sin(t * 3) * 0.3;
-      l.leftX = 0.1;
-      l.bob = Math.abs(Math.sin(t * 6)) * 0.02;
-      l.headZ = Math.sin(t * 3) * 0.1;
-      break;
-    }
-    case 'bell': {
-      // Two quick taps every bell period.
-      const c = t % BELL_PERIOD;
-      const tap = c < 0.5 ? Math.abs(Math.sin(c * 2 * Math.PI * 2)) : 0;
-      l.rightX = -1.05 - (1 - tap) * 0.35;
-      l.rightZ = 0.3;
-      l.leftX = 0;
-      l.leftZ = 0.35 + Math.sin(t * 4) * 0.05;
-      l.headX = -0.1;
-      l.bob = Math.abs(Math.sin(t * 5)) * 0.03;
-      break;
-    }
-    case 'plate': {
-      l.rightX = -1.45 + Math.sin(t * 2) * 0.05;
-      l.rightZ = 0.15;
-      l.leftX = -1.45 + Math.sin(t * 2) * 0.05;
-      l.leftZ = -0.15;
-      l.headX = -0.1;
-      l.bob = Math.abs(Math.sin(t * 3)) * 0.025;
-      break;
-    }
-    case 'sip': {
-      const c = (t % 3.5) / 3.5;
-      const up = c < 0.35 ? Math.sin((c / 0.35) * Math.PI) : 0;
-      l.rightX = -0.8 - up * 1.1;
-      l.rightZ = 0.25 + up * 0.15;
-      l.leftZ = 0.18;
-      l.headX = -up * 0.25;
-      l.bob = Math.sin(t * 1.2) * 0.01;
-      break;
-    }
-    case 'stretch': {
-      // Mug still in hand: both arms up, lean back, then settle.
-      const up = Math.sin(Math.min(1, (t % 4) / 1.6) * Math.PI);
-      l.rightX = -0.3 - up * 2.4;
-      l.rightZ = -0.2 - up * 0.3;
-      l.leftX = -0.3 - up * 2.4;
-      l.leftZ = 0.2 + up * 0.3;
-      l.headX = -up * 0.35;
-      l.bob = up * 0.03;
-      break;
-    }
-    case 'gaze': {
-      // Mug held low, looking around the patio.
-      l.rightX = -0.8;
-      l.rightZ = 0.25;
-      l.leftZ = 0.18;
-      l.headZ = Math.sin(t * 0.9) * 0.12;
-      l.headX = -0.1 + Math.sin(t * 0.6) * 0.05;
-      l.bob = Math.sin(t * 1.2) * 0.01;
-      break;
-    }
-    case 'help': {
-      // Holds something out towards the chef, bobbing along.
-      const c = (t % 2) / 2;
-      const out = c < 0.5 ? Math.sin(c * 2 * Math.PI) : 0;
-      l.rightX = -0.6 - out * 0.8;
-      l.leftX = -0.6 - out * 0.8;
-      l.rightZ = 0.1;
-      l.leftZ = -0.1;
-      l.headX = 0.1 - out * 0.15;
-      l.bob = Math.abs(Math.sin(t * 4)) * 0.02;
-      break;
-    }
-  }
-  if (waving) {
-    l.rightX = -0.2;
-    l.rightZ = -2.6 + Math.sin(t * 12) * 0.35;
-    l.headZ = 0.15;
-  }
-  return l;
+interface Shown {
+  /** 0 to 1. */
+  size: number;
+  placed: Placed;
+  wanted: boolean;
+  age: number;
 }
 
-type PropName = 'knife' | 'ladle' | 'spoon' | 'card' | 'plate' | 'mug' | 'bell';
-
-const POSE_PROPS: Partial<Record<Motion, PropName>> = {
-  chop: 'knife',
-  stir: 'ladle',
-  taste: 'spoon',
-  read: 'card',
-  plate: 'plate',
-  sip: 'mug',
-  bell: 'bell',
-};
-
-// Shared geometry for every cook.
-const geo = {
-  leg: new THREE.CylinderGeometry(0.075, 0.07, 0.4, 6),
-  shoe: new THREE.SphereGeometry(0.09, 6, 4),
-  torso: new THREE.CylinderGeometry(0.25, 0.31, 0.62, 8),
-  apron: boxGeo(0.4, 0.44, 0.04),
-  band: new THREE.CylinderGeometry(0.265, 0.265, 0.05, 8),
-  button: new THREE.SphereGeometry(0.022, 5, 3),
-  head: new THREE.IcosahedronGeometry(0.27, 1),
-  eye: new THREE.SphereGeometry(0.034, 6, 4),
-  blush: new THREE.CircleGeometry(0.045, 8),
-  hatBand: new THREE.CylinderGeometry(0.22, 0.22, 0.14, 8),
-  hatPuff: new THREE.IcosahedronGeometry(0.26, 1),
-  cap: new THREE.SphereGeometry(0.26, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2),
-  arm: new THREE.CylinderGeometry(0.065, 0.06, 0.4, 6),
-  hand: new THREE.SphereGeometry(0.075, 6, 4),
-  blade: boxGeo(0.02, 0.05, 0.24),
-  handle: boxGeo(0.03, 0.03, 0.1),
-  stick: new THREE.CylinderGeometry(0.012, 0.012, 0.36, 5),
-  bowl: new THREE.SphereGeometry(0.05, 6, 3, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
-  card: boxGeo(0.2, 0.26, 0.012),
-  plate: new THREE.CylinderGeometry(0.2, 0.15, 0.03, 10),
-  food: new THREE.IcosahedronGeometry(0.1, 0),
-  mug: new THREE.CylinderGeometry(0.055, 0.05, 0.11, 8),
-  coffee: new THREE.CircleGeometry(0.048, 8),
-  bellBase: new THREE.CylinderGeometry(0.1, 0.11, 0.025, 8),
-  bellDome: new THREE.SphereGeometry(0.085, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2),
-};
-
-/** One material for every cook and prop: the palette colours live in the vertices. */
-const bodyMat = new THREE.MeshStandardMaterial({
-  vertexColors: true,
-  flatShading: true,
-  roughness: 0.85,
-  metalness: 0,
-});
-
-function piece(
-  geometry: THREE.BufferGeometry,
-  color: THREE.ColorRepresentation,
-  [x, y, z]: readonly [number, number, number] = [0, 0, 0],
-  [sx, sy, sz]: readonly [number, number, number] = [1, 1, 1],
-  [rx, ry]: readonly [number, number] = [0, 0],
-): Piece {
-  const matrix = new THREE.Matrix4().compose(
-    new THREE.Vector3(x, y, z),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0)),
-    new THREE.Vector3(sx, sy, sz),
-  );
-  return { geometry, color, matrix };
-}
-
-const bakedCache = new Map<string, THREE.BufferGeometry>();
-
-/** Merged geometry, built once per key and shared by every cook. */
-function baked(key: string, pieces: () => Piece[]): THREE.BufferGeometry {
-  let g = bakedCache.get(key);
-  if (!g) bakedCache.set(key, (g = mergePieces(pieces())));
-  return g;
-}
-
-/** Joints, at rest, in metres from the feet. Their order is the bone index in the geometry. */
-type Joint = 'body' | 'head' | 'rightArm' | 'leftArm' | 'rightLeg' | 'leftLeg';
-const JOINTS: Record<Joint, readonly [number, number, number]> = {
-  body: [0, 0, 0],
-  head: [0, 1.25, 0],
-  rightArm: [-0.33, 0.97, 0],
-  leftArm: [0.33, 0.97, 0],
-  rightLeg: [-0.12, 0.4, 0],
-  leftLeg: [0.12, 0.4, 0],
-};
-const JOINT_NAMES = Object.keys(JOINTS) as Joint[];
-
-/** Every rigid part of a cook, each placed relative to its joint. */
-function parts(apron: THREE.ColorRepresentation, commis: boolean): Record<Joint, Piece[]> {
-  const leg = () => [
-    piece(geo.leg, palette.trousers, [0, -0.2, 0]),
-    piece(geo.shoe, palette.trousers, [0, -0.38, 0.04], [1, 0.6, 1.3]),
-  ];
-  const arm = () => [
-    piece(geo.arm, palette.jacket, [0, -0.2, 0]),
-    piece(geo.hand, palette.skin, [0, -0.42, 0]),
-  ];
-  const buttons = (
-    [
-      [-0.08, 0.93],
-      [0.08, 0.93],
-      [-0.08, 0.86],
-      [0.08, 0.86],
-    ] as const
-  ).map(([x, y]) => piece(geo.button, palette.trousers, [x, y, 0.245]));
-  // The face is on the +z side.
-  const face = [-1, 1].flatMap((s) => [
-    piece(geo.eye, palette.eye, [s * 0.09, 0.02, 0.235], [1, 1.3, 0.6]),
-    piece(geo.blush, palette.blush, [s * 0.16, -0.06, 0.225], [1, 1, 1], [0, s * 0.55]),
-  ]);
-  const hat = commis
-    ? [piece(geo.cap, palette.hat, [0, 0.1, 0], [1.02, 0.7, 1.02])]
-    : [
-        piece(geo.hatBand, palette.hat, [0, 0.26, 0]),
-        piece(geo.hatPuff, palette.hat, [0, 0.46, 0], [1, 0.85, 1]),
-      ];
-  return {
-    body: [
-      piece(geo.torso, palette.jacket, [0, 0.7, 0]),
-      ...buttons,
-      piece(geo.apron, apron, [0, 0.6, 0.27]),
-      piece(geo.band, apron, [0, 0.8, 0]),
-    ],
-    head: [piece(geo.head, palette.skin), ...face, ...hat],
-    rightArm: arm(),
-    leftArm: arm(),
-    rightLeg: leg(),
-    leftLeg: leg(),
-  };
-}
-
-/** The whole cook as one skinned geometry: one draw call, whatever the number of parts. */
-function cookGeometry(apron: THREE.ColorRepresentation, commis: boolean): THREE.BufferGeometry {
-  const key = `${commis ? 'commis' : 'chef'}-${new THREE.Color(apron).getHexString()}`;
-  return baked(key, () => {
-    const byJoint = parts(apron, commis);
-    return JOINT_NAMES.flatMap((name, bone) => {
-      const rest = new THREE.Matrix4().makeTranslation(...JOINTS[name]);
-      return byJoint[name].map((p) => ({ ...p, bone, matrix: rest.clone().multiply(p.matrix) }));
-    });
-  });
-}
+const tmp = new THREE.Vector3();
+const tmp2 = new THREE.Vector3();
+const quaternion = new THREE.Quaternion();
+const euler = new THREE.Euler();
+const inverse = new THREE.Matrix4();
 
 export class CookFigure {
   readonly root = new THREE.Group();
-  private readonly joints: Record<Joint, THREE.Bone>;
-  private readonly skeleton: THREE.Skeleton;
-  private readonly props = new Map<PropName, THREE.Object3D>();
-  private readonly bellDome: THREE.Object3D;
-  private current: PropName | null = null;
-  /** Limb angles shown now; they blend towards each frame's target so poses never snap. */
-  private readonly limbs: Limbs = { ...REST };
+  private rig: Rig | null = null;
+  private skin: THREE.SkinnedMesh | null = null;
+  private model: CookModel | null = null;
+  private readonly pose: Pose = standing();
+  private readonly face: Face = { ...FACES.calm };
+  private readonly shown = new Map<HeldProp, Shown>();
+  private played: Played | null = null;
+  private act: Act | null = null;
+  private actAge = 0;
+  private mood: Mood | null = null;
+  /** Hands sent to a point of the world, and how much of the way they are. */
+  private readonly reaching = {
+    right: { at: new THREE.Vector3(), on: false, weight: 0 },
+    left: { at: new THREE.Vector3(), on: false, weight: 0 },
+  };
+  private readonly look2 = { at: new THREE.Vector3(), on: false, weight: 0, yaw: 0, pitch: 0 };
+  private readonly trail = { hat: trail(), cloth: trail() };
+  private hop: Spring = { x: 0, v: 0 };
+  private stillKey = '';
 
   constructor(
-    apron: THREE.ColorRepresentation,
+    readonly look: Look,
     readonly commis = false,
-  ) {
-    const bones = JOINT_NAMES.map((name) => {
-      const bone = new THREE.Bone();
-      bone.position.set(...JOINTS[name]);
-      return bone;
-    });
-    this.joints = Object.fromEntries(JOINT_NAMES.map((n, i) => [n, bones[i]!])) as Record<
-      Joint,
-      THREE.Bone
-    >;
-    // Head and arms bob with the body; the legs stay on the floor.
-    const { body, head, rightArm, leftArm, rightLeg, leftLeg } = this.joints;
-    body.add(head, rightArm, leftArm);
-    this.root.add(body, rightLeg, leftLeg);
+    private readonly seed = 0,
+  ) {}
 
-    const skin = new THREE.SkinnedMesh(cookGeometry(apron, commis), bodyMat);
+  /** The model comes from the network: until then the cook is there but can't be seen. */
+  dress(model: CookModel): void {
+    if (this.model) return;
+    this.model = model;
+    const rig = (this.rig = new Rig(model.bones));
+    const skin = new THREE.SkinnedMesh(model.geometry(this.look), model.material);
     skin.castShadow = true;
     skin.receiveShadow = true;
-    // Room for raised arms and steps: the limits are only computed for the rest pose.
-    skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.4);
-    this.root.add(skin);
-    this.root.updateMatrixWorld(true);
-    this.skeleton = new THREE.Skeleton(bones);
-    skin.bind(this.skeleton);
-
-    this.buildProps();
-    this.bellDome = this.props.get('bell')!.children[1]!;
+    // Room for raised arms, a hop and a step forward: the bones never go past it.
+    skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0.1), 1.45);
+    skin.raycast = (raycaster, hits) => pickCapsule(skin, raycaster, hits);
+    skin.bind(rig.skeleton, new THREE.Matrix4());
+    this.root.add(rig.root, skin);
+    this.skin = skin;
+    this.stillKey = '';
   }
 
-  private buildProps(): void {
-    const { body, rightArm } = this.joints;
-    const add = (name: PropName, parent: THREE.Object3D, meshes: THREE.Mesh[]) => {
-      const prop = new THREE.Group();
-      prop.add(...meshes);
-      prop.visible = false;
-      parent.add(prop);
-      this.props.set(name, prop);
-      return prop;
+  /** Move a hand to a point of the world, over what the act does with it. `null` lets it go. */
+  reach(side: 'right' | 'left', point: THREE.Vector3 | null): void {
+    const r = this.reaching[side];
+    r.on = point !== null;
+    if (point) r.at.copy(point);
+  }
+
+  /** Turn the head and the eyes to a point of the world. `null` goes back to the work. */
+  lookAt(point: THREE.Vector3 | null): void {
+    this.look2.on = point !== null;
+    if (point) this.look2.at.copy(point);
+  }
+
+  /** A little bounce, for a click. */
+  squish(): void {
+    this.hop.v = 1.6;
+  }
+
+  animate(act: Act, frame: Frame): void {
+    const { rig } = this;
+    const { dt, still = false } = frame;
+    if (act !== this.act) {
+      this.act = act;
+      this.actAge = 0;
+    } else this.actAge += dt;
+    if (!rig) return;
+    if (still) {
+      const key = `${act}:${frame.carry}:${this.reaching.right.on}:${this.reaching.left.on}`;
+      if (key === this.stillKey && !this.look2.on && !this.reaching.right.on) return;
+      this.stillKey = key;
+    } else this.stillKey = '';
+
+    const since = frame.since ?? this.actAge;
+    const played = play(act, {
+      t: still ? (STILL[act] ?? 0) : ONCE.has(act) ? since : frame.t,
+      commis: this.commis,
+      speed: (frame.speed ?? 2.3) / (this.root.scale.x || 1),
+      carry: frame.carry ?? null,
+    });
+    this.played = played;
+
+    // Into a new act at an easy pace, then on the beat.
+    const k = dt > 0 ? Math.min(1, this.actAge / BLEND) : 1;
+    const rate = (part: keyof typeof RATES) =>
+      dt > 0 ? smoothing(RATES[part] + (CRISP[part] - RATES[part]) * k * k, dt) : 1;
+    const alpha = {
+      body: rate('body'),
+      head: rate('head'),
+      hands: rate('hands'),
+      feet: rate('feet'),
     };
-    const flat = -Math.PI / 2;
+    this.reachWorld(played.pose, dt);
+    blendPose(this.pose, played.pose, alpha);
+    const bounce = dt > 0 ? stepSpring(this.hop, 0, 3.2, 0.32, dt) : (this.hop.x = 0);
+    const squash = this.pose.squash;
+    this.pose.squash += bounce;
+    this.lookWorld(dt);
+    rig.apply(this.pose, alpha.hands);
+    this.pose.squash = squash;
 
-    // In the right hand.
-    for (const [name, pieces] of [
-      [
-        'knife',
-        () => [
-          piece(geo.handle, palette.woodDark),
-          piece(geo.blade, palette.steel, [0, -0.01, 0.16]),
-        ],
-      ],
-      [
-        'ladle',
-        () => [
-          piece(geo.stick, palette.steel, [0, -0.1, 0.05], [1, 1, 1], [0.4, 0]),
-          piece(geo.bowl, palette.steel, [0, -0.27, 0.12]),
-        ],
-      ],
-      [
-        'spoon',
-        () => [
-          piece(geo.stick, palette.woodDark, [0, 0, 0.1], [1, 0.6, 1], [-flat, 0]),
-          piece(geo.bowl, palette.woodDark, [0, 0, 0.22]),
-        ],
-      ],
-      ['card', () => [piece(geo.card, palette.ticket, [0, 0, 0.1], [1, 1, 1], [-0.5, 0])]],
-      [
-        'mug',
-        () => [
-          piece(geo.mug, palette.mug, [0, 0, 0.06]),
-          piece(geo.coffee, palette.coffee, [0, 0.056, 0.06], [1, 1, 1], [flat, 0]),
-        ],
-      ],
-    ] as const) {
-      add(name, rightArm, [
-        mesh(
-          baked(name, () => [...pieces()]),
-          bodyMat,
-        ),
-      ]).position.y = -0.46;
-    }
-
-    // Held in front with both hands.
-    const plate = baked('plate', () => [
-      piece(geo.plate, palette.plate),
-      piece(geo.food, palette.tomato, [-0.04, 0.07, 0]),
-      piece(geo.food, palette.leaf, [0.07, 0.06, 0.03], [0.6, 0.6, 0.6]),
-    ]);
-    add('plate', body, [mesh(plate, bodyMat)]).position.set(0, 0.99, 0.42);
-
-    // The bell sits on the pass in front of the cook, not in its hand.
-    add('bell', this.root, [
-      mesh(geo.bellBase, mat(palette.darkSteel), 0, 0.012, 0),
-      mesh(geo.bellDome, mat(palette.brass, { roughness: 0.3 }), 0, 0.025, 0),
-    ]).position.set(-0.3, COUNTER_HEIGHT, 0.7);
+    this.drawFace(played.mood, frame.t, dt, still);
+    this.root.updateWorldMatrix(false, false);
+    this.follow(dt);
+    this.moveProps(dt);
   }
 
-  /** Show the prop for `motion` (none while walking, except a plate being carried). */
-  setProp(motion: Motion, carrying: Carry): void {
-    let want: PropName | null = motion === 'walk' ? carrying : (POSE_PROPS[motion] ?? null);
-    // Idle extras keep the mug in hand.
-    if ((motion === 'stretch' || motion === 'gaze') && carrying === 'mug') want = 'mug';
-    // The pass bell only makes sense at chef scale.
-    if (want === 'bell' && this.commis) want = null;
-    if (want === this.current) return;
-    if (this.current) this.props.get(this.current)!.visible = false;
-    if (want) this.props.get(want)!.visible = true;
-    this.current = want;
-  }
-
-  /**
-   * Pose the limbs for `motion` at time `t`, blending from the current pose over `dt` seconds.
-   * `dt` of 0 or less snaps straight to the pose (reduced motion, first frame).
-   */
-  animate(motion: Motion, t: number, waving: boolean, dt = 0): void {
-    const target = limbsFor(motion, t, waving);
-    if (motion === 'walk' && this.current === 'plate') {
-      // Carrying the plate out in front with both hands.
-      target.rightX = target.leftX = -1.45;
-      target.rightZ = 0.15;
-      target.leftZ = -0.15;
-    }
-    const l = dt > 0 ? blendInto(this.limbs, target, smoothing(BLEND_RATE, dt)) : target;
-    if (l !== this.limbs) Object.assign(this.limbs, l);
-    const { body, head, rightArm, leftArm, rightLeg, leftLeg } = this.joints;
-    rightArm.rotation.set(l.rightX, 0, l.rightZ);
-    leftArm.rotation.set(l.leftX, 0, l.leftZ);
-    rightLeg.rotation.x = l.legSwing;
-    leftLeg.rotation.x = -l.legSwing;
-    body.position.y = l.bob;
-    head.rotation.set(l.headX, 0, l.headZ);
-    if (this.current === 'bell') {
-      const c = t % BELL_PERIOD;
-      this.bellDome.position.y = 0.025 - (c < 0.5 ? Math.abs(Math.sin(c * 4 * Math.PI)) * 0.01 : 0);
+  /** Add what this cook holds to the kitchen's props. After `animate`, once the root is placed. */
+  drawProps(held: HeldProps): void {
+    const { model, rig } = this;
+    if (!model || !rig || this.root.scale.x < 0.01) return;
+    for (const [kind, s] of this.shown) {
+      if (s.size < 0.01) continue;
+      for (const name of bonesOf(model, kind)) {
+        const bone = rig.bone(name);
+        bone.updateWorldMatrix(true, false);
+        held.add(name, bone.matrixWorld);
+      }
     }
   }
 
   dispose(): void {
-    this.skeleton.dispose();
+    this.rig?.skeleton.dispose();
+    if (this.model) this.model.release(this.look);
+    this.model = null;
+    this.rig = null;
+    this.skin?.removeFromParent();
     this.root.removeFromParent();
   }
+
+  /** Bring targets of the world into the pose, where the rig can reach for them. */
+  private reachWorld(pose: Pose, dt: number): void {
+    for (const side of ['right', 'left'] as const) {
+      const r = this.reaching[side];
+      r.weight += ((r.on ? 1 : 0) - r.weight) * (dt > 0 ? smoothing(9, dt) : 1);
+      if (r.weight < 0.01) continue;
+      this.root.updateWorldMatrix(true, false);
+      const p = tmp.copy(r.at).applyMatrix4(inverse.copy(this.root.matrixWorld).invert());
+      const h = pose[side];
+      const w = r.weight;
+      h.out += ((side === 'right' ? -p.x : p.x) - h.out) * w;
+      h.y += (p.y - h.y) * w;
+      h.z += (p.z - pose.step - h.z) * w;
+      h.hold += (1 - h.hold) * w;
+      if (w > 0.4) {
+        const flat = Math.hypot(p.x, p.z) || 1;
+        const out = (side === 'right' ? -p.x : p.x) / flat;
+        h.fingers = [out * 0.6, (p.y - 0.95) * 0.8, p.z / flat];
+        h.palm = [0, -1, 0];
+        h.elbow = 0.6;
+      }
+    }
+  }
+
+  private lookWorld(dt: number): void {
+    const l = this.look2;
+    l.weight += ((l.on ? 1 : 0) - l.weight) * (dt > 0 ? smoothing(6, dt) : 1);
+    if (l.weight < 0.01) {
+      l.yaw = l.pitch = 0;
+      return;
+    }
+    this.root.updateWorldMatrix(true, false);
+    const p = tmp.copy(l.at).applyMatrix4(inverse.copy(this.root.matrixWorld).invert());
+    // Someone behind: look over the shoulder, not through the back of the head.
+    const yaw = Math.max(-1.25, Math.min(1.25, Math.atan2(p.x, p.z)));
+    const pitch = Math.max(-0.5, Math.min(0.45, -Math.atan2(p.y - 1.38, Math.hypot(p.x, p.z))));
+    const a = dt > 0 ? smoothing(10, dt) : 1;
+    l.yaw += (yaw - l.yaw) * a;
+    l.pitch += (pitch - l.pitch) * a;
+  }
+
+  private drawFace(mood: Mood, t: number, dt: number, still: boolean): void {
+    const rig = this.rig!;
+    const want = FACES[mood];
+    const changed = this.mood !== mood;
+    this.mood = mood;
+    const a = dt > 0 ? smoothing(FACE_RATE, dt) : 1;
+    const f = this.face;
+    for (const key of Object.keys(want) as (keyof Face)[]) f[key] += (want[key] - f[key]) * a;
+    const l = this.look2;
+
+    const head = rig.bone('head');
+    if (l.weight >= 0.01) {
+      // Most of the turn is the head's, the eyes do the rest.
+      const w = l.weight;
+      euler.setFromQuaternion(head.quaternion, 'YXZ');
+      euler.y += (l.yaw * 0.72 - euler.y) * w;
+      euler.x += (l.pitch * 0.7 - euler.x) * w;
+      head.quaternion.setFromEuler(euler);
+      head.updateMatrix();
+    }
+    const wander = still || changed ? { x: 0, y: 0 } : glance(this.seed, t);
+    const busy = mood === 'focused' ? 0.25 : 1;
+    const x = wander.x * busy * (1 - l.weight) + l.yaw * 0.7 * l.weight;
+    const y = wander.y * busy * (1 - l.weight) - l.pitch * 0.9 * l.weight;
+    const lid = still ? 1 : blink(this.seed, t);
+
+    for (const [side, letter] of [
+      [-1, 'R'],
+      [1, 'L'],
+    ] as const) {
+      const eye = rig.bone(`eye${letter}`);
+      const dx = x * 0.02;
+      // Along the curve of the face.
+      eye.position.copy(rig.restOf(`eye${letter}`));
+      eye.position.x += dx;
+      eye.position.y += y * 0.016;
+      eye.position.z -= dx * side * 0.42;
+      const open = shownSize(f.eye);
+      eye.scale.set(open * (1.12 - lid * 0.12), open * f.eye * Math.max(0.1, lid), open);
+      eye.updateMatrix();
+      resize(rig.bone(`arc${letter}`), shownSize(f.arc));
+      resize(rig.bone(`sleep${letter}`), shownSize(f.sleep));
+      resize(rig.bone(`wince${letter}`), shownSize(f.wince));
+      const brow = rig.bone(`brow${letter}`);
+      brow.position.copy(rig.restOf(`brow${letter}`));
+      brow.position.y += f.brow + (1 - lid) * -0.008 + y * 0.008;
+      brow.rotation.z = -side * f.worry;
+      brow.updateMatrix();
+    }
+    const smile = rig.bone('smile');
+    const size = shownSize(f.smile > 0.1 ? 1 : 0) * f.smile;
+    smile.rotation.z = f.curve < 0 ? Math.PI : 0;
+    smile.scale.set(size, size * Math.max(0.15, Math.abs(f.curve)), size);
+    smile.updateMatrix();
+    for (const name of ['grin', 'oh', 'wobble', 'tongue'] as const) {
+      resize(rig.bone(name), shownSize(f[name]));
+    }
+  }
+
+  /** The hat, the scarf and the apron arrive a little later than the cook. */
+  private follow(dt: number): void {
+    const rig = this.rig!;
+    const scale = this.root.scale.x || 1;
+    const head = rig.bone('head');
+    head.updateWorldMatrix(true, false);
+    const top = tmp.set(0, 0.66, 0).applyMatrix4(head.matrixWorld);
+    const hat = drag(this.trail.hat, top, 2.7, 0.34, dt, scale);
+    hat.applyQuaternion(quaternion.setFromRotationMatrix(head.matrixWorld).invert());
+    const puff = rig.bone('puff');
+    puff.quaternion.setFromEuler(euler.set(clamp(hat.z * 1.9, 0.42), 0, clamp(-hat.x * 1.9, 0.42)));
+    const tall = 1 + clamp(hat.y * 1.6, 0.2);
+    puff.scale.set(1 / Math.sqrt(tall), tall, 1 / Math.sqrt(tall));
+    puff.updateMatrix();
+
+    const chest = rig.bone('chest');
+    const at = tmp2.set(0, 0.1, 0.1).applyMatrix4(chest.matrixWorld);
+    const cloth = drag(this.trail.cloth, at, 2.1, 0.3, dt, scale);
+    cloth.applyQuaternion(quaternion.setFromRotationMatrix(chest.matrixWorld).invert());
+    const { hips, spine } = this.pose;
+    const hang = -(hips.pitch + spine.pitch);
+    const scarf = rig.bone('scarf');
+    const swing = Math.min(0.06, clamp(hang * 0.9 - cloth.z * 2.6 - cloth.y * 2.2, 0.7));
+    scarf.quaternion.setFromEuler(euler.set(swing, 0, clamp(-cloth.x * 3, 0.5)));
+    scarf.updateMatrix();
+    const apron = rig.bone('apron');
+    const lift = Math.min(0.03, clamp(-hips.pitch * 0.6 - cloth.z * 0.9 - cloth.y * 1.1, 0.28));
+    apron.quaternion.setFromEuler(euler.set(lift, 0, clamp(-cloth.x * 0.9, 0.12)));
+    apron.updateMatrix();
+  }
+
+  private moveProps(dt: number): void {
+    const { played } = this;
+    const rig = this.rig!;
+    for (const s of this.shown.values()) s.wanted = false;
+    for (const [kind, placed] of Object.entries(played!.props) as [HeldProp, Placed][]) {
+      let s = this.shown.get(kind);
+      if (!s) this.shown.set(kind, (s = { size: 0, placed, wanted: true, age: 0 }));
+      s.placed = placed;
+      s.wanted = true;
+    }
+    for (const [kind, s] of this.shown) {
+      if (s.wanted) {
+        s.age = dt > 0 ? s.age + dt : PROP_IN;
+        s.size = popScale(s.age, PROP_IN);
+      } else {
+        s.age = 0;
+        s.size = dt > 0 ? s.size - dt / PROP_OUT : 0;
+        if (s.size <= 0) {
+          this.shown.delete(kind);
+          continue;
+        }
+      }
+      this.place(rig, kind, s);
+    }
+    const toss = played!.toss;
+    if (toss) {
+      const food = rig.bone('toss');
+      food.position.copy(rig.restOf('toss'));
+      food.position.y += toss.y;
+      food.position.z += toss.z;
+      food.rotation.z = toss.turn;
+      food.updateMatrix();
+    }
+    if (played!.press !== undefined) {
+      const top = rig.bone('bellTop');
+      top.position.copy(rig.restOf('bellTop'));
+      top.position.y -= played!.press * 0.012;
+      top.updateMatrix();
+    }
+  }
+
+  private place(rig: Rig, kind: HeldProp, { placed, size }: Shown): void {
+    const bone = rig.bone(kind);
+    const { x = 0, y = 0, z = 0, pitch = 0, yaw = 0, roll = 0, scale = 1, tall = 1, by } = placed;
+    // Tools keep the place they have in the hand.
+    if (bone.parent === rig.root) {
+      bone.position.set(0, 0, 0);
+      if (by === 'both') {
+        rig.palmAt('right', bone.position);
+        bone.position.add(rig.palmAt('left', tmp)).multiplyScalar(0.5);
+      } else if (by) rig.palmAt(by, bone.position);
+      if (by) bone.position.applyMatrix4(inverse.copy(rig.root.matrix).invert());
+      bone.position.x += x;
+      bone.position.y += y;
+      bone.position.z += z;
+      bone.quaternion.setFromEuler(euler.set(pitch, yaw, roll));
+    }
+    bone.scale.set(size * scale, size * scale * tall, size * scale);
+    bone.updateMatrix();
+  }
+}
+
+interface Trail {
+  x: Spring;
+  y: Spring;
+  z: Spring;
+  fresh: boolean;
+}
+
+function trail(): Trail {
+  return { x: { x: 0, v: 0 }, y: { x: 0, v: 0 }, z: { x: 0, v: 0 }, fresh: true };
+}
+
+const behind = new THREE.Vector3();
+
+/** How far a point on a spring is behind the one it follows, in the size of the cook. */
+function drag(
+  s: Trail,
+  at: THREE.Vector3,
+  frequency: number,
+  damping: number,
+  dt: number,
+  scale: number,
+): THREE.Vector3 {
+  const far = Math.hypot(at.x - s.x.x, at.z - s.z.x) > 1.5;
+  for (const axis of ['x', 'y', 'z'] as const) {
+    if (dt <= 0 || s.fresh || far) {
+      s[axis].x = at[axis];
+      s[axis].v = 0;
+    } else stepSpring(s[axis], at[axis], frequency, damping, dt);
+    behind[axis] = (s[axis].x - at[axis]) / scale;
+  }
+  s.fresh = false;
+  return behind;
+}
+
+function clamp(x: number, limit: number): number {
+  return Math.max(-limit, Math.min(limit, x));
+}
+
+/** Features swap in the middle of a change instead of fading through each other. */
+function shownSize(weight: number): number {
+  return Math.min(1, Math.max(0, (weight - 0.45) / 0.35));
+}
+
+function resize(bone: THREE.Bone, size: number): void {
+  bone.scale.setScalar(size);
+  bone.updateMatrix();
+}
+
+const segment = { a: new THREE.Vector3(), b: new THREE.Vector3(), hit: new THREE.Vector3() };
+const PICK_RADIUS = 0.36;
+
+/** A cook is a capsule for the mouse: testing its ten thousand triangles would cost a frame. */
+function pickCapsule(
+  skin: THREE.SkinnedMesh,
+  raycaster: THREE.Raycaster,
+  hits: THREE.Intersection[],
+): void {
+  const { a, b, hit } = segment;
+  a.set(0, 0.3, 0).applyMatrix4(skin.matrixWorld);
+  b.set(0, 1.75, 0).applyMatrix4(skin.matrixWorld);
+  const radius = PICK_RADIUS * tmp.setFromMatrixScale(skin.matrixWorld).x;
+  if (raycaster.ray.distanceSqToSegment(a, b, hit) > radius * radius) return;
+  const distance = raycaster.ray.origin.distanceTo(hit);
+  if (distance < raycaster.near || distance > raycaster.far) return;
+  hits.push({ distance, point: hit.clone(), object: skin });
 }

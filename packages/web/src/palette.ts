@@ -85,6 +85,19 @@ export const palette = {
   ticket: paper,
   ticketInk: ink,
   ticketAccent: blue,
+  shoe: 0x20284f,
+  mouth: 0x5c1626,
+  tongue: 0xff8078,
+  frame: 0x1b2344,
+  dough: 0xf7deb0,
+  /** Defaults of the cook's model: `logic/look.ts` picks these for each cook. */
+  apron: blue,
+  scarf: blue,
+  scarfMid: tape,
+  scarfLight: 0xffffff,
+  hair: 0x4a2c20,
+  skins: [0xffd9bd, 0xf5c39b, 0xe3a273, 0xc07f50, 0x935a37, 0x6b3f2a],
+  hairs: [0x2a1f26, 0x4a2c20, 0x7a4526, 0xb5542a, 0xe2b05c, 0xa9adbd, 0xe8e6ea],
   /** Aprons for observed cooks, picked by a hash of the session id. */
   aprons: [0x2453e6, 0xe4572e, 0x1f9e8f, 0xf0a51e, 0x8e5bd0, 0xe0527f, 0x4fa84c, 0x31406f],
   /** Crew aprons use the persona hue with this saturation and lightness. */
