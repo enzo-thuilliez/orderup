@@ -11,7 +11,9 @@ from mathutils.bvhtree import BVHTree
 RAYS = 40
 REACH = 0.45
 """Shade of a corner no light reaches, linear RGB. Never black: shadows stay warm."""
-DARK = np.array([0.38, 0.33, 0.34])
+DARK = np.array([0.5, 0.45, 0.46])
+"""Leaves let light through."""
+THIN = {"leaf": 0.5, "basil": 0.5}
 
 
 @dataclass
@@ -21,6 +23,7 @@ class Mesh:
     points: np.ndarray
     normals: np.ndarray
     tones: np.ndarray
+    strength: np.ndarray
     shade: np.ndarray
     triangles: dict  # color -> list of index triples
 
@@ -43,10 +46,11 @@ def face_normal(points, face):
 
 
 def mesh_of(parts):
-    points, normals, tones, triangles = [], [], [], {}
+    points, normals, tones, strength, triangles = [], [], [], [], {}
     index = {}
     for number, part in enumerate(parts):
         p = part.points
+        tone = np.broadcast_to(np.asarray(part.tone, float), (len(p), 3))
         big = [face_normal(p, f) for f in part.faces]
         area = [float(np.linalg.norm(n)) for n in big]
         unit = [n / a if a > 1e-12 else n for n, a in zip(big, area, strict=True)]
@@ -69,19 +73,20 @@ def mesh_of(parts):
                     if g == i or unit[g] @ unit[i] > limit
                 )
                 n = n / np.linalg.norm(n)
-                k = (number, key[v], tuple(np.round(n, 2)))
+                k = (number, key[v], tuple(np.round(n, 2)), tuple(np.round(tone[v], 3)))
                 if k not in index:
                     index[k] = len(points)
                     points.append(p[v])
                     normals.append(n)
-                    tones.append(part.tone)
+                    tones.append(tone[v])
+                    strength.append(part.shade * THIN.get(part.color, 1))
                 corner[v] = index[k]
             for t in triangulate(p, f):
                 ids = tuple(corner[v] for v in t)
                 if len(set(ids)) == 3:
                     triangles.setdefault(part.color, []).append(ids)
     return Mesh(
-        np.array(points), np.array(normals), np.array(tones), np.ones((len(points), 3)), triangles
+        np.array(points), np.array(normals), np.array(tones), np.array(strength), np.ones((len(points), 3)), triangles
     )
 
 
@@ -116,6 +121,7 @@ def bake_shade(meshes, blockers=()):
                 if hit is not None:
                     blocked += 1 - hit / REACH
             light = (1 - blocked / RAYS) ** 1.2
+            light = 1 - (1 - light) * m.strength[i]
             m.shade[i] = np.minimum(1, (DARK + (1 - DARK) * light) * m.tones[i])
 
 
@@ -142,9 +148,10 @@ def to_object(name, m, looks=None):
     return obj
 
 
-def export(obj, path):
+def export(objects, path):
     bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
+    for obj in objects:
+        obj.select_set(True)
     bpy.ops.export_scene.gltf(
         filepath=str(path),
         export_format="GLB",

@@ -7,10 +7,27 @@ corner free, and the same one on the right.
 import math
 
 from kit import food
-from kit.furniture import HEIGHT, TOP, cabinet, handle, hollow, knob, panel, plinth, shaker, upright, worktop
-from kit.shapes import SOFT, ellipse, rounded_rect
+from kit.furniture import (
+    HEIGHT,
+    TOP,
+    arch,
+    arched_front,
+    handle,
+    hearth,
+    hollow,
+    knob,
+    log_pile,
+    panel,
+    plinth,
+    shaker,
+    side_rail,
+    towel,
+    upright,
+    worktop,
+)
+from kit.shapes import SOFT, rounded_rect
 
-from .hot_line import arch, arch_outline, steak
+from .hot_line import steak
 
 
 def build(stage):
@@ -101,16 +118,6 @@ def prep(stage, k, i, w, d):
     )  # fmt: skip
 
 
-def towel(k, x, y, z):
-    """A striped cloth folded over a bar."""
-    side = [(0.022, -0.3), (0.018, -0.15), (0.017, -0.01), (0.0, 0.015), (-0.017, -0.01), (-0.016, -0.12), (-0.02, -0.22)]
-    for color, x0, x1 in (("cream", -0.13, -0.085), ("blue", -0.085, -0.06), ("cream", -0.06, 0.06), ("blue", 0.06, 0.085), ("cream", 0.085, 0.13)):
-        points = [(x + px, y + py, z + pz) for px in (x0, x1) for pz, py in side]
-        n = len(side)
-        front = [(a, a + n, a + n + 1, a + 1) for a in range(n - 1)]
-        k.add(color, points, front + [f[::-1] for f in front], crease=80)
-
-
 def scale(k, x, z, y):
     """A shop scale: an enamel body, a round dial, a steel pan."""
     with k.at(x, y, z):
@@ -155,6 +162,11 @@ def salad(stage, k, i, w, d):
             shaker(k, 0.43, HEIGHT - TOP - 0.17, x, 0.13, 0)
             upright(k, 0.13, x + (0.16 if x in (-0.68, 0.23) else -0.16), 0.68, 0.022, r=0.008, out=0.034)
     worktop(k, w, d, "counterTop")
+    side_rail(k, w / 2 - 0.03, 0.62)
+    with k.at(w / 2 + 0.03, 0.8, 0, ry=90):
+        towel(k, 0.14, 0, 0)
+        for px, what in ((-0.22, "whisk"), (-0.08, "ladle")):
+            food.hung_tool(k, px, 0, 0, what)
     y = HEIGHT
     # The tubs, in a raised steel frame.
     tubs = ("leaf", "tomato", "corn", "olive", "cheese")
@@ -229,17 +241,20 @@ def grill(stage, k, i, w, d):
     bw, bd = w - 0.06, d - 0.06
     plinth(k, bw, bd)
     front = bd / 2
-    # The body, with an arched hearth.
-    k.box("enamel", bw, HEIGHT - 0.2, bd, 0, 0.09, 0, bevel=0, r=0.03, under=0.01)
-    for y in (0.13, HEIGHT - 0.15):
+    # The body: a shell with an arched hearth in its front.
+    r = 0.03
+    low, high = 0.09, HEIGHT - 0.11
+    sides = [(-bw / 2 + r, front), (-bw / 2, front - r), (-bw / 2, -front + r), (-bw / 2 + r, -front), (bw / 2 - r, -front), (bw / 2, -front + r), (bw / 2, front - r), (bw / 2 - r, front)]
+    points = [(px, y, pz) for y in (low, high) for px, pz in sides]
+    with k.light(0.08):
+        k.add("enamel", points, [(q, q + 8, q + 9, q + 1) for q in range(7)], crease=60)
+        arched_front(k, "enamel", bw - 2 * r, high - low, 0.29, 0.16, 0, low, front, bottom=0.09)
+    arch(k, "blue", 0.29, 0.16, 0.05, low + 0.09, front - 0.02, 0.05)
+    k.box("steel", 0.72, 0.025, 0.09, 0, low + 0.065, front + 0.01, bevel=0.007, r=0.012)
+    hearth(k, 0.29, 0.16, 0, low + 0.09, front, 0.4)
+    log_pile(k, 0.34, 0.16, 0.042, 0, low + 0.093, front - 0.06, length=0.2)
+    for y in (0.115, HEIGHT - 0.14):
         k.box("blue", bw + 0.014, 0.022, bd + 0.014, 0, y, 0, bevel=0.006, r=0.034, under=0.006)
-    arch(k, "steel", 0.3, 0.2, 0.05, 0.16, front - 0.05, 0.085)
-    outline = arch_outline(0.3, 0.2, 14)
-    k.add("darkSteel", [(px, 0.16 + py, front + 0.003) for px, py in outline], [tuple(range(len(outline)))], tone=0.55)
-    k.add("flame", [(px * 0.8, 0.2 + py * 0.55, front + 0.005) for px, py in outline], [tuple(range(len(outline)))])
-    for n, (px, py) in enumerate(((-0.17, 0), (0.0, 0), (0.17, 0), (-0.085, 0.09), (0.09, 0.09))):
-        with k.at(px, 0.215 + py, front - 0.02, rx=90, ry=0):
-            log(k, 0.055 - 0.004 * (n % 2), 0.075, n)
     for s in (-1, 1):
         shaker_x = s * 0.64
         panel(k, "enamel", 0.4, 0.46, shaker_x, 0.2, front, out=0.022, bevel=0.007, r=0.03)
@@ -258,7 +273,8 @@ def grill(stage, k, i, w, d):
     ring = lambda o, h, dz=0.0: [(px, h, pz + dz) for px, pz in o]  # noqa: E731
     outer = rounded_rect(w, d, 0.045, 3)
     hole = rounded_rect(gw, gd, 0.04, 3)
-    k.loft("steel", [ring(outer, y - 0.112), ring(outer, y - 0.014), ring(rounded_rect(w - 0.02, d - 0.02, 0.04, 3), y), ring(hole, y, gz), ring(hole, y - 0.07, gz)], [1, SOFT, 1, 1], caps=(True, False))
+    with k.light(0.15):
+        k.loft("steel", [ring(outer, y - 0.112), ring(outer, y - 0.014), ring(rounded_rect(w - 0.02, d - 0.02, 0.04, 3), y), ring(rounded_rect(gw + 0.05, gd + 0.05, 0.05, 3), y, gz), ring(hole, y, gz), ring(hole, y - 0.07, gz)], [1, SOFT, 1, 1, 1], caps=(True, False))
     k.add("coffee", ring(hole, y - 0.065, gz), [tuple(range(len(hole) - 1, -1, -1))], tone=0.8)
     for n in range(70):
         a = math.radians(n * 137.5)
@@ -284,6 +300,11 @@ def grill(stage, k, i, w, d):
     for n in range(3):
         with k.at(-0.1 + n * 0.1, top, 0.2, ry=30 * n):
             k.cylinder("tomato", 0.042, 0.018, n=16, bevel=0.005)
+    side_rail(k, bw / 2, 0.62, 0.74)
+    with k.at(bw / 2 + 0.06, 0.74, 0, ry=90):
+        for px, what in ((-0.2, "turner"), (-0.06, "skimmer")):
+            food.hung_tool(k, px, 0, 0, what)
+        towel(k, 0.15, 0, 0)
     # Tongs, salt and a small brush pot.
     with k.at(0.7, y, -0.28, ry=96):
         for s in (-1, 1):
@@ -294,14 +315,6 @@ def grill(stage, k, i, w, d):
         {"rest": (0.24, y + 0.05, -0.45), "tongs": (0.36, y + 0.09, -0.3)},
         {"rest": (-0.24, y + 0.05, -0.45), "tongs": (-0.18, y + 0.09, -0.22)},
     )  # fmt: skip
-
-
-def log(k, r, length, seed):
-    """A log seen from its end: bark, then rings."""
-    k.lathe("woodDark", [(r * 0.96, -length), (r, 0.0), (r * 0.9, 0.006)], n=11, crease=50, tone=0.85)
-    k.lathe("wood", [(r * 0.9, 0.006), (r * 0.55, 0.0075)], n=11, crease=50)
-    k.lathe("woodDark", [(r * 0.55, 0.0075), (r * 0.42, 0.0078)], n=11, crease=50)
-    k.lathe("wood", [(r * 0.42, 0.0078), (0.001, 0.009)], n=11, crease=50)
 
 
 def skewer(k, x, z, y, seed=0):
@@ -345,6 +358,11 @@ def pastry(stage, k, i, w, d):
             handle(k, 0.24, x, 0.76, 0.022, r=0.008, out=0.034)
     worktop(k, w, d, "enamel")
     y = HEIGHT
+    side_rail(k, bw / 2, 0.62)
+    with k.at(bw / 2 + 0.06, 0.8, 0, ry=90):
+        towel(k, -0.12, 0, 0)
+        for px, what in ((0.1, "whisk"), (0.24, "turner")):
+            food.hung_tool(k, px, 0, 0, what)
     # Flour, dough and the pin.
     flour = [(0.27 * (1 + 0.1 * math.sin(3 * a) + 0.05 * math.cos(7 * a)) * math.cos(a), 0.19 * (1 + 0.1 * math.cos(4 * a)) * math.sin(a)) for a in (2 * math.pi * n / 30 for n in range(30))]
     k.prism("cream", flour, 0.004, bevel=0.003, y=y, x=-0.12, z=-0.2)
@@ -432,16 +450,21 @@ def dishes(stage, k, i, w, d):
     front = bd / 2
     plinth(k, bw, bd)
     k.box("steel", bw, HEIGHT - TOP - 0.09, bd, 0, 0.09, 0, bevel=0, r=0.02, under=0.01)
-    # The dishwasher.
-    panel(k, "enamel", 0.86, 0.72, -0.45, 0.13, front, out=0.03, bevel=0.01, r=0.04)
-    with k.at(-0.45, 0.44, front + 0.028, rx=90):
-        k.lathe("blue", [(0.255, 0), (0.255, 0.016), (0.245, 0.024), (0.2, 0.024), (0.195, 0.012)], n=36, crease=50)
-        k.lathe("water", [(0.195, 0.012), (0.15, 0.024), (0.001, 0.034)], n=36, crease=80)
-        k.lathe("brass", [(0.028, 0.0), (0.03, 0.03), (0.024, 0.04), (0.001, 0.041)], n=14, crease=50, x=0.26)
-    for n, (px, py, r) in enumerate(((-0.09, -0.06, 0.03), (0.03, -0.1, 0.022), (0.1, -0.03, 0.034), (-0.03, 0.03, 0.02), (0.05, 0.08, 0.026), (-0.11, 0.06, 0.018))):
-        k.ball("enamel", r, -0.45 + px, 0.44 + py, front + 0.056 - 0.12 * (px * px + py * py), n=12, m=6, sz=0.5)
+    # The dishwasher: plates behind a wide window.
+    x = -0.45
+    panel(k, "enamel", 0.86, 0.72, x, 0.13, front, out=0.03, bevel=0.01, r=0.04)
+    panel(k, "blue", 0.72, 0.42, x, 0.18, front + 0.028, out=0.016, bevel=0.006, r=0.06)
+    panel(k, "blueLight", 0.65, 0.35, x, 0.215, front + 0.04, out=0.0055, bevel=0.0015, r=0.045)
+    for n in range(5):
+        with k.at(x + (n - 2) * 0.105, 0.375, front + 0.0455 + 0.0012 * n, rx=90):
+            k.cylinder("plate", 0.098, 0.0012, n=24, bevel=0.0005)
+            k.lathe("tape", [(0.074, 0.0013), (0.07, 0.0013)], n=24, caps=(False, False))
+    k.box("steel", 0.6, 0.02, 0.012, x, 0.265, front + 0.05, bevel=0.004)
+    for n, (px, py, r) in enumerate(((-0.24, 0.13, 0.02), (-0.2, 0.17, 0.013), (0.1, 0.15, 0.022), (0.24, 0.12, 0.016), (0.0, 0.14, 0.014), (0.27, 0.17, 0.012))):
+        k.ball("enamel", r, x + px, 0.37 + py, front + 0.05, n=12, m=6, sz=0.5)
+    handle(k, 0.5, x, 0.66, front + 0.028, r=0.012)
     for n in range(3):
-        knob(k, -0.72 + n * 0.1, 0.785, front + 0.03, r=0.02, color=("blue", "mustard", "blue")[n], turn=n * 40)
+        knob(k, -0.76 + n * 0.1, 0.775, front + 0.03, r=0.02, color=("blue", "mustard", "blue")[n], turn=n * 40)
     panel(k, "basil", 0.12, 0.03, -0.17, 0.77, front + 0.028, out=0.004, bevel=0.001, r=0.012)
     # Two crates of glasses beside it.
     panel(k, "darkSteel", 0.74, 0.7, 0.46, 0.14, front, out=0.004, bevel=0, r=0.02, tone=0.8)
@@ -451,19 +474,24 @@ def dishes(stage, k, i, w, d):
         for x in (-0.62, 0.0, 0.62):
             panel(k, "steel", 0.58, 0.66, x, 0.14, 0, out=0.022, bevel=0.007, r=0.02)
             handle(k, 0.26, x, 0.72, 0.02, r=0.01, color="steel")
+    side_rail(k, bw / 2, 0.66)
+    with k.at(bw / 2 + 0.06, 0.8, 0, ry=90):
+        towel(k, -0.16, 0, 0)
+        towel(k, 0.14, 0, 0, long=0.26)
     # The top with its basin.
     y = HEIGHT
     sx, sz, sw, sd = 0.18, -0.13, 0.66, 0.5
     ring = lambda o, h, dx=0.0, dz=0.0: [(px + dx, h, pz + dz) for px, pz in o]  # noqa: E731
     outer = rounded_rect(w, d, 0.045, 4)
-    k.loft(
+    with k.light(0.15):
+        k.loft(
         "steel",
         [
             ring(outer, y - TOP), ring(outer, y + 0.004), ring(rounded_rect(w - 0.016, d - 0.016, 0.04, 4), y + 0.012),
             ring(rounded_rect(w - 0.05, d - 0.05, 0.035, 4), y + 0.012), ring(rounded_rect(w - 0.07, d - 0.07, 0.03, 4), y),
-            ring(rounded_rect(sw + 0.02, sd + 0.02, 0.09, 4), y, sx, sz), ring(rounded_rect(sw, sd, 0.08, 4), y - 0.008, sx, sz), ring(rounded_rect(sw - 0.04, sd - 0.04, 0.08, 4), y - 0.06, sx, sz),
+            ring(rounded_rect(sw + 0.07, sd + 0.07, 0.1, 4), y, sx, sz), ring(rounded_rect(sw + 0.02, sd + 0.02, 0.09, 4), y, sx, sz), ring(rounded_rect(sw, sd, 0.08, 4), y - 0.008, sx, sz), ring(rounded_rect(sw - 0.04, sd - 0.04, 0.08, 4), y - 0.06, sx, sz),
         ],
-        [1, SOFT, 1, SOFT, 1, SOFT, 1], caps=(True, False),
+        [1, SOFT, 1, SOFT, 1, 1, SOFT, 1], caps=(True, False),
     )  # fmt: skip
     k.add("water", ring(rounded_rect(sw - 0.03, sd - 0.03, 0.08, 4), y - 0.045, sx, sz), [tuple(range(19, -1, -1))])
     # Foam in heaps, plates and a pan in the water.

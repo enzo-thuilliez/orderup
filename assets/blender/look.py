@@ -47,7 +47,7 @@ def material(name, hex_color):
     links.new(mix.outputs[0], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = SHINY.get(name, 0.65)
     if name in GLOW:
-        bsdf.inputs["Emission Color"].default_value = rgb
+        links.new(mix.outputs[0], bsdf.inputs["Emission Color"])
         bsdf.inputs["Emission Strength"].default_value = 1.2
     return m
 

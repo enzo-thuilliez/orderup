@@ -3,7 +3,26 @@
 import math
 
 from kit import food
-from kit.furniture import GRATE, HEIGHT, burner, cabinet, handle, hollow, knob, panel, plinth, shelf, worktop
+from kit.furniture import (
+    GRATE,
+    HEIGHT,
+    arch,
+    arch_outline,
+    arched_front,
+    burner,
+    cabinet,
+    handle,
+    hearth,
+    hollow,
+    knob,
+    log,
+    log_pile,
+    panel,
+    plinth,
+    shelf,
+    towel,
+    worktop,
+)
 from kit.shapes import SOFT, ellipse, rounded_rect
 
 from .moving import FRIDGE_DOOR, OVEN_DOOR
@@ -34,10 +53,18 @@ def build(stage):
         runs = [(left, xs[1] - half)] + [(a + half, b - half) for a, b in ((xs[1], xs[2]), (xs[2], xs[3]))]
         runs.append((xs[3] + half, right))
         with k.group("counters"):
-            for a, b in runs:
-                w, x = b - a - 0.012, (a + b) / 2
-                cabinet(k, w, depth - 0.06, x, -0.03, doors=round(w / 0.55))
-                worktop(k, w, depth, "counterTop", x)
+            for n, (a, b) in enumerate(runs):
+                worktop(k, b - a - 0.012, depth, "counterTop", (a + b) / 2)
+                if n == 0:
+                    wood_store(k, xs[0], depth)
+                    pieces = [(a, xs[0] - 0.5), (xs[0] + 0.5, b)]
+                elif n == 3:
+                    larder(k, xs[4], depth)
+                    pieces = [(a, xs[4] - 0.55), (xs[4] + 0.55, b)]
+                else:
+                    pieces = [(a, b)]
+                for c, e in pieces:
+                    cabinet(k, e - c - 0.012, depth - 0.06, (c + e) / 2, -0.03, doors=max(1, round((e - c) / 0.55)))
         with k.group("counters"):
             between(k, runs[1], 0)
             between(k, runs[2], 1)
@@ -66,6 +93,42 @@ def between(k, run, i):
             food.tomato(k, 0.16, 0.0)
         else:
             food.plates(k, 0.05, 0.02, count=6, r=0.15, rim="blue")
+
+
+def wood_store(k, x, depth):
+    """Under the bread oven: an arched hole full of logs."""
+    front = depth / 2 - 0.06
+    plinth(k, 1.0, depth - 0.06, x, -0.03)
+    with k.light(0.4):
+        arched_front(k, "counter", 1.0, HEIGHT - 0.15, 0.38, 0.3, x, 0.09, front, bottom=0.06)
+    with k.at(x):
+        arch(k, "brass", 0.38, 0.3, 0.022, 0.15, front - 0.01, 0.022)
+        for tone, a, b in ((0.8, 0, 0.5), (0.55, 0.5, 1)):
+            arch_points = arch_outline(0.38, 0.3)
+            n = len(arch_points)
+            points = [(px, 0.15 + py, front - 0.35 * q) for q in (a, b) for px, py in arch_points]
+            k.add("coffee", points, [(i, i + 1, i + 1 + n, i + n) for i in range(n - 1)], crease=60, tone=tone)
+        k.box("wood", 0.76, 0.012, 0.36, 0, 0.141, front - 0.18, bevel=0.002)
+        k.box("coffee", 0.8, 0.62, 0.02, 0, 0.15, front - 0.37, bevel=0, tone=0.5)
+        log_pile(k, 0.74, 0.36, 0.062, 0, 0.154, front - 0.03)
+
+
+def larder(k, x, depth):
+    """Open shelves with crates and enamel bowls."""
+    front = depth / 2 - 0.06
+    with k.at(x):
+        plinth(k, 1.1, depth - 0.06, 0, -0.03)
+        hollow(k, 1.1, HEIGHT - 0.15, depth - 0.06, 0, 0.09, -0.03, inside=(0.94, 0.66, 0.46), color="counter", lining="wood")
+        k.box("wood", 0.94, 0.022, 0.42, 0, 0.47, front - 0.23, bevel=0.004)
+        z = front - 0.22
+        food.crate(k, 0.44, 0.36, 0.15, -0.23, z, 0.165)
+        food.heap(lambda px, pz, y, n: k.ball("wood", 0.043, -0.23 + px, y + 0.03, z + pz, n=10, m=6, sx=1.25, sy=0.85, lump=0.15, seed=n, tone=0.9), 0.36, 0.28, 0.26, 12, 0.05)
+        food.crate(k, 0.44, 0.36, 0.15, 0.24, z, 0.165)
+        food.heap(lambda px, pz, y, n: food.tomato(k, 0.24 + px, z + pz, y, r=0.05, seed=n), 0.36, 0.28, 0.24, 11, 0.06)
+        for n in range(3):
+            food.bowl(k, "enamel", -0.26, z, 0.492 + n * 0.035, r=0.14, h=0.1)
+        food.pot(k, "copper", 0.05, z, 0.492, r=0.11, h=0.17, fill="darkSteel")
+        food.loaf(k, 0.31, z, 0.492, ry=70)
 
 
 def crock(k, x, z, y):
@@ -104,6 +167,9 @@ def stove(stage, k, depth, i):
     for s in (-1, 1):
         k.ball("brass", 0.022, s * (w / 2 - 0.03), 0.905, front + 0.05, n=12, m=8)
         k.pipe("brass", [(s * (w / 2 - 0.08), 0.905, front - 0.02), (s * (w / 2 - 0.08), 0.905, front + 0.05)], 0.01, n=8)
+
+    if i != 1:
+        towel(k, 0.36 if i == 0 else -0.36, 0.905, front + 0.05, long=0.34)
 
     top = HEIGHT + GRATE
     a, b, c = 0.32, -0.26, 0.17
@@ -283,15 +349,12 @@ def bread(stage, k, depth):
         # The mouth stands out of the dome: an arch of bricks round a glowing hole.
         front = rz + 0.16
         arch(k, "blue", 0.25, 0.2, 0.075, dome_top - 0.002, front - 0.3, 0.3)
-        inside = arch_outline(0.25, 0.2, 12)
-        n = len(inside)
-        deep = [(px, dome_top + py, front - 0.03) for px, py in inside]
-        k.add("coffee", deep + [(px * 0.86, y * 0.9 + dome_top * 0.1, front - 0.15) for px, y, _ in deep], [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)], crease=60)
-        k.add("flame", [(px * 0.86, y * 0.9 + dome_top * 0.1, front - 0.15) for px, y, _ in deep], [tuple(range(n))])
-        # Logs in front of the fire.
-        for i, (x, y, tilt) in enumerate(((-0.09, 0.03, 4), (0.07, 0.03, -5), (-0.01, 0.075, 2))):
-            with k.at(x, dome_top + y, front - 0.09, ry=90 + tilt * 3, rz=90):
-                k.cylinder("woodDark", 0.028, 0.1, 0, -0.05, 0, n=9, bevel=0.004, tone=0.75)
+        hearth(k, 0.25, 0.2, 0, dome_top, front - 0.012, 0.105)
+        for x, tilt in ((-0.1, 12), (0.09, -10)):
+            with k.at(x, dome_top + 0.032, front - 0.05, ry=tilt):
+                log(k, 0.028, 0.1)
+        with k.at(0.0, dome_top + 0.075, front - 0.055, ry=-4):
+            log(k, 0.026, 0.1)
         k.box("steel", 0.68, 0.022, 0.2, 0, dome_top - 0.014, front - 0.08, bevel=0.006, r=0.03)
         # The flue.
         k.lathe("copper", [(0.12, 0.64), (0.105, 0.675), (0.085, 0.7), (0.085, 1.05)], n=20, crease=50, caps=(False, False))
@@ -313,31 +376,6 @@ def bread(stage, k, depth):
         {"rest": (-0.3, HEIGHT + 0.03, 0.47), "fridge": (-0.75, 0.83, 0.62)},
         {"rest": (0.3, HEIGHT + 0.03, 0.47), "peel": (0.12, HEIGHT + 0.15, 0.55)},
     )  # fmt: skip
-
-
-def arch_outline(w, h, n):
-    """Half-width w, straight up to h, then round. From bottom right, counter-clockwise."""
-    return [(w, 0), *((w * math.cos(a), h + w * 0.72 * math.sin(a)) for a in (math.pi * i / n for i in range(n + 1))), (-w, 0)]
-
-
-def arch(k, color, w, h, thick, y, z, depth, n=12):
-    """A round-topped frame, open below, from z to z + depth."""
-    inner, outer = arch_outline(w, h, n), arch_outline(w + thick, h, n)
-    soft = 0.01
-    rings = []
-    for (ix, iy), (ox, oy) in zip(inner, outer, strict=True):
-        ux, uy = ox - ix, oy - iy
-        q = math.hypot(ux, uy) or 1
-        ux, uy = ux / q * soft, uy / q * soft
-        rings.append([(ix, y + iy, z), (ix, y + iy, z + depth - soft), (ix + ux, y + iy + uy, z + depth), (ox - ux, y + oy - uy, z + depth), (ox, y + oy, z + depth - soft), (ox, y + oy, z)])  # fmt: skip
-    points = [p for ring in rings for p in ring]
-    faces, weights = [], []
-    for i in range(len(rings) - 1):
-        for j, weight in enumerate((1.0, SOFT, 1.0, SOFT, 1.0)):
-            a, b = i * 6 + j, (i + 1) * 6 + j
-            faces.append((a, a + 1, b + 1, b))
-            weights.append(weight)
-    k.add(color, points, faces, weights, crease=60)
 
 
 def cold(stage, k, depth, wall):
@@ -418,9 +456,9 @@ def glass(k, x, z, y=0.0):
 
 def hood(k, wall, cx, w):
     """Blue enamel with brass bands, pans and tools on its rail."""
-    low, high = 2.02, 2.72
+    low, high = 2.06, 2.62
     back = wall + 0.01
-    deep, shallow = 0.92, 0.46
+    deep, shallow = 0.8, 0.42
     # From the side: a straight lip, a curve, a flat top.
     side = [(deep, low), (deep, low + 0.13)]
     for i in range(1, 7):
@@ -438,7 +476,9 @@ def hood(k, wall, cx, w):
             faces.append((i * n + j, (i + 1) * n + j, (i + 1) * n + j + 1, i * n + j + 1))
             weights.append(1.0 if i == 1 else SOFT)
     faces += [tuple(range(n)), tuple(range(4 * n - 1, 3 * n - 1, -1))]
-    k.add("blueDeep", points, faces, weights + [1, 1], crease=40)
+    k.add("enamel", points, faces, weights + [1, 1], crease=40)
+    k.box("blue", w + 0.012, 0.075, deep + 0.006, cx, low + 0.028, back + deep / 2, bevel=0)
+    k.box("blue", w + 0.03, 0.045, shallow + 0.03, cx, high - 0.03, back + shallow / 2 + 0.008, bevel=0.012, under=0.012)
     for y, d, h in ((low - 0.006, deep, 0.03), (low + 0.108, deep, 0.026)):
         k.box("brass", w + 0.02, h, 0.022, cx, y, back + d, bevel=0.007, under=0.007)
         for s in (-1, 1):

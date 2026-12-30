@@ -1,5 +1,9 @@
 """What the stations are built from. Fronts face +z."""
 
+import math
+
+import numpy as np
+
 from .shapes import SOFT, rounded_rect
 
 HEIGHT = 0.95
@@ -127,3 +131,123 @@ def shelf(k, w, x, y, z, d=0.26, brackets=2, color="wood"):
         path = [(bx, y - 0.17, z + 0.012), (bx, y - 0.02, z + 0.012), (bx, y - 0.01, z + 0.03), (bx, y - 0.01, z + d - 0.03)]
         k.pipe("brass", path, 0.009, n=8)
         k.pipe("brass", [(bx, y - 0.14, z + 0.012), (bx, y - 0.012, z + d * 0.72)], 0.007, n=8)
+
+
+def arch_outline(w, h, n=14, rise=0.72):
+    """Half-width w, straight up to h, then round. From bottom right, over the top, to bottom left."""
+    top = [(w * math.cos(a), h + w * rise * math.sin(a)) for a in (math.pi * i / n for i in range(n + 1))]
+    return [(w, 0.0), *top, (-w, 0.0)]
+
+
+def arch(k, color, w, h, thick, y, z, depth, n=14, rise=0.72, tone=1.0):
+    """A round-topped frame, open below, from z to z + depth."""
+    inner, outer = arch_outline(w, h, n, rise), arch_outline(w + thick, h, n, (w * rise + thick) / (w + thick))
+    soft = min(0.01, thick / 4)
+    rings = []
+    for (ix, iy), (ox, oy) in zip(inner, outer, strict=True):
+        ux, uy = ox - ix, oy - iy
+        q = math.hypot(ux, uy) or 1
+        ux, uy = ux / q * soft, uy / q * soft
+        front = z + depth
+        rings.append([(ix, y + iy, z), (ix, y + iy, front - soft), (ix + ux, y + iy + uy, front), (ox - ux, y + oy - uy, front), (ox, y + oy, front - soft), (ox, y + oy, z)])  # fmt: skip
+    points = [p for ring in rings for p in ring]
+    faces, weights = [], []
+    for i in range(len(rings) - 1):
+        for j, weight in enumerate((1.0, SOFT, 1.0, SOFT, 1.0)):
+            a, b = i * 6 + j, (i + 1) * 6 + j
+            faces.append((a, a + 1, b + 1, b))
+            weights.append(weight)
+    k.add(color, points, faces, weights, crease=60, tone=tone)
+
+
+def arched_front(k, color, width, height, w, h, x, y, z, bottom=0.0, n=14, rise=0.72):
+    """A flat front of width x height at (x, y, z), with an arched hole starting `bottom` above y."""
+    outline = arch_outline(w, h, n, rise)
+    points, faces = [], []
+
+    def quad(a, b, c, d):
+        i = len(points)
+        points.extend((x + px, y + py, z) for px, py in (a, b, c, d))
+        faces.append((i, i + 1, i + 2, i + 3))
+
+    half = width / 2
+    if bottom:
+        quad((-half, 0), (half, 0), (half, bottom), (-half, bottom))
+    quad((-half, bottom), (-w, bottom), (-w, height), (-half, height))
+    quad((w, bottom), (half, bottom), (half, height), (w, height))
+    for (ax, ay), (bx, by) in zip(outline[1:-1], outline[2:-1], strict=False):
+        quad((bx, bottom + by), (ax, bottom + ay), (ax, height), (bx, height))
+    k.add(color, points, faces)
+
+
+def fire(k, outline, x, y, z):
+    """Glow in a hole: bright in the low middle, deep red at the edges. `outline` as in arch_outline."""
+    cx, cy = 0.0, max(q for _, q in outline) * 0.3
+    steps = ((1.0, (0.16, 0.05, 0.04)), (0.82, (0.42, 0.14, 0.08)), (0.6, (0.9, 0.42, 0.2)), (0.32, (1, 0.85, 0.6)), (0.02, (1, 1, 1)))
+    points, tones, n = [], [], len(outline)
+    for size, tone in steps:
+        points += [(x + cx + (px - cx) * size, y + cy + (py - cy) * size, z) for px, py in outline]
+        tones += [tone] * n
+    faces = []
+    for ring in range(len(steps) - 1):
+        for i in range(n):
+            j = (i + 1) % n
+            a, b = ring * n, (ring + 1) * n
+            faces.append((a + i, a + j, b + j, b + i))
+    k.add("flame", points, faces, tone=np.array(tones))
+
+
+def hearth(k, w, h, x, y, z, depth, lining="woodDark", rise=0.72):
+    """The inside of an arched hole at a front z: dark brick walls, embers on the floor, fire behind."""
+    outline = arch_outline(w, h, 14, rise)
+    n = len(outline)
+    with k.at(x, y, z):
+        for color, a, b, tone in ((lining, 0.0, 0.45, 0.75), (lining, 0.45, 1.0, 0.5)):
+            near = [(px, py, -depth * a) for px, py in outline]
+            far = [(px, py, -depth * b) for px, py in outline]
+            k.add(color, near + far, [(i, i + 1, i + 1 + n, i + n) for i in range(n - 1)], crease=60, tone=tone)
+        k.add("darkSteel", [(-w, 0.001, 0), (w, 0.001, 0), (w, 0.001, -depth), (-w, 0.001, -depth)], [(0, 1, 2, 3)], tone=0.8)
+        fire(k, outline, 0, 0, -depth)
+        rng = np.random.default_rng(3)
+        for i in range(26):
+            px, pz = (rng.random() * 1.8 - 0.9) * w, -depth * (0.35 + 0.6 * rng.random())
+            hot = i % 3 != 0
+            k.ball("flame" if hot else "coffee", 0.026, px, 0.014, pz, n=7, m=4, sy=0.7, lump=0.4, seed=i, tone=(1, 0.6, 0.4) if i % 2 else 1.0)
+
+
+def log(k, r, length):
+    """A log lying along z, its end at z = 0: bark, then rings."""
+    with k.at(rx=90):
+        k.lathe("woodDark", [(r * 0.96, -length), (r, -0.004), (r * 0.93, 0.002)], n=12, crease=50, tone=0.85)
+        k.lathe("wood", [(r * 0.93, 0.002), (r * 0.6, 0.003)], n=12, crease=50, caps=(False, False))
+        k.lathe("woodDark", [(r * 0.6, 0.003), (r * 0.5, 0.0031)], n=12, crease=50, caps=(False, False))
+        k.lathe("wood", [(r * 0.5, 0.0031), (0.001, 0.004)], n=12, crease=50, caps=(False, False))
+
+
+def log_pile(k, w, h, r, x, y, z, length=0.3):
+    """Logs stacked in a hole of width w and height h, seen from their ends."""
+    row, up = 0, r
+    while up + r <= h + 1e-6:
+        count = int((w - (r if row % 2 else 0)) / (2.05 * r))
+        for i in range(count):
+            with k.at(x + (i - (count - 1) / 2) * 2.05 * r, y + up, z - 0.02 * ((i * 3 + row) % 3)):
+                log(k, r * (0.95 + 0.04 * ((i + row) % 2)), length)
+        up += r * 1.78
+        row += 1
+
+
+def towel(k, x, y, z, w=0.26, long=0.3):
+    """A striped cloth folded over a bar."""
+    side = [(0.022, -long), (0.019, -long / 2), (0.017, -0.01), (0.0, 0.015), (-0.017, -0.01), (-0.016, -long * 0.4), (-0.02, -long * 0.75)]
+    cuts = [-0.5, -0.33, -0.23, 0.23, 0.33, 0.5]
+    for i in range(5):
+        points = [(x + px * w, y + py, z + pz) for px in cuts[i : i + 2] for pz, py in side]
+        n = len(side)
+        front = [(a, a + n, a + n + 1, a + 1) for a in range(n - 1)]
+        k.add("blue" if i % 2 else "cream", points, front + [f[::-1] for f in front], crease=80)
+
+
+def side_rail(k, x, w, y=0.8):
+    """A brass bar on the right side of an island; returns what puts things on it."""
+    with k.at(x, 0, 0, ry=90):
+        handle(k, w, 0, y, 0, r=0.011, out=0.06)

@@ -3,9 +3,13 @@
 Every model and sound shipped with OrderUp. Only CC0 files or files we own
 ([ADR-018](DECISIONS.md)). CI fails on a file without a row here.
 
-| File            | Source                     | Author         | Licence | Tool                    | Date       |
-| --------------- | -------------------------- | -------------- | ------- | ----------------------- | ---------- |
-| `stock-pot.glb` | `assets/src/stock-pot.glb` | Enzo Thuilliez | MIT     | three.js, from a script | 2026-12-24 |
+| File             | Source                      | Author         | Licence | Tool                           | Date       |
+| ---------------- | --------------------------- | -------------- | ------- | ------------------------------ | ---------- |
+| `kitchen.glb`    | `assets/src/kitchen.glb`    | Enzo Thuilliez | MIT     | Blender, from `assets/blender` | 2026-12-30 |
+| `parts.glb`      | `assets/src/parts.glb`      | Enzo Thuilliez | MIT     | Blender, from `assets/blender` | 2026-12-30 |
+| `wall-back.glb`  | `assets/src/wall-back.glb`  | Enzo Thuilliez | MIT     | Blender, from `assets/blender` | 2026-12-30 |
+| `wall-left.glb`  | `assets/src/wall-left.glb`  | Enzo Thuilliez | MIT     | Blender, from `assets/blender` | 2026-12-30 |
+| `wall-right.glb` | `assets/src/wall-right.glb` | Enzo Thuilliez | MIT     | Blender, from `assets/blender` | 2026-12-30 |
 
 ## Fonts
 
@@ -16,6 +20,12 @@ Bundled with the page (ADR-021), in `packages/web/src/fonts/` next to their lice
 | `martian-mono.woff2`     | [Martian Mono](https://github.com/evilmartians/mono), Latin                          | OFL 1.1    |
 | `permanent-marker.woff2` | [Permanent Marker](https://fontsource.org/fonts/permanent-marker), Font Diner, Latin | Apache 2.0 |
 | `onest.woff2`            | [Onest](https://github.com/googlefonts/onest), The Onest Project Authors, Latin      | OFL 1.1    |
+
+## The kitchen
+
+`assets/blender` holds the scripts that model it, with a README. They write `kitchen.glb` (all that
+never moves), three walls, `parts.glb` (one named node per moving part, around its pivot) and
+`packages/web/src/scene/kitchenParts.json` (where the parts stand and where hands go).
 
 ## Add a model
 

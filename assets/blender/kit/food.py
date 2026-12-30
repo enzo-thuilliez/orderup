@@ -47,7 +47,7 @@ def lettuce(k, x=0.0, z=0.0, y=0.0, r=0.11, seed=1):
 
 def petal(k, length, width, turn, lift, tone=1.0, color="leaf"):
     """A cupped salad leaf with a wavy edge, seen from both sides."""
-    rows = [(0.0, 0.25), (0.35, 0.85), (0.72, 1.0), (1.0, 0.55)]
+    rows = [(0.0, 0.3), (0.5, 1.0), (1.0, 0.5)]
     points = []
     with k.at(ry=turn, rx=-lift):
         for i, (t, w) in enumerate(rows):
@@ -60,7 +60,9 @@ def petal(k, length, width, turn, lift, tone=1.0, color="leaf"):
             for j in range(2):
                 a = i * 3 + j
                 front.append((a, a + 3, a + 4, a + 1))
-        k.add(color, points, front + [tuple(reversed(f)) for f in front], crease=60, tone=tone)
+        # Leaves lying flat show one side only.
+        back = [tuple(reversed(f)) for f in front] if lift > 30 else []
+        k.add(color, points, front + back, crease=60, tone=tone)
 
 
 def lemon(k, x=0.0, z=0.0, y=0.0, ry=0.0):
@@ -111,18 +113,20 @@ def plates(k, x=0.0, z=0.0, y=0.0, count=5, r=0.15, color="plate", rim=None, n=2
     for i in range(count):
         y0 = y + i * step
         last = i == count - 1
-        k.lathe(color, [(r * 0.58, y0), (r * 0.62, y0 + 0.003), (r * 0.97, y0 + 0.015), (r, y0 + 0.018)], n=n, x=x, z=z, crease=50)
-        k.lathe(rim or color, [(r, y0 + 0.018), (r * 0.992, y0 + 0.0225), (r * 0.93, y0 + 0.0215)], n=n, x=x, z=z, crease=80, caps=(False, False))
+        side = [(r * 0.97, y0 + 0.012), (r, y0 + 0.016), (r * 0.995, y0 + 0.021)]
+        # Between two plates only the edge shows.
+        k.lathe(color, side if i else [(r * 0.6, y0), *side], n=n, x=x, z=z, crease=50, caps=(False, False))
+        k.lathe(rim or color, [(r * 0.995, y0 + 0.021), (r * 0.93, y0 + 0.0215)], n=n, x=x, z=z, crease=80, caps=(False, False))
         if last:
-            k.lathe(color, [(r * 0.93, y0 + 0.0215), (r * 0.7, y0 + 0.012), (r * 0.64, y0 + 0.0095), (0.001, y0 + 0.0095)], n=n, x=x, z=z, crease=50)
+            k.lathe(color, [(r * 0.93, y0 + 0.0215), (r * 0.68, y0 + 0.0105), (0.001, y0 + 0.0095)], n=n, x=x, z=z, crease=50)
 
 
 def bowl(k, color="enamel", x=0.0, z=0.0, y=0.0, r=0.14, h=0.1, n=22, fill=None, rim="blue", tone=1.0):
     """An enamel bowl with a painted rim."""
-    outer = [(r * 0.42, 0), (r * 0.46, 0.008), (r * 0.72, h * 0.32), (r * 0.92, h * 0.72), (r * 0.97, h * 0.95)]
-    inner = [(r * 0.94, h * 0.95), (r * 0.86, h * 0.7), (r * 0.6, h * 0.25), (0.001, h * 0.14)]
+    outer = [(r * 0.44, 0), (r * 0.72, h * 0.32), (r * 0.92, h * 0.72), (r * 0.97, h * 0.95)]
+    inner = [(r * 0.94, h * 0.95), (r * 0.7, h * 0.35), (0.001, h * 0.14)]
     k.lathe(color, outer, n=n, x=x, y=y, z=z, crease=60, tone=tone)
-    k.lathe(rim or color, [outer[-1], (r, h), (r * 0.975, h * 1.03), inner[0]], n=n, x=x, y=y, z=z, crease=80, caps=(False, False))
+    k.lathe(rim or color, [outer[-1], (r, h), inner[0]], n=n, x=x, y=y, z=z, crease=80, caps=(False, False))
     if fill:
         k.lathe(fill, [(r * 0.9, h * 0.78), (r * 0.5, h * 0.88), (0.001, h * 0.92)], n=n, x=x, y=y, z=z, crease=70)
     else:

@@ -16,7 +16,9 @@ const FONT = 'system-ui, sans-serif';
 const TONES = { good: palette.leaf, bad: palette.tomato, busy: palette.brass };
 
 const paper = new THREE.PlaneGeometry(WIDTH, HEIGHT);
-const frame = new THREE.BoxGeometry(WIDTH + 0.1, HEIGHT + 0.1, 0.04);
+const frame = frameGeometry(WIDTH, HEIGHT, 0.055);
+const frameMaterial = new THREE.MeshStandardMaterial({ color: palette.wood, roughness: 0.55 });
+const PIN = [palette.tomato, palette.mustard, palette.blue, palette.basil];
 
 export class WallBoard {
   readonly object = new THREE.Group();
@@ -38,12 +40,10 @@ export class WallBoard {
       paper,
       new THREE.MeshStandardMaterial({ map: this.texture, roughness: 1 }),
     );
-    cork.position.z = 0.025;
+    cork.position.z = 0.02;
     cork.receiveShadow = true;
-    const wood = new THREE.Mesh(
-      frame,
-      new THREE.MeshStandardMaterial({ color: palette.woodDark, flatShading: true }),
-    );
+    const wood = new THREE.Mesh(frame, frameMaterial);
+    wood.castShadow = true;
     this.object.add(wood, cork);
     this.object.position.set(ROOM.minX + 0.03, 1.75, z);
     this.object.rotation.y = Math.PI / 2;
@@ -59,16 +59,20 @@ export class WallBoard {
     this.drawn = next;
     const g = this.canvas.getContext('2d');
     if (!g) return;
-    g.fillStyle = css(palette.wood);
+    g.fillStyle = css(palette.blueDeep);
     g.fillRect(0, 0, W, H);
+    // A line of enamel around it, like on the tray.
+    g.strokeStyle = css(palette.tape);
+    g.lineWidth = 4;
+    g.strokeRect(12, 12, W - 24, H - 24);
     g.textBaseline = 'middle';
     g.textAlign = 'left';
     g.fillStyle = css(palette.ticket);
     g.font = `bold 48px ${FONT}`;
-    g.fillText(board.title, GAP * 1.5, HEADER / 2 + 4);
+    g.fillText(board.title, GAP * 2, HEADER / 2 + 10);
     if (board.items.length) {
       g.textAlign = 'right';
-      g.fillText(String(board.items.length), W - GAP * 1.5, HEADER / 2 + 4);
+      g.fillText(String(board.items.length), W - GAP * 2, HEADER / 2 + 10);
       drawCards(g, board.items);
     } else if (board.note) {
       g.textAlign = 'center';
@@ -83,17 +87,24 @@ export class WallBoard {
 }
 
 function drawCards(g: CanvasRenderingContext2D, items: readonly BoardItem[]): void {
-  const w = (W - GAP * (COLUMNS + 1)) / COLUMNS;
-  const h = (H - HEADER - GAP * ROWS) / ROWS;
+  const side = GAP * 1.7;
+  const w = (W - side * 2 - GAP * (COLUMNS - 1)) / COLUMNS;
+  const h = (H - HEADER - side - GAP * (ROWS - 1)) / ROWS;
   const room = COLUMNS * ROWS;
   // The last card counts the ones without room.
   const shown = items.length > room ? room - 1 : items.length;
   const fits = (line: string) => g.measureText(line).width <= w - 28;
   for (let i = 0; i < Math.min(items.length, room); i++) {
-    const x = GAP + (i % COLUMNS) * (w + GAP);
+    const x = side + (i % COLUMNS) * (w + GAP);
     const y = HEADER + Math.floor(i / COLUMNS) * (h + GAP);
+    g.fillStyle = css(palette.navy);
+    g.fillRect(x + 4, y + 6, w, h);
     g.fillStyle = css(palette.ticket);
     g.fillRect(x, y, w, h);
+    g.fillStyle = css(PIN[i % PIN.length]!);
+    g.beginPath();
+    g.arc(x + w - 18, y + 16, 8, 0, Math.PI * 2);
+    g.fill();
     g.fillStyle = css(palette.ticketInk);
     if (i >= shown) {
       g.textAlign = 'center';
@@ -117,4 +128,29 @@ function drawCards(g: CanvasRenderingContext2D, items: readonly BoardItem[]): vo
     const [tags] = wrap(item.tags.join(' · '), fits, 1);
     if (tags) g.fillText(tags, x + 14, y + h - 18);
   }
+}
+
+/** A wooden frame with round corners around a hole of `w` by `h`, bevelled towards the reader. */
+function frameGeometry(w: number, h: number, width: number): THREE.BufferGeometry {
+  const outline = (shape: THREE.Path, x: number, y: number, r: number) => {
+    shape
+      .moveTo(-x + r, -y)
+      .lineTo(x - r, -y)
+      .quadraticCurveTo(x, -y, x, -y + r);
+    shape.lineTo(x, y - r).quadraticCurveTo(x, y, x - r, y);
+    shape.lineTo(-x + r, y).quadraticCurveTo(-x, y, -x, y - r);
+    shape.lineTo(-x, -y + r).quadraticCurveTo(-x, -y, -x + r, -y);
+  };
+  const wood = new THREE.Shape();
+  outline(wood, w / 2 + width, h / 2 + width, 0.05);
+  const hole = new THREE.Path();
+  outline(hole, w / 2 - 0.005, h / 2 - 0.005, 0.02);
+  wood.holes.push(hole);
+  return new THREE.ExtrudeGeometry(wood, {
+    depth: 0.035,
+    bevelSize: 0.01,
+    bevelThickness: 0.01,
+    bevelSegments: 2,
+    curveSegments: 5,
+  });
 }

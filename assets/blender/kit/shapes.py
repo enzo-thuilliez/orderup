@@ -21,8 +21,9 @@ class Part:
     faces: list  # tuples of point indices, counter-clockwise seen from outside
     weights: list  # one per face
     crease: float  # degrees: sharper edges stay sharp
-    tone: float  # multiplies the baked shade
+    tone: object  # multiplies the baked shade: a number, or RGB per point
     group: str = ""  # what it belongs to, for look.py
+    shade: float = 1.0  # how much of the baked shade it takes
 
 
 def translation(x, y, z):
@@ -77,6 +78,10 @@ def inset(outline, d):
     return out
 
 
+# Largest radius (m) a turned shape may have for each count of sides: small things need few.
+SIDES = ((0.0095, 5), (0.016, 6), (0.03, 8), (0.05, 10), (0.085, 12), (0.13, 14), (0.18, 17), (0.25, 22))
+
+
 class Kit:
     """Collects the parts of one model. Shapes stand on y = 0 of the current frame."""
 
@@ -84,6 +89,16 @@ class Kit:
         self.parts = []
         self.frame = np.eye(4)
         self.name = ""
+        self.shade = 1.0
+
+    @contextmanager
+    def light(self, shade):
+        """Large faces with few points: a dark corner would stain all of them."""
+        before, self.shade = self.shade, shade
+        try:
+            yield self
+        finally:
+            self.shade = before
 
     @contextmanager
     def group(self, name):
@@ -105,11 +120,15 @@ class Kit:
         finally:
             self.frame = before
 
+    def sides(self, r, asked):
+        r *= float(np.linalg.norm(self.frame[:3, 0]))
+        return min(asked, next((n for limit, n in SIDES if r <= limit), asked))
+
     def add(self, color, points, faces, weights=None, crease=50, tone=1.0):
         p = np.asarray(points, float)
         p = p @ self.frame[:3, :3].T + self.frame[:3, 3]
         weights = weights or [1.0] * len(faces)
-        self.parts.append(Part(color, p, faces, weights, crease, tone, self.name))
+        self.parts.append(Part(color, p, faces, weights, crease, tone, self.name, self.shade))
 
     def loft(self, color, rings, weights=None, caps=(True, True), crease=50, tone=1.0):
         """Rings of points with the same count, from the bottom up, joined by quads.
@@ -151,13 +170,16 @@ class Kit:
             a = math.pi / 2 * i / seg
             ring(bevel * (1 - math.cos(a)), h - bevel + bevel * math.sin(a))
             w.append(SOFT)
-        self.loft(color, rings, w, tone=tone)
+        # Without a lower bevel it sits against something that hides its underside.
+        self.loft(color, rings, w, tone=tone, caps=(under > 0, True))
 
     def box(self, color, w, h, d, x=0.0, y=0.0, z=0.0, bevel=0.015, r=None, under=None, tone=1.0, seg=1):
         """A box standing at (x, y, z). `r` rounds its upright edges, `bevel` its top."""
         r = bevel if r is None else r
-        outline = rounded_rect(w, d, r, 1 if r < 0.01 else 2 if r <= 0.022 else 3 if r <= 0.06 else 4)
-        self.prism(color, outline, h, bevel, bevel if under is None else under, y, x, z, tone, seg)
+        if under is None:
+            under = bevel if min(w, h, d) > 0.045 else 0
+        outline = rounded_rect(w, d, r, 1 if r < 0.016 else 2 if r <= 0.035 else 3 if r <= 0.07 else 4)
+        self.prism(color, outline, h, bevel, under, y, x, z, tone, seg)
 
     def lathe(self, color, profile, n=16, x=0.0, y=0.0, z=0.0, crease=40, tone=1.0, caps=None):
         """Turn a profile of (radius, height), from the bottom up, around the y axis.
@@ -165,6 +187,7 @@ class Kit:
         Only a foot is closed: end on a tiny radius to close the top.
         """
         rings = []
+        n = self.sides(max(r for r, _ in profile), n)
         for r, h in profile:
             rings.append([(x + px, y + h, z + pz) for px, pz in ellipse(max(r, 1e-4), n=n)])
         if caps is None:
@@ -174,15 +197,20 @@ class Kit:
     def cylinder(self, color, r, h, x=0.0, y=0.0, z=0.0, n=16, bevel=0.01, top=None, tone=1.0):
         top = r if top is None else top
         b = min(bevel, h / 2.01)
+        n = self.sides(max(r, top), n)
         rings, w = [], []
-        for rr, hh, ww in ((r - b, 0, SOFT), (r, b, 1.0), (top, h - b, SOFT), (top - b, h, 1.0)):
+        shape = ((r - b, 0, SOFT), (r, b, 1.0), (top, h - b, SOFT), (top - b, h, 1.0))
+        # Small ones sit on something: nobody sees their foot.
+        for rr, hh, ww in shape if r > 0.06 else ((r, 0, 1.0), *shape[2:]):
             rings.append([(x + px, y + hh, z + pz) for px, pz in ellipse(max(rr, 1e-4), n=n)])
             w.append(ww)
-        self.loft(color, rings, w[:3], tone=tone)
+        self.loft(color, rings, w[:-1], tone=tone, caps=(r > 0.06, True))
 
     def ball(self, color, r, x=0.0, y=0.0, z=0.0, n=10, m=6, sy=1.0, sx=1.0, sz=1.0, lump=0.0, seed=0, tone=1.0):
         """A ball around (x, y, z). `lump` makes it uneven, always the same way for a seed."""
         rings = []
+        n = self.sides(r * max(sx, sz), n)
+        m = min(m, max(3, n // 2))
         rng = np.random.default_rng(seed)
         for k in range(m + 1):
             a = -math.pi / 2 + math.pi * k / m
@@ -200,6 +228,7 @@ class Kit:
         """A tube along points. `r` is one radius, or one per point."""
         p = [np.array(q, float) for q in path]
         count = len(p)
+        n = self.sides(max(r) if isinstance(r, (list, tuple)) else r, n)
         radii = r if isinstance(r, (list, tuple)) else [r] * count
         rings, up = [], None
         for i in range(count):
