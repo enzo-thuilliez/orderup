@@ -52,13 +52,11 @@ export function buildKitchen(): Kitchen {
   const group = new THREE.Group();
   group.name = 'kitchen';
 
-  buildGround(group);
   buildFloor(group);
   const walls = buildWalls(group);
   const flames = buildStations(group);
   const { bell, rail } = buildPass(group);
   buildPatio(group);
-  buildLights(group);
   // ~200 props become a handful of meshes; walls, flames, bell and rail stay on their own.
   bakeStatic(group);
   bakeStatic(bell);
@@ -111,14 +109,6 @@ function place(props: Props, name: PropName, at: readonly THREE.Vector3[]): THRE
   const m = new THREE.Matrix4();
   at.forEach((p, i) => copies.setMatrixAt(i, m.makeTranslation(p)));
   return copies;
-}
-
-function buildGround(group: THREE.Group): void {
-  const grass = new THREE.Mesh(new THREE.CircleGeometry(40, 24), mat(palette.grass));
-  grass.rotation.x = -Math.PI / 2;
-  grass.position.y = -0.21;
-  grass.receiveShadow = true;
-  group.add(grass);
 }
 
 function buildFloor(group: THREE.Group): void {
@@ -517,33 +507,5 @@ function buildPatio(group: THREE.Group): void {
     const b = mesh(new THREE.SphereGeometry(0.05, 6, 4), bulbMat, x, 2.4 - sag, cz);
     b.castShadow = false;
     group.add(b);
-  }
-}
-
-function buildLights(group: THREE.Group): void {
-  group.add(new THREE.HemisphereLight(palette.ambient, palette.night, 1.3));
-  const sun = new THREE.DirectionalLight(palette.lampLight, 1.6);
-  sun.position.set(-6, 12, 8);
-  sun.target.position.set(1, 0, -1);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  const c = sun.shadow.camera;
-  c.left = -14;
-  c.right = 14;
-  c.top = 12;
-  c.bottom = -12;
-  c.near = 1;
-  c.far = 40;
-  sun.shadow.bias = -0.0005;
-  group.add(sun, sun.target);
-  for (const [x, y, z, i] of [
-    [-3, 2.2, 0, 14],
-    [3, 2.2, 0, 14],
-    [0, 1.9, 3.8, 10],
-    [10.5, 2.3, -3.5, 10],
-  ] as const) {
-    const p = new THREE.PointLight(palette.lampLight, i, 9, 1.6);
-    p.position.set(x, y, z);
-    group.add(p);
   }
 }

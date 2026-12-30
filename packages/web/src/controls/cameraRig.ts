@@ -5,8 +5,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
-import { frameKitchen } from '../logic/framing';
+import { frameKitchen, type Insets } from '../logic/framing';
 import { slide, type Point } from '../logic/layout';
+import { TRAY } from '../logic/table';
 
 export type CameraMode = 'orbit' | 'walk';
 
@@ -18,14 +19,28 @@ const TURN_SPEED = 2.2;
 const VISIT_TARGET = new THREE.Vector3(1, 1, 0);
 /** In a tall window the panel is at the bottom: the cook sits in the upper half. */
 const VISIT_TARGET_TALL = new THREE.Vector3(0, -0.6, 0);
-const VISIT_CAMERA = new THREE.Vector3(2.2, 3.4, 7);
-const FLY_SECONDS = 0.8;
+const VISIT_CAMERA = new THREE.Vector3(3, 6, 10.4);
+const FLY_SECONDS = 0.9;
+/** A long lens from above makes the kitchen look small; walking needs a wider one. */
+const ORBIT_FOV = 30;
+const WALK_FOV = 55;
+/** The opening move: from higher and a little to the side, down to the overview. */
+const INTRO_SECONDS = 1.8;
+const INTRO_TURN = 0.38;
+const INTRO_RISE = 0.26;
+const INTRO_ZOOM = 1.22;
+/** The camera turns around a point over the tray, never past its edge. */
+const REACH = new THREE.Box3(
+  new THREE.Vector3(TRAY.minX, 0.2, TRAY.minZ),
+  new THREE.Vector3(TRAY.maxX, 2.4, TRAY.maxZ),
+);
 const WALK_START = new THREE.Vector3(0, EYE_HEIGHT, 2.4);
 
 interface Flight {
   from: { position: THREE.Vector3; target: THREE.Vector3 };
   to: { position: THREE.Vector3; target: THREE.Vector3 };
   t: number;
+  seconds: number;
 }
 
 export class CameraRig {
@@ -39,6 +54,7 @@ export class CameraRig {
   private untouched = true;
   private readonly walkPose = { position: WALK_START.clone(), quaternion: new THREE.Quaternion() };
   private flight: Flight | null = null;
+  private insets: Insets | undefined;
   private readonly listeners = new Set<(mode: CameraMode) => void>();
 
   constructor(
@@ -48,9 +64,12 @@ export class CameraRig {
     this.orbit = new OrbitControls(camera, dom);
     this.orbit.enableDamping = true;
     this.orbit.dampingFactor = 0.08;
-    this.orbit.minDistance = 5;
-    this.orbit.maxDistance = 45;
-    this.orbit.maxPolarAngle = Math.PI * 0.46;
+    this.orbit.rotateSpeed = 0.7;
+    this.orbit.zoomSpeed = 0.8;
+    this.orbit.minDistance = 7;
+    // Low enough to look the cooks in the eye, never under the table.
+    this.orbit.maxPolarAngle = Math.PI * 0.455;
+    this.setLens(ORBIT_FOV, 1);
     this.frame();
 
     this.look = new PointerLockControls(camera, dom);
@@ -79,7 +98,13 @@ export class CameraRig {
   /** Show the whole kitchen, unless someone has moved the camera. Call when the window changes. */
   frame(): void {
     if (!this.untouched) return;
-    const { position, target } = frameKitchen(this.camera.aspect, this.camera.fov);
+    const { position, target } = frameKitchen(this.camera.aspect, ORBIT_FOV, this.insets);
+    this.orbit.maxDistance = new THREE.Vector3().subVectors(position, target).length() * 1.4;
+    if (this.flight) {
+      this.flight.to.position.copy(position);
+      this.flight.to.target.copy(target);
+      return;
+    }
     if (this.mode === 'walk') {
       this.orbitPose.position.copy(position);
       this.orbitPose.target.copy(target);
@@ -88,6 +113,34 @@ export class CameraRig {
     this.camera.position.copy(position);
     this.orbit.target.copy(target);
     this.orbit.update();
+  }
+
+  /** Leave room for what the page shows on its edges, as shares of the window. */
+  keepFree(insets: Insets | undefined): void {
+    this.insets = insets;
+    this.frame();
+    this.moved();
+  }
+
+  /** Settle into the overview, as a dish set down on the table. Any input cuts it short. */
+  intro(): void {
+    if (this.mode !== 'orbit' || !this.untouched) return;
+    this.frame();
+    const target = this.orbit.target.clone();
+    const position = this.camera.position.clone();
+    const around = new THREE.Spherical().setFromVector3(position.clone().sub(target));
+    around.theta += INTRO_TURN;
+    around.phi = Math.max(0.12, around.phi - INTRO_RISE);
+    around.radius *= INTRO_ZOOM;
+    const from = new THREE.Vector3().setFromSpherical(around).add(target);
+    this.flight = {
+      from: { position: from, target: target.clone() },
+      to: { position, target },
+      t: 0,
+      seconds: INTRO_SECONDS,
+    };
+    this.camera.position.copy(from);
+    this.moved();
   }
 
   /** Called whenever the camera moves or is about to. */
@@ -116,12 +169,17 @@ export class CameraRig {
 
   setMode(mode: CameraMode): void {
     if (mode === this.mode) return;
-    this.flight = null;
+    if (this.flight) {
+      this.camera.position.copy(this.flight.to.position);
+      this.orbit.target.copy(this.flight.to.target);
+      this.flight = null;
+    }
     if (mode === 'walk') {
       this.orbitPose.position.copy(this.camera.position);
       this.orbitPose.target.copy(this.orbit.target);
       this.orbit.enabled = false;
       this.look.enabled = true;
+      this.setLens(WALK_FOV, 0.1);
       this.camera.position.copy(this.walkPose.position);
       this.camera.quaternion.copy(this.walkPose.quaternion);
       this.mode = 'walk';
@@ -135,6 +193,7 @@ export class CameraRig {
       this.orbit.target.copy(this.orbitPose.target);
       this.orbit.enabled = true;
       this.mode = 'orbit';
+      this.setLens(ORBIT_FOV, 1);
       this.orbit.update();
     }
     this.keys.clear();
@@ -153,6 +212,7 @@ export class CameraRig {
         target: cook.clone().add(this.camera.aspect < 1 ? VISIT_TARGET_TALL : VISIT_TARGET),
       },
       t: instant ? 1 : 0,
+      seconds: FLY_SECONDS,
     };
   }
 
@@ -206,13 +266,16 @@ export class CameraRig {
     if (this.mode === 'orbit') {
       if (this.flight) {
         const { from, to } = this.flight;
-        const t = Math.min(1, this.flight.t + dt / FLY_SECONDS);
+        const t = Math.min(1, this.flight.t + dt / this.flight.seconds);
         this.flight.t = t;
-        const k = t * t * (3 - 2 * t);
+        // Leaves at once and lands softly.
+        const k = 1 - (1 - t) ** 3;
         this.camera.position.lerpVectors(from.position, to.position, k);
         this.orbit.target.lerpVectors(from.target, to.target, k);
         if (t === 1) this.flight = null;
+        else this.moved();
       }
+      this.orbit.target.clamp(REACH.min, REACH.max);
       this.orbit.update();
       return;
     }
@@ -242,6 +305,13 @@ export class CameraRig {
     };
     const next = slide(from, to);
     this.camera.position.set(next.x, EYE_HEIGHT, next.z);
+  }
+
+  /** `near` as far as it can be: depth is then precise enough for shadows and shade. */
+  private setLens(fov: number, near: number): void {
+    this.camera.near = near;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
   }
 
   private emit(): void {

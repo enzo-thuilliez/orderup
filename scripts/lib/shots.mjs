@@ -7,17 +7,18 @@ const FRAME_MS = 200;
 const SETTLE_MS = 2_000;
 
 /**
- * `shot`: `{ name, width, height, at, key?, cooks?, reducedMotion? }`, `at` in ms of demo time.
+ * `shot`: `{ name, width, height, at, key?, cooks?, reducedMotion?, quality? }`, `at` in ms of demo
+ * time. The quality is fixed: this machine's speed must not change the picture.
  * `prepare(page)` runs before the page loads, `inspect(page, errors)` before the picture is taken.
  */
 export async function shoot(browser, url, shot, { prepare, inspect } = {}) {
-  const { width, height, at, key, cooks, reducedMotion } = shot;
+  const { width, height, at, key, cooks, reducedMotion, quality = 'high' } = shot;
   const page = await newDemoPage(browser, { width, height, frameMs: FRAME_MS, reducedMotion });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await prepare?.(page);
-  await openKitchen(page, `${url}?demo${cooks ? `=${cooks}` : ''}&fps`);
+  await openKitchen(page, `${url}?demo${cooks ? `=${cooks}` : ''}&fps&quality=${quality}`);
   await page.clock.runFor(at);
   if (key) {
     await page.keyboard.press(key);

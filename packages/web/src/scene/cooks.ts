@@ -62,6 +62,7 @@ import { lookFor } from '../logic/look';
 import type { Act } from '../logic/motions';
 import { COOK_SCALE } from '../logic/pose';
 import { palette } from '../palette';
+import { Coasters } from './coasters';
 import { HeldProps } from './cook/heldProps';
 import type { CookModel } from './cook/model';
 import { CookFigure } from './figure';
@@ -176,12 +177,14 @@ export class Cooks {
   /** What the user does: the cook under the mouse, and where the walker stands. */
   private hovered: { id: string; at: THREE.Vector3 } | null = null;
   private walker: Point | null = null;
+  private readonly coasters: Coasters;
 
   constructor(
     private readonly parent: THREE.Object3D,
     private readonly rail: THREE.Object3D,
   ) {
     parent.add(this.steam.mesh, this.smoke.mesh, this.pots.object);
+    this.coasters = new Coasters(parent);
   }
 
   /** The model arrives after the page: cooks who are already there get dressed now. */
@@ -265,6 +268,7 @@ export class Cooks {
     this.smoke.begin();
     this.held?.begin();
     const pairs = this.pairs();
+    this.coasters.begin(this.cooks.size);
     for (const cook of [...this.cooks.values()]) {
       const atRail = t < cook.holdUntil && !reduced;
       const moving = atRail || this.move(cook, dt);
@@ -356,6 +360,7 @@ export class Cooks {
       }
 
       if (!cook.leaving) {
+        this.coasters.add(cook.id, cook.pos, s.state, t, reduced);
         const text = plan.bubble ? bubbleText(s.state, s.activity, s.failure) : null;
         updateLabel(cook.label, text, s.state, displayName(s), s.kind, plan.alert);
         for (const cue of cues) playCue(cook.label, cue, reduced);
@@ -366,6 +371,7 @@ export class Cooks {
     this.steam.end();
     this.smoke.end();
     this.held?.end();
+    this.coasters.end();
   }
 
   /** Cooks you can walk up to (not the ones heading out). */

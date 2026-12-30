@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { atlasTexture } from './atlas';
 
-export const PROP_NAMES = ['stock-pot'] as const;
+export const PROP_NAMES = ['stock-pot', 'table-setting'] as const;
 export type PropName = (typeof PROP_NAMES)[number];
 
 export interface Props {
