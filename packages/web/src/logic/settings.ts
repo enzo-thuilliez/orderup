@@ -52,3 +52,9 @@ export function saveSettings(settings: AlertSettings): void {
     // ignore
   }
 }
+
+/** The settings in words, for the message that they are kept. */
+export function settingsText({ sound, volume, notifications }: AlertSettings): string {
+  const heard = sound && volume > 0 ? `Sound at ${Math.round(volume * 100)}%` : 'Sound off';
+  return `${heard}, notifications ${notifications ? 'on' : 'off'}.`;
+}

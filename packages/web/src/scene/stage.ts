@@ -42,6 +42,11 @@ export class Stage {
     scene.add(this.lights.group);
     scene.environment = buildEnvironment(renderer);
     scene.environmentIntensity = 0.66;
+    // Drawn once on the graphics card: gone with it.
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      scene.environment = buildEnvironment(renderer);
+      this.refreshShadows();
+    });
     this.applyQuality();
     onQuality(() => {
       this.meter = startMeter();

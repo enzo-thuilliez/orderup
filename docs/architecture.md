@@ -798,6 +798,20 @@ session's usage across its runs.
   sessions, then `session.upsert` / `session.remove`). `net/connection.ts` opens `/ws` on the
   page's own origin and reconnects with backoff (0.5 s doubling to 10 s). Malformed frames are
   dropped. A `hello` with another `PROTOCOL_VERSION` stops the kitchen with a notice.
+- **Boot screen** (`index.html`, `ui/boot.ts`): drawn before any script. `start.ts` loads first and
+  small, then the kitchen. The ticket prints the real steps (`logic/bootTicket.ts`): page, kitchen
+  models, server, cooks. Once the models and the first snapshot are in, `#loading` is gone at once
+  and what is left only plays its exit. After 8 s the cloche lifts whatever is still missing.
+- **Screens** (`logic/screens.ts`): one pure function picks what to say when something is wrong or
+  missing, worst first: versions that differ, no server, no picture, connection lost, no kitchen, no
+  cook, models that failed. The words are in `logic/screenTexts.ts`. Without WebGL, or when the page
+  itself breaks, `start.ts` shows the screen in place of the kitchen.
+- **Toasts** (`logic/news.ts`, `logic/toasts.ts`, `ui/toasts.tsx`): what just happened, in a few
+  words. `news.ts` turns messages into news, never from a snapshot. The stack groups what is alike,
+  keeps four at most, the most important first, and stops its clock under the mouse, the keyboard or
+  in a hidden tab. A toast says what happened and why, once; the "Needs you" list says who still
+  waits and since when, so a cook who is served takes its toast away. A lost connection has its
+  banner, so only its return is a toast. Cook names, issue numbers and failure reasons only, never a prompt.
 - **Placement.** Each session gets a stable slot (lowest free, kept while it lives). The slot
   picks its station (five islands facing the pass, then five on the back counter), its spot at
   the pass and its spot at the patio coffee table. Past ten cooks, slots wrap with a small offset.
