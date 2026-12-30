@@ -5,6 +5,7 @@ Every model and sound shipped with OrderUp. Only CC0 files or files we own
 
 | File                | Source                            | Author         | Licence | Tool                           | Date       |
 | ------------------- | --------------------------------- | -------------- | ------- | ------------------------------ | ---------- |
+| `cook.glb`          | `assets/blender/cook.py`          | Enzo Thuilliez | MIT     | Blender, from a script         | 2026-12-30 |
 | `kitchen.glb`       | `assets/src/kitchen.glb`          | Enzo Thuilliez | MIT     | Blender, from `assets/blender` | 2026-12-30 |
 | `parts.glb`         | `assets/src/parts.glb`            | Enzo Thuilliez | MIT     | Blender, from `assets/blender` | 2026-12-30 |
 | `wall-back.glb`     | `assets/src/wall-back.glb`        | Enzo Thuilliez | MIT     | Blender, from `assets/blender` | 2026-12-30 |

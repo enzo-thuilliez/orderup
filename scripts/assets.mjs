@@ -1,7 +1,7 @@
 // Turns the models in assets/src into what the kitchen loads: npm run assets.
 // Each part takes its colour from the palette: name its material after a colour in
 // packages/web/src/scene/atlas.json. Output has one mesh, one material and no texture, except for
-// the files in NAMED, which keep one mesh per part.
+// the files in NAMED and models with bones, which keep one mesh per part.
 // `--check` writes nothing. It fails when the output is not what the sources give, when a file has
 // no row in ASSETS.md, or when the assets are too big (ADR-018). CI runs it.
 import { NodeIO } from '@gltf-transform/core';
@@ -11,8 +11,11 @@ import {
   flatten,
   getBounds,
   join,
+  joinPrimitives,
   meshopt,
   prune,
+  quantize,
+  reorder,
   simplify,
   weld,
 } from '@gltf-transform/functions';
@@ -40,7 +43,7 @@ const io = new NodeIO()
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 
 /** COLOR_0 is shade baked in Blender (ambient occlusion): white where nothing is baked. */
-const KEPT = ['POSITION', 'NORMAL', 'COLOR_0'];
+const KEPT = ['POSITION', 'NORMAL', 'COLOR_0', 'JOINTS_0', 'WEIGHTS_0'];
 
 /** Point every part at the atlas slot named like its material, then use one material for all. */
 function useAtlas(name) {
@@ -81,9 +84,49 @@ function shade(doc, from, count) {
   return accessor.setBuffer(buffer);
 }
 
+/** A model with bones keeps one mesh per part: the scene puts them together (scene/cook/model.ts). */
+async function convertRigged(file, doc) {
+  await doc.transform(
+    useAtlas(file),
+    (d) => {
+      for (const mesh of d.getRoot().listMeshes()) {
+        const [first, ...others] = mesh.listPrimitives();
+        const whole = joinPrimitives([first, ...others]);
+        for (const part of [first, ...others]) part.dispose();
+        mesh.addPrimitive(whole);
+      }
+    },
+    weld(),
+    dedup(),
+    prune({ keepAttributes: true, keepLeaves: true }),
+    reorder({ encoder: MeshoptEncoder }),
+    // Not the positions: their scale would have to go into the bones.
+    quantize({ pattern: /^(NORMAL|COLOR|TEXCOORD|JOINTS|WEIGHTS)(_\d)?$/ }),
+  );
+  doc
+    .createExtension(EXTMeshoptCompression)
+    .setRequired(true)
+    .setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
+}
+
 async function convert(file) {
-  const keepNamed = NAMED.includes(file);
   const doc = await io.read(path.join(sources, file));
+  const rigged = doc.getRoot().listSkins().length > 0;
+  if (rigged) await convertRigged(file, doc);
+  else await convertProp(file, doc);
+  const triangles = doc
+    .getRoot()
+    .listMeshes()
+    .flatMap((mesh) => mesh.listPrimitives())
+    .reduce((n, p) => n + p.getIndices().getCount() / 3, 0);
+  const { min, max } = getBounds(doc.getRoot().listScenes()[0]);
+  const size = max.map((v, i) => (v - min[i]).toFixed(2)).join(' × ');
+  return { bytes: Buffer.from(await io.writeBinary(doc)), triangles, size };
+}
+
+/** One mesh, one material. */
+async function convertProp(file, doc) {
+  const keepNamed = NAMED.includes(file);
   await doc.transform(
     useAtlas(file),
     flatten(),
@@ -100,11 +143,6 @@ async function convert(file) {
   const parts = doc.getRoot().listMeshes();
   if (parts.length !== 1 && !keepNamed)
     throw new Error(`${file}: ${parts.length} meshes left, expected one`);
-  const indices = parts.flatMap((m) => m.listPrimitives()).map((p) => p.getIndices().getCount());
-  const triangles = indices.reduce((n, count) => n + count, 0) / 3;
-  const { min, max } = getBounds(doc.getRoot().listScenes()[0]);
-  const size = max.map((v, i) => (v - min[i]).toFixed(2)).join(' × ');
-  return { bytes: Buffer.from(await io.writeBinary(doc)), triangles, size };
 }
 
 const problems = [];
