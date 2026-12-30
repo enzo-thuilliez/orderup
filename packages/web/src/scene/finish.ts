@@ -50,7 +50,10 @@ vec2 here() {
 vec3 along(vec3 p, vec2 step) {
   vec3 a = at(here() + step) - p;
   vec3 b = p - at(here() - step);
-  return dot(a, a) < dot(b, b) ? a : b;
+  float da = dot(a, a);
+  float db = dot(b, b);
+  // No step at all on the edge of the picture.
+  return db == 0.0 || (da > 0.0 && da < db) ? a : b;
 }
 
 // Light lost in corners and under things, seen from how the surfaces around lean over a point.

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
-import { frameKitchen } from '../logic/framing';
+import { frameKitchen, type Insets } from '../logic/framing';
 import { slide, type Point } from '../logic/layout';
 import { TRAY } from '../logic/table';
 
@@ -54,6 +54,7 @@ export class CameraRig {
   private untouched = true;
   private readonly walkPose = { position: WALK_START.clone(), quaternion: new THREE.Quaternion() };
   private flight: Flight | null = null;
+  private insets: Insets | undefined;
   private readonly listeners = new Set<(mode: CameraMode) => void>();
 
   constructor(
@@ -97,7 +98,7 @@ export class CameraRig {
   /** Show the whole kitchen, unless someone has moved the camera. Call when the window changes. */
   frame(): void {
     if (!this.untouched) return;
-    const { position, target } = frameKitchen(this.camera.aspect, ORBIT_FOV);
+    const { position, target } = frameKitchen(this.camera.aspect, ORBIT_FOV, this.insets);
     this.orbit.maxDistance = new THREE.Vector3().subVectors(position, target).length() * 1.4;
     if (this.flight) {
       this.flight.to.position.copy(position);
@@ -112,6 +113,13 @@ export class CameraRig {
     this.camera.position.copy(position);
     this.orbit.target.copy(target);
     this.orbit.update();
+  }
+
+  /** Leave room for what the page shows on its edges, as shares of the window. */
+  keepFree(insets: Insets | undefined): void {
+    this.insets = insets;
+    this.frame();
+    this.moved();
   }
 
   /** Settle into the overview, as a dish set down on the table. Any input cuts it short. */

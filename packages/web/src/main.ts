@@ -267,7 +267,7 @@ function showKitchen(id: KitchenId | undefined): void {
     overlay.alertsOpen.value = false;
     overlay.reportOpen.value = false;
     void loadRepos();
-  }
+  } else if (!reducedMotion) rig.intro();
   refresh();
 }
 
