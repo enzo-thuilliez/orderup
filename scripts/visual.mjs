@@ -41,15 +41,42 @@ async function inspect(page, errors, shot) {
   const found = await page.evaluate(() => {
     const { document, innerWidth, innerHeight } = globalThis;
     const box = (e) => e.getBoundingClientRect();
-    const labels = [...document.querySelectorAll('.cook-label')].filter((e) => box(e).width > 0);
+    // Labels slide to their place: look at where they end up.
+    for (const a of document.getAnimations()) {
+      const inLabel = a.effect?.target?.closest('.cook-label');
+      if (inLabel && a.effect.getComputedTiming().endTime !== Infinity) a.finish();
+    }
+    // A label has no size of its own: what shows depends on the room around it (logic/labels.ts).
+    const shown = { full: '.flag', name: '.tag', dot: '.label-dot' };
+    const labels = [...document.querySelectorAll('.cook-label')]
+      .map((e) => shown[e.dataset.level] && e.querySelector(shown[e.dataset.level]))
+      .filter((e) => e && box(e).width > 0);
+    const full = labels.filter((e) => !e.matches('.label-dot')).map(box);
+    const slack = 3; // stamps are a little askew
+    const touching = full.filter((a, i) =>
+      full.some(
+        (b, j) =>
+          j > i &&
+          a.left < b.right - slack &&
+          b.left < a.right - slack &&
+          a.top < b.bottom - slack &&
+          b.top < a.bottom - slack,
+      ),
+    );
     const off = labels.filter((e) => {
       const { left, right, top, bottom } = box(e);
       return left < 0 || top < 0 || right > innerWidth || bottom > innerHeight;
     });
     const panel = document.querySelector('.panel');
-    return { labels: labels.length, off: off.length, panel: box(panel).width > 0 };
+    return {
+      labels: labels.length,
+      touching: touching.length,
+      off: off.length,
+      panel: box(panel).width > 0,
+    };
   });
   if (found.labels === 0) errors.push('no cook label on screen');
+  if (found.touching > 0) errors.push(`${found.touching} cook labels on top of another`);
   if (!shot.panel && found.off > 0) errors.push(`${found.off} cook labels off screen`);
   if (found.panel !== Boolean(shot.panel)) errors.push(`panel open: ${found.panel}`);
   await page.addStyleTag({

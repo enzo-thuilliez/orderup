@@ -812,6 +812,15 @@ session's usage across its runs.
   in a hidden tab. A toast says what happened and why, once; the "Needs you" list says who still
   waits and since when, so a cook who is served takes its toast away. A lost connection has its
   banner, so only its return is a toast. Cook names, issue numbers and failure reasons only, never a prompt.
+- **Page.** Everything hangs from a steel rail across the top (`ui/rail.tsx`): the link, the count per
+  state, `Ctrl+K` and the tools. The cook list, the red "Needs you" ticket and the cook panel are
+  tickets on it; `Ctrl+K` (`ui/commandMenu.tsx`, `logic/commands.ts`) finds a cook, a board or a
+  setting, and `?` shows every shortcut (`logic/shortcuts.ts`). `ui/motion.ts` moves paper with
+  `transform` and `opacity` only, and not at all with `prefers-reduced-motion`.
+- **Labels.** `logic/labels.ts` places the flags above the cooks each frame so that none covers
+  another: who needs you chooses first. A flag without room moves a little, then keeps only the name,
+  then becomes a dot in the colour of its state. Growing back takes more room than staying, so
+  nothing flickers. Under the mouse or with the panel open, a cook always has its full flag.
 - **Placement.** Each session gets a stable slot (lowest free, kept while it lives). The slot
   picks its station (five islands facing the pass, then five on the back counter), its spot at
   the pass and its spot at the patio coffee table. Past ten cooks, slots wrap with a small offset.
@@ -863,10 +872,10 @@ session's usage across its runs.
   live in `localStorage`.
 - **Window size.** The overview starts where every spot a cook can stop at is visible, whatever
   the window's shape (`logic/framing.ts`), and follows it until someone moves the camera. Tall
-  windows look along the room. Labels of cooks near an edge slide back into the window. Under
-  760 px the help stacks above the status, and in portrait the cook panel is a bottom sheet. On
-  touch screens a tap near a cook opens its panel, and the keyboard help is hidden.
-- **Needs you.** Waiting cooks are listed top left, longest wait first (`logic/needsYou.ts`). A
+  windows look along the room. Labels of cooks near an edge slide back into the window. On a
+  phone the list and the cook panel are sheets at the bottom, and the first waiting cook is one red
+  line under the rail. On touch screens a tap near a cook opens its panel.
+- **Needs you.** Waiting cooks are listed on a red ticket, longest wait first (`logic/needsYou.ts`). A
   wait starts at the `updatedAt` first seen for it. Going to a cook flies the overview camera
   there (it jumps with `prefers-reduced-motion`) and opens its panel. The panel copies the
   directory, or `cd … && claude --resume …` (`logic/resume.ts`), quoted for a POSIX shell, or
@@ -900,7 +909,7 @@ session's usage across its runs.
 - **Visual check.** `npm run test:visual` (`scripts/visual.mjs`) draws six moments of the demo on
   the fake clock and software WebGL, and compares them with `test/visual`: at most 0.1% of pixels
   may differ. Text is left out, as fonts change between machines: labels, panel and console are
-  checked by layout. It also caps draw calls.
+  checked by layout, and no label may cover another. It also caps draw calls.
 
 ## Web controls
 
@@ -914,5 +923,8 @@ session's usage across its runs.
 | E             | Wave at the cook in front of you; it waves back                                      |
 | F             | Open / close the cook panel: live activity (observed) or chat (crew, V1 placeholder) |
 | N             | Go to the next waiting cook and open its panel; Tab then moves through its buttons   |
-| M             | Sound and notification settings                                                      |
+| L, I, P, O, R | List of cooks, issues, pull requests, reports, today's service report                |
+| Ctrl+K        | Go to a cook, a board or a setting                                                   |
+| ?             | Every shortcut                                                                       |
+| M             | Sound, notifications and graphics quality                                            |
 | Esc           | Close the panel, release the mouse                                                   |
