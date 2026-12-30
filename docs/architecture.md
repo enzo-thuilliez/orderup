@@ -853,6 +853,13 @@ session's usage across its runs.
   renders the same frame every run. `npm run demo:record` (`scripts/record-demo.mjs`)
   relies on that to record `docs/assets/demo.gif`: headless Chromium on Playwright's paused
   fake clock, one warm-up loop, then one loop captured frame by frame (ADR-014).
+- The kitchen is served on a table (ADR-021). `scene/setting.ts` puts together the cloth, the tray
+  and the objects around it. The cloth is one plane with a shader: when a cook changes state, its
+  light checks take the state's colour in a ring that starts next to the cook (`logic/cloth.ts`).
+  `scene/coasters.ts` draws the state under every cook in one call.
+- `scene/stage.ts` owns the renderer, the shadows and the quality level. In `auto`, the level follows
+  the measured frame time (`logic/quality.ts`); `?quality=high|medium|low` sets it for one visit.
+  `low` draws without the finish of `scene/finish.ts` (contact shade, blur around the tray, glow).
 - **Models.** `npm run assets` turns `assets/src/*.glb` into `web/public/assets`: one mesh, one
   material, compressed with meshopt, and no texture. Each part points at a colour of the palette
   (`scene/atlas.json`), so `palette.ts` stays the only source of colours. `scene/props.ts` loads
